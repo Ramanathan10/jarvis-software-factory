@@ -1,0 +1,6 @@
+interface:
+  display_name: "Pull Request"
+  short_description: "Publish a story's pull request, watch its pipelines, and run PR review"
+  default_prompt: "Use $pull-request for this ai-sdlc story: publish its pull request, watch the required pipelines, or run PR review, as Jarvis started it."
+policy:
+  allow_implicit_invocation: false

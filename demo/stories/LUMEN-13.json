@@ -1,0 +1,73 @@
+{
+  "turns": [
+    {
+      "role": "scout",
+      "phase": "scout",
+      "turn": "first",
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Reproduced: Searching 'cafe' misses a note titled 'Café'."
+          }
+        },
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Root cause: search compares text without folding accents."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Context pack ready: Searching 'cafe' misses a note titled 'Café' because search compares text without folding accents."
+          }
+        }
+      ]
+    },
+    {
+      "role": "planner",
+      "phase": "planning",
+      "turn": "first",
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Writing the bug plan."
+          }
+        },
+        {
+          "record": {
+            "type": "draft-plan",
+            "detail": "# Working plan: search misses accented words\n\n## Reproduction\n\nSearch for cafe."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Plan written."
+          }
+        },
+        {
+          "record": {
+            "type": "plan",
+            "comparison": false,
+            "detail": "# Fix search missing notes with accented words\n\n## Reproduction\n\n1. Create a note titled 'Café'.\n2. Search for 'cafe'.\n3. Searching 'cafe' misses a note titled 'Café'.\n\n## Root cause\n\nSearch compares the typed text with note titles as they are written, so it never folds accents.\n\n## Fix\n\nFold accents on both sides before comparing: lower-case the text and strip combining marks.\n\n## Acceptance criteria\n\n1. Searching 'cafe' finds a note titled 'Café'.\n2. Searching 'café' still finds it.\n3. Search results keep their order.\n\n## Test level\n\nA regression test that searches 'cafe' against a note titled 'Café', plus the existing search tests."
+          }
+        }
+      ]
+    }
+  ]
+}

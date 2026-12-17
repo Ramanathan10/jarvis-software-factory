@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jarvis Mission Console</title>
+  <link rel="stylesheet" href="/console.css">
+  <script type="module" src="/console.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand" aria-hidden="true">J</div>
+    <h1>Mission Console</h1>
+    <label class="harness-view">Harness
+      <select id="harness-filter"><option value="">All harnesses</option></select>
+    </label>
+    <span class="connection" id="connection" role="status">Connecting…</span>
+  </header>
+  <main>
+    <aside class="overview" aria-label="Story overview">
+      <nav aria-label="Console views">
+        <button type="button" id="stories-tab" aria-pressed="true">Stories</button>
+        <button type="button" id="crew-tab" aria-pressed="false">Crew</button>
+      </nav>
+      <section aria-labelledby="attention-title">
+        <h2 id="attention-title">Needs your decision</h2>
+        <div id="attention" class="items"></div>
+      </section>
+      <section aria-labelledby="overview-title">
+        <h2 id="overview-title">Stories</h2>
+        <div id="overview" class="items"></div>
+      </section>
+    </aside>
+    <section class="workspace" aria-label="Selected story">
+      <p id="empty">No stories recorded yet.</p>
+      <article id="story" hidden>
+        <header class="story-header">
+          <div id="story-id" class="mono muted"></div>
+          <h2 id="story-title"></h2>
+          <div id="story-status" role="status"></div>
+          <p id="story-skills" class="muted"></p>
+          <p id="branch" class="muted mono"></p>
+          <details id="delete-story">
+            <summary>Delete story…</summary>
+            <p>Ask Jarvis to stop story work and clean up its worktree, branch, and any story-created PR. The story remains visible until cleanup is verified.</p>
+            <button type="button" id="confirm-cleanup">Request cleanup and deletion</button>
+          </details>
+        </header>
+        <nav id="story-tabs" aria-label="Story views" hidden>
+          <button type="button" id="overview-tab" aria-pressed="true">Overview</button>
+          <button type="button" id="plan-tab" aria-pressed="false">Plan</button>
+        </nav>
+        <ol id="pipeline" aria-label="AI SDLC phases"></ol>
+        <p id="submit-status" role="status"></p>
+        <section class="panel plan-view" id="plan-view" aria-labelledby="plan-view-title" hidden>
+          <h3 id="plan-view-title">Approved plan and design</h3>
+          <p id="plan-source" class="muted"></p>
+          <div id="plan-rendered"></div>
+        </section>
+        <div id="story-main">
+        <section class="panel handoff" id="decision-handoff" hidden aria-labelledby="handoff-title">
+          <h3 id="handoff-title">Decision saved · waiting for Jarvis</h3>
+          <p>Continue in your Jarvis chat if it’s idle.</p>
+          <p id="resume-prompt" class="multiline"></p>
+          <button type="button" id="copy-resume">Copy resume message</button>
+        </section>
+        <section id="planning" class="panel" aria-labelledby="planning-title" hidden>
+          <h3 id="planning-title">Captain America’s planning room</h3>
+          <div id="questions"></div>
+        </section>
+        <section class="panel plan-panel" aria-labelledby="brief-title">
+          <h3 id="brief-title">Story brief and plan</h3>
+          <h4>Brief</h4>
+          <p id="story-brief" class="multiline"></p>
+          <h4 id="plan-title">Working plan</h4>
+          <p id="plan-status" class="muted"></p>
+          <p id="story-plan" class="multiline"></p>
+          <div id="plan-decisions" hidden>
+            <h4>Recorded decisions</h4>
+            <dl id="decision-list"></dl>
+          </div>
+        </section>
+        <section id="approval" class="panel" hidden>
+          <h3>Plan ready for approval</h3>
+          <button type="button" id="approve" class="primary">Approve plan</button>
+        </section>
+        <section id="comparison" class="panel" hidden>
+          <h3>Before-and-after evidence</h3>
+          <button type="button" id="compare" class="primary">Request comparison</button>
+          <button type="button" id="skip">Skip comparison</button>
+        </section>
+        <section class="panel" aria-labelledby="activity-title">
+          <header class="row">
+            <h3 id="activity-title">Worker activity</h3>
+            <span id="activity-age" class="age"></span>
+          </header>
+          <p id="current-assignment" class="muted"></p>
+          <ol id="events"></ol>
+        </section>
+        <section class="panel" id="changes" aria-labelledby="files-title" hidden>
+          <h3 id="files-title">Changed files</h3>
+          <div id="files"></div>
+        </section>
+        <section class="panel" id="evidence" aria-labelledby="evidence-title">
+          <h3 id="evidence-title">Evidence</h3>
+          <p id="evidence-empty" class="muted">Captures will appear here when Bruce or Rocket registers them.</p>
+          <div id="evidence-gallery"></div>
+        </section>
+        <p><a id="pull-request" hidden>Open pull request</a></p>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

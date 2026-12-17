@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createConsoleService } from './console-service.mjs';
+import { requestDelivery, start } from './serve.mjs';
+
+async function kickoffFor(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'factory-kickoff-'));
+  const dbPath = join(directory, 'stories.sqlite');
+  const recorder = createConsoleService({ dbPath });
+  let center;
+  t.after(async () => {
+    await center?.close();
+    recorder.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  recorder.createStory({ story: 'tk-1', title: 'Add export', detail: 'Export selected rows.', branch: 'tk-1', harness: 'Codex', worktree: directory, repo: 'owner/repo' });
+  recorder.recordEvent({ story: 'tk-1', type: 'handoff', detail: 'Context pack ready.' });
+  recorder.recordEvent({ story: 'tk-1', type: 'plan', detail: 'Export selected rows; keep unselected rows private.', comparison: false });
+  const launched = [];
+  center = await start({ port: 0, dbPath, launch: async input => { launched.push(input); return { session: 'test-author' }; } });
+  const response = await fetch(center.url + 'api/decision', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: center.url.slice(0, -1) },
+    body: JSON.stringify({ story: 'tk-1', type: 'approve', planSeq: recorder.snapshot()[0].planSeq, revision: recorder.snapshot()[0].revision }),
+  });
+  assert.equal(response.status, 200);
+  await requestDelivery('tk-1', Number(new URL(center.url).port));
+  assert.equal(launched.length, 1);
+  return launched[0].prompt;
+}
+
+test('the test-author kickoff points to section 2 of the skill for where the spec is', async t => {
+  const paragraphs = (await kickoffFor(t)).split('\n\n');
+  const expected = [
+    'Read the repository instructions, current preflight, saved profile and the approved spec before acting; the spec contains the context pack. Section 2 of the skill says where the spec is.',
+    'Record progress immediately. Preserve existing story work. If missing, record and commit the approved spec only where section 2 of the skill says.',
+  ];
+  assert.deepEqual(expected.filter(paragraph => !paragraphs.includes(paragraph)), []);
+});
+
+test('the test-author kickoff states no spec-location rule of its own', async t => {
+  const kickoff = await kickoffFor(t);
+  const banned = ['at its saved location', 'at the saved spec location', 'spec location is null', 'null means', '`null`', 'working notes', 'docs/specs', 'document artifact', '<spec location>'];
+  assert.deepEqual(banned.filter(phrase => kickoff.includes(phrase)), []);
+});
+
+test('the test-author kickoff keeps the phrases the existing kickoff tests rely on', async t => {
+  const kickoff = await kickoffFor(t);
+  assert.match(kickoff, /the spec contains the context pack/);
+  assert.match(kickoff, /If missing, record and commit the approved spec/);
+  assert.match(kickoff, /Approved plan \(use only if the spec file is missing\):\n.*Export selected rows; keep unselected rows private/);
+  assert.doesNotMatch(kickoff, /registered context pack/i);
+});

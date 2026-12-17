@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Software Factory · staged demo</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Staged demo</p>
+    <h1>What runs when you start the Command Center demo</h1>
+
+
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 568" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="staged-demo-architecture-title staged-demo-architecture-desc">
+        <title id="staged-demo-architecture-title">Staged Command Center demo components</title>
+        <desc id="staged-demo-architecture-desc">The demo command creates a throwaway home and starts one Command Center daemon, then creates LUMEN-12 in the story store. When LUMEN-12's review hands off to the comparison, before the owner opens the comparison card, the demo command creates LUMEN-13 and starts its scout. The owner clicks in the dashboard the daemon serves. The daemon records the decision in the store, wakes the scripted background Jarvis and starts scripted workers. Workers and Jarvis record events in the store. The PR watcher, gh, git and model programs are not started.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <rect x="376" y="40" width="496" height="440" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="388" y="44" width="224" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="392" y="53" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">THROWAWAY HOME · .DEMO · DELETED ON STOP</text>
+
+        <g id="owner-to-dashboard">
+          <path d="M 152,260 H 206" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="162" y="240" width="36" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="180" y="249" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CLICKS</text>
+        </g>
+
+        <g id="command-to-dashboard">
+          <path d="M 272,128 V 230" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="226" y="174" width="36" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="244" y="183" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OPENS</text>
+        </g>
+
+        <g id="dashboard-to-daemon">
+          <path d="M 336,260 H 422" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="354" y="240" width="52" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="380" y="249" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DECISION</text>
+        </g>
+
+        <g id="command-to-daemon">
+          <path d="M 336,100 H 448 Q 456,100 456,108 V 230" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <text x="346" y="117" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">STARTS LUMEN-13</text>
+          <text x="346" y="128" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">AFTER REVIEW PASSES</text>
+          <rect x="388" y="80" width="44" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="410" y="89" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SPAWNS</text>
+        </g>
+
+        <g id="daemon-to-jarvis">
+          <path d="M 520,232 V 132 Q 520,124 528,124 H 630" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="556" y="104" width="40" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="576" y="113" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WAKES</text>
+        </g>
+
+        <g id="daemon-to-workers">
+          <path d="M 552,260 H 630" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="570" y="240" width="44" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="592" y="249" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">STARTS</text>
+        </g>
+
+        <g id="daemon-to-store">
+          <path d="M 488,288 V 390" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="498" y="334" width="44" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="520" y="343" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WRITES</text>
+        </g>
+
+        <g id="workers-to-store">
+          <path d="M 672,288 V 390" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="682" y="334" width="44" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="704" y="343" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">EVENTS</text>
+        </g>
+
+        <g id="jarvis-to-store">
+          <path d="M 776,124 H 840 Q 848,124 848,132 V 412 Q 848,420 840,420 H 778" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+          <rect x="784" y="264" width="48" height="12" rx="2" fill="#f5f5f5"/>
+          <text x="808" y="273" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RECORDS</text>
+        </g>
+
+        <g id="owner">
+          <rect x="40" y="232" width="112" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="40" y="232" width="112" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+          <rect x="48" y="238" width="36" height="12" rx="2" fill="none" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+          <text x="66" y="247" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">HUMAN</text>
+          <text x="96" y="266" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Owner</text>
+          <text x="96" y="280" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">clicks · answers</text>
+        </g>
+
+        <g id="demo-command">
+          <rect x="208" y="72" width="128" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="208" y="72" width="128" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <rect x="216" y="78" width="28" height="12" rx="2" fill="none" stroke="rgba(191,69,32,0.40)" stroke-width="0.8"/>
+          <text x="230" y="87" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+          <text x="272" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Demo command</text>
+          <text x="272" y="120" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">demo/run.mjs</text>
+        </g>
+
+        <g id="dashboard">
+          <rect x="208" y="232" width="128" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="208" y="232" width="128" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="216" y="238" width="44" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="238" y="247" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">BROWSER</text>
+          <text x="272" y="266" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Dashboard</text>
+          <text x="272" y="280" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">127.0.0.1:4180</text>
+        </g>
+
+        <g id="daemon">
+          <rect x="424" y="232" width="128" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="424" y="232" width="128" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+          <rect x="432" y="238" width="40" height="12" rx="2" fill="none" stroke="rgba(191,69,32,0.40)" stroke-width="0.8"/>
+          <text x="452" y="247" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DAEMON</text>
+          <text x="488" y="266" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Command Center</text>
+          <text x="488" y="280" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">demo/daemon.mjs</text>
+        </g>
+
+        <g id="jarvis">
+          <rect x="632" y="96" width="144" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="632" y="96" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="640" y="102" width="40" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="660" y="111" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SCRIPT</text>
+          <text x="704" y="130" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Background Jarvis</text>
+          <text x="704" y="144" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">scripted · no model</text>
+        </g>
+
+        <g id="workers">
+          <rect x="632" y="232" width="144" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="632" y="232" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+          <rect x="640" y="238" width="40" height="12" rx="2" fill="none" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+          <text x="660" y="247" fill="rgba(45,49,66,0.80)" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SCRIPT</text>
+          <text x="704" y="266" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Scripted workers</text>
+          <text x="704" y="280" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">playbooks · no model</text>
+        </g>
+
+        <g id="store">
+          <rect x="424" y="392" width="352" height="56" rx="6" fill="#f5f5f5"/>
+          <rect x="424" y="392" width="352" height="56" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+          <rect x="432" y="398" width="40" height="12" rx="2" fill="none" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+          <text x="452" y="407" fill="#4f5d75" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SQLITE</text>
+          <text x="600" y="426" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Story store</text>
+          <text x="600" y="440" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">console.sqlite · LUMEN-12, then LUMEN-13</text>
+        </g>
+
+        <g id="left-out">
+          <rect x="40" y="384" width="296" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1" stroke-dasharray="4,3"/>
+          <text x="56" y="404" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">NOT STARTED</text>
+          <text x="56" y="424" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif">PR watcher · gh · git · model programs</text>
+          <text x="56" y="440" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">playbooks record the PR, CI and merge</text>
+        </g>
+
+        <line x1="40" y1="496" x2="920" y2="496" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="40" y="519" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="112" y="510" width="16" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="136" y="519" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">FOCAL</text>
+        <rect x="216" y="510" width="16" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="240" y="519" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">PROCESS · BROWSER</text>
+        <rect x="376" y="510" width="16" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <text x="400" y="519" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">HUMAN</text>
+        <rect x="480" y="510" width="16" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="504" y="519" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">STORE</text>
+        <rect x="584" y="510" width="16" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="608" y="519" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">LEFT OUT</text>
+        <line x1="112" y1="544" x2="136" y2="544" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="144" y="547" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.06em">LOCAL CALL OR WRITE</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

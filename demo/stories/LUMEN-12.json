@@ -1,0 +1,708 @@
+{
+  "turns": [
+    {
+      "role": "scout",
+      "phase": "scout",
+      "turn": "first",
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Reading the note menu and the print styles."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Context pack ready: the note menu lives in one component, and print styles already exist."
+          }
+        }
+      ]
+    },
+    {
+      "role": "planner",
+      "phase": "planning",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Weighing what an exported PDF should hold."
+          }
+        },
+        {
+          "record": {
+            "type": "draft-plan",
+            "detail": "# Working plan: export notes to PDF\n\n## Problem\n\nPeople cannot share a note outside the app without a screenshot.\n\n## What I found\n\nThe note menu lives in one component and print styles already exist.\n\n## Open decisions\n\n- Should an exported PDF include attachments?\n- What should the exported file be called?"
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "question",
+            "question": "attachments",
+            "prompt": "Should an exported PDF include the note's attachments?",
+            "options": [
+              "Yes, list them at the end of the PDF",
+              "No, export the note text only"
+            ],
+            "recommended": 0
+          }
+        },
+        {
+          "record": {
+            "type": "question",
+            "question": "file-name",
+            "prompt": "What should the exported file be called?",
+            "options": [
+              "The note's title",
+              "The note's title and today's date"
+            ],
+            "recommended": 0
+          }
+        }
+      ]
+    },
+    {
+      "role": "planner",
+      "phase": "planning",
+      "turn": "resumed",
+      "nth": 1,
+      "steps": [
+        {
+          "ack": [
+            "answer"
+          ]
+        },
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Writing the plan with your answers."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "write": "@home@/lumen-12-design.md",
+          "text": "# Export notes to PDF\n\n## Problem\n\nPeople can read a note in the app but cannot hand it to someone else. They screenshot it or paste it elsewhere, and a long note loses its layout.\n\n## Settled decisions\n\n1. Attachments: {{answer:attachments}}.\n2. File name: {{answer:file-name}}.\n3. The export runs on the device. No server and no account.\n4. One note per export. A whole notebook is a later story.\n\n## Design\n\n- **Menu item.** \"Export to PDF\" in the note menu, below \"Duplicate\", opens the system save dialog.\n- **PDF writer.** A small export module turns the note into pages with the existing print styles.\n- **Page breaks.** The writer measures each line and starts a new page before a line that would cross the page edge.\n- **File name.** Built from the file name decision above; characters a file system rejects become a dash.\n- **Attachments.** Handled as the attachments decision above says.\n\n## Acceptance criteria\n\n1. The note menu offers \"Export to PDF\" for the open note.\n2. The saved file is named as decided above.\n3. The PDF holds the note's text, headings and images in reading order.\n4. A long note breaks between lines, never through one.\n5. Attachments appear as decided above.\n\n## Test level\n\nComponent tests for the menu item, the file name and the attachments list. The local final check is the export end-to-end run, `npm run test:export`, run once in publishing.\n\n## Run decisions\n\n- Before and after of the note menu, shown for your approval before the pull request opens.\n- Mutation testing on the export module."
+        },
+        {
+          "record": {
+            "type": "artifact",
+            "detail": "Design: the plan you are asked to approve.",
+            "kind": "document",
+            "path": "@home@/lumen-12-design.md"
+          }
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Plan written."
+          }
+        },
+        {
+          "record": {
+            "type": "plan",
+            "comparison": true,
+            "detail": "# Export notes to PDF\n\n## Problem\n\nPeople can read a note in the app but cannot hand it to someone else. They screenshot it or paste it elsewhere, and a long note loses its layout.\n\n## Settled decisions\n\n1. Attachments: {{answer:attachments}}.\n2. File name: {{answer:file-name}}.\n3. The export runs on the device. No server and no account.\n4. One note per export. A whole notebook is a later story.\n\n## Design\n\n- **Menu item.** \"Export to PDF\" in the note menu, below \"Duplicate\", opens the system save dialog.\n- **PDF writer.** A small export module turns the note into pages with the existing print styles.\n- **Page breaks.** The writer measures each line and starts a new page before a line that would cross the page edge.\n- **File name.** Built from the file name decision above; characters a file system rejects become a dash.\n- **Attachments.** Handled as the attachments decision above says.\n\n## Acceptance criteria\n\n1. The note menu offers \"Export to PDF\" for the open note.\n2. The saved file is named as decided above.\n3. The PDF holds the note's text, headings and images in reading order.\n4. A long note breaks between lines, never through one.\n5. Attachments appear as decided above.\n\n## Test level\n\nComponent tests for the menu item, the file name and the attachments list. The local final check is the export end-to-end run, `npm run test:export`, run once in publishing.\n\n## Run decisions\n\n- Before and after of the note menu, shown for your approval before the pull request opens.\n- Mutation testing on the export module."
+          }
+        }
+      ]
+    },
+    {
+      "role": "planner",
+      "phase": "planning",
+      "turn": "first",
+      "nth": 2,
+      "steps": [
+        {
+          "ack": [
+            "plan-feedback"
+          ]
+        },
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Reading your comments."
+          }
+        },
+        {
+          "record": {
+            "type": "draft-plan",
+            "detail": "# Working plan: revising for your comments\n\n## Problem\n\nThe comments change the acceptance criteria and the test level."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "write": "@home@/lumen-12-design-revised.md",
+          "text": "# Export notes to PDF (revised)\n\n## Your comments\n\n{{feedback}}\n\nEvery comment is quoted with the line it was on. The plan changes only where the comment asked for a change it could act on.\n\n## Problem\n\nPeople can read a note in the app but cannot hand it to someone else. They screenshot it or paste it elsewhere, and a long note loses its layout.\n\n## Settled decisions\n\n1. Attachments: {{answer:attachments}}.\n2. File name: {{answer:file-name}}.\n3. The export runs on the device. No server and no account.\n4. One note per export. A whole notebook is a later story.\n\n## Design\n\n- **Menu item.** \"Export to PDF\" in the note menu, below \"Duplicate\", opens the system save dialog.\n- **PDF writer.** A small export module turns the note into pages with the existing print styles.\n- **Page breaks.** The writer measures each line and starts a new page before a line that would cross the page edge.\n- **File name.** Built from the file name decision above; characters a file system rejects become a dash.\n- **Attachments.** Handled as the attachments decision above says.\n\n## Acceptance criteria\n\n1. The note menu offers \"Export to PDF\" for the open note.\n2. The saved file is named as decided above.\n3. The PDF holds the note's text, headings and images in reading order.\n4. A long note breaks between lines, never through one.\n5. Attachments appear as decided above.\n6. A note that is one long table breaks between rows, never through one. (Changed after your comments)\n\n## Test level\n\nComponent tests for the menu item, the file name and the attachments list. The local final check is the export end-to-end run, `npm run test:export`, run once in publishing. (Changed after your comments) An integration test exports a note that is one long table and checks every page break falls between rows.\n\n## Run decisions\n\n- Before and after of the note menu, shown for your approval before the pull request opens.\n- Mutation testing on the export module.\n\nChanged after your comments: criterion 6 and the table test line."
+        },
+        {
+          "record": {
+            "type": "artifact",
+            "detail": "Design: the plan you are asked to approve.",
+            "kind": "document",
+            "path": "@home@/lumen-12-design-revised.md"
+          }
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Plan written."
+          }
+        },
+        {
+          "record": {
+            "type": "plan",
+            "comparison": true,
+            "detail": "# Export notes to PDF (revised)\n\n## Your comments\n\n{{feedback}}\n\nEvery comment is quoted with the line it was on. The plan changes only where the comment asked for a change it could act on.\n\n## Problem\n\nPeople can read a note in the app but cannot hand it to someone else. They screenshot it or paste it elsewhere, and a long note loses its layout.\n\n## Settled decisions\n\n1. Attachments: {{answer:attachments}}.\n2. File name: {{answer:file-name}}.\n3. The export runs on the device. No server and no account.\n4. One note per export. A whole notebook is a later story.\n\n## Design\n\n- **Menu item.** \"Export to PDF\" in the note menu, below \"Duplicate\", opens the system save dialog.\n- **PDF writer.** A small export module turns the note into pages with the existing print styles.\n- **Page breaks.** The writer measures each line and starts a new page before a line that would cross the page edge.\n- **File name.** Built from the file name decision above; characters a file system rejects become a dash.\n- **Attachments.** Handled as the attachments decision above says.\n\n## Acceptance criteria\n\n1. The note menu offers \"Export to PDF\" for the open note.\n2. The saved file is named as decided above.\n3. The PDF holds the note's text, headings and images in reading order.\n4. A long note breaks between lines, never through one.\n5. Attachments appear as decided above.\n6. A note that is one long table breaks between rows, never through one. (Changed after your comments)\n\n## Test level\n\nComponent tests for the menu item, the file name and the attachments list. The local final check is the export end-to-end run, `npm run test:export`, run once in publishing. (Changed after your comments) An integration test exports a note that is one long table and checks every page break falls between rows.\n\n## Run decisions\n\n- Before and after of the note menu, shown for your approval before the pull request opens.\n- Mutation testing on the export module.\n\nChanged after your comments: criterion 6 and the table test line."
+          }
+        }
+      ]
+    },
+    {
+      "role": "tester",
+      "phase": "testing",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "ack": [
+            "approve"
+          ]
+        },
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Writing a failing test for the new menu item."
+          }
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Tests written for the export menu item."
+          }
+        }
+      ]
+    },
+    {
+      "role": "coordinator",
+      "phase": "red",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Red: the export menu item does not exist yet.",
+            "command": "npm test"
+          }
+        }
+      ]
+    },
+    {
+      "role": "implementer",
+      "phase": "building",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Adding the export command."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Wired the menu item to the PDF writer.",
+            "file": "src/export-pdf.js",
+            "change": "Added export",
+            "diff": "+ menu.add('Export to PDF', () => savePdf(note));"
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Green: the export tests pass.",
+            "command": "npm test"
+          }
+        }
+      ]
+    },
+    {
+      "role": "implementer",
+      "phase": "gates",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Running lint, type check and tests."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Quick gate passed on 3f9c2ab: lint, type check and tests.",
+            "command": "npm run check"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tester",
+      "phase": "mutation",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Mutating the changed lines."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Mutation: no survivors on the changed lines.",
+            "command": "npm run mutate"
+          }
+        }
+      ]
+    },
+    {
+      "role": "reviewer",
+      "phase": "review",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Reviewing the diff against the plan."
+          }
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Review done: one finding."
+          }
+        },
+        {
+          "record": {
+            "type": "return-to-build",
+            "detail": "The page-break criterion has no test: a long line splits across two pages. Add the test and the fix."
+          }
+        }
+      ]
+    },
+    {
+      "role": "implementer",
+      "phase": "building",
+      "turn": "first",
+      "nth": 2,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Adding the page-break test and the fix."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "activity",
+            "detail": "A line that would cross the page edge now moves to the next page.",
+            "file": "src/export-pdf.js",
+            "change": "Added page-break test",
+            "diff": "+ it('breaks between lines, never through one', checkBreaks);"
+          }
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Green: the page-break test passes.",
+            "command": "npm test"
+          }
+        }
+      ]
+    },
+    {
+      "role": "implementer",
+      "phase": "gates",
+      "turn": "first",
+      "nth": 2,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Running lint, type check and tests."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Quick gate passed on 7d41e08: lint, type check and tests.",
+            "command": "npm run check"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tester",
+      "phase": "mutation",
+      "turn": "first",
+      "nth": 2,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Mutating the changed lines."
+          }
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Mutation: no survivors on the changed lines.",
+            "command": "npm run mutate"
+          }
+        }
+      ]
+    },
+    {
+      "role": "reviewer",
+      "phase": "review",
+      "turn": "first",
+      "nth": 2,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Checking the page-break test."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Review passed: the page-break finding is fixed."
+          }
+        }
+      ]
+    },
+    {
+      "role": "verifier",
+      "phase": "comparison",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Capturing the note menu before and after."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "artifact",
+            "detail": "Before: the note menu has no export.",
+            "kind": "before",
+            "path": "@assets@/lumen-export-before.png"
+          }
+        },
+        {
+          "record": {
+            "type": "artifact",
+            "detail": "After: the note menu offers Export to PDF.",
+            "kind": "after",
+            "path": "@assets@/lumen-export-after.png"
+          }
+        },
+        {
+          "record": {
+            "type": "question",
+            "question": "comparison",
+            "comparison": true,
+            "prompt": "Does the after screen show what you asked for?",
+            "options": [
+              "Accept",
+              "Request changes"
+            ],
+            "recommended": 0
+          }
+        }
+      ]
+    },
+    {
+      "role": "verifier",
+      "phase": "comparison",
+      "turn": "resumed",
+      "nth": 1,
+      "steps": [
+        {
+          "ack": [
+            "answer"
+          ]
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Phase work done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Comparison accepted."
+          }
+        }
+      ]
+    },
+    {
+      "role": "watcher",
+      "phase": "publishing",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Running the final gate: the local export end-to-end check passed on 7d41e08. Opening the pull request as a draft."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Pull request ready to record."
+          }
+        },
+        {
+          "record": {
+            "type": "pr-opened",
+            "detail": "Draft pull request opened; the final gate's pipelines run on it.",
+            "url": "https://lumen-notes.example/pull/12"
+          }
+        }
+      ]
+    },
+    {
+      "role": "watcher",
+      "phase": "ci",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Watching the final gate's pipelines."
+          }
+        },
+        {
+          "wait": 4000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "The pipelines passed."
+          }
+        },
+        {
+          "record": {
+            "type": "pr-ready",
+            "detail": "All checks passed; the store accepted it, so the draft is now marked ready for review."
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "merged",
+            "detail": "Pull request merged."
+          }
+        }
+      ]
+    },
+    {
+      "role": "coordinator",
+      "phase": "retro",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "record": {
+            "type": "activity",
+            "detail": "Lesson from the review send-back: When a plan states a layout rule, its acceptance criteria name the test that proves it."
+          }
+        },
+        {
+          "record": {
+            "type": "lesson-pr",
+            "url": "https://lumen-notes.example/lumen-notes-demo/factory-skills/pull/31"
+          }
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Retro done."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Lesson: When a plan states a layout rule, its acceptance criteria name the test that proves it. Lesson PR #31 opened against the planning skill."
+          }
+        }
+      ]
+    },
+    {
+      "role": "coordinator",
+      "phase": "lessons",
+      "turn": "first",
+      "nth": 1,
+      "steps": [
+        {
+          "wait": 3000
+        },
+        {
+          "record": {
+            "type": "pr-observed",
+            "url": "https://lumen-notes.example/lumen-notes-demo/factory-skills/pull/31",
+            "observation": {
+              "head": "3333333333333333333333333333333333333333",
+              "status": "merged",
+              "failedCount": 0,
+              "failures": []
+            }
+          }
+        },
+        {
+          "record": {
+            "type": "release-worker",
+            "detail": "Lesson PR merged."
+          }
+        },
+        {
+          "record": {
+            "type": "handoff",
+            "detail": "Lesson PR #31 merged. Lesson kept: When a plan states a layout rule, its acceptance criteria name the test that proves it."
+          }
+        }
+      ]
+    }
+  ]
+}
