@@ -543,6 +543,15 @@ function programWithEnvironment() {
   return { calls, spawnProcess };
 }
 
+test('a Claude Code worker runs without the advisor, on its first turn and resumed ones, and a Codex worker is left alone', async t => {
+  const { calls, spawnProcess } = fakeProgram('', 0);
+  const options = { spawnProcess, settings: unrestricted, settleMs: 0, env: home(t) };
+  const { session } = await startWorker({ harness: 'Claude Code', worktree: '.', prompt: 'kickoff' }, options);
+  await messageWorker({ harness: 'Claude Code', session, worktree: '.', prompt: 'news' }, options);
+  await messageWorker({ harness: 'Codex', session: 'S-9', worktree: '.', prompt: 'news' }, options);
+  assert.deepEqual(calls.map(call => call.options.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL), ['1', '1', process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL]);
+});
+
 test('a background Jarvis program is marked as Jarvis in its environment, and a worker program is not', async () => {
   const { calls, spawnProcess } = programWithEnvironment();
   const options = { spawnProcess, settings: restricted, settleMs: 0 };

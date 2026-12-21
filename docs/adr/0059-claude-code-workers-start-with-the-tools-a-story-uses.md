@@ -9,8 +9,11 @@ A worker inherits every tool and MCP server of the owner's machine. Their defini
 ## Decision
 The Claude Code row passes `--strict-mcp-config` and `--tools` with the tools that worker records of ten stories called, plus web reading. The `comparison` phase passes neither, because capturing a screen may need a browser or desktop MCP server.
 
+The row also sets `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` for every turn. Workers inherited the owner's `advisorModel`: 42 advisor calls in those ten stories cost about $26 at list price, on top of the factory's own reviewers.
+
 ## Consequences
 - A phase that comes to need another tool or an MCP server adds it to the list or is exempted in `trim`.
+- A worker gets no second opinion beyond the lifecycle's critics and reviewers.
 - Skills, hooks and the owner's permission choice are unchanged.
 
 ## Where

@@ -91,6 +91,7 @@ export const harnesses = {
     start: ({ session }) => ['-p', '--session-id', session],
     message: ({ session }) => ['-p', '--resume', session],
     model: name => ['--model', name],
+    env: { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' },
     trim: phase => (phase === 'comparison' ? [] : ['--strict-mcp-config', '--tools', claudeWorkerTools]),
     notes: ["When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent's result. This turn runs headless, and Claude Code stops a background subagent when the turn ends."],
     models: claudeModels,
@@ -383,7 +384,7 @@ function environment(phase) {
 function run({ command, args }, { harness, launchEnv, worktree, prompt, log, phase, spawnProcess = spawn }) {
   const found = spawnProcess === spawn ? program(harness, launchEnv ?? process.env) : {};
   const output = openSync(log, 'a');
-  const child = spawnProcess(found.command ?? command, args, { cwd: worktree, env: { ...environment(phase), ...found.env }, detached: true, windowsHide: true, stdio: ['pipe', output, output] });
+  const child = spawnProcess(found.command ?? command, args, { cwd: worktree, env: { ...environment(phase), ...row(harness).env, ...found.env }, detached: true, windowsHide: true, stdio: ['pipe', output, output] });
   closeSync(output);
   child.stdin?.on('error', () => {}).end(prompt);
   return child;
