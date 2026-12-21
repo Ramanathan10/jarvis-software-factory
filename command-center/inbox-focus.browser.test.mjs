@@ -117,6 +117,7 @@ async function board(seed, { width = 1400, height = 900 } = {}) {
   seed();
   center = await start({ port: await freePort(), dbPath, adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.navigate', { url: center.url });
   await until(`document.querySelector('#decisions h2 button.link')?.textContent === 'Open inbox'`, 'the Open inbox button');
 }
