@@ -85,7 +85,7 @@ export const phaseTiers = {
   diagram: 'standard',
   publishing: 'standard',
   ci: 'standard',
-  retro: 'deep',
+  retro: 'standard',
   lessons: 'standard',
   'pr-review': 'standard',
   coordinator: 'standard',
