@@ -219,6 +219,7 @@ async function scrollTo(id, fromTop) {
   })()`);
 }
 
+const layout = () => evaluate(`(() => { const tray = document.querySelector('#decisions'); const chain = []; for (let node = tray; node; node = node.parentElement) chain.push(node); const rows = [...new Set(chain.flatMap(node => [node, ...(node.parentElement?.children ?? [])]))]; return JSON.stringify({ scrollTop: tray.scrollTop, scrollHeight: tray.scrollHeight, clientHeight: tray.clientHeight, winY: window.scrollY, rows: rows.filter(n => n.offsetHeight).map(n => [n.tagName + (n.id ? '#' + n.id : '') + '.' + n.className, Math.round(n.getBoundingClientRect().top), n.offsetHeight]), cards: [...tray.querySelectorAll('.decision')].map(n => [n.dataset.story, n.offsetTop, n.offsetHeight]) }); })()`);
 const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) <= 2, what + ' moved from ' + expected + ' to ' + actual);
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1400, height: 600 }]) {
@@ -227,11 +228,13 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1400, height: 600 }])
     await type('WEB-4', 'half an answer');
     await scrollTo('WEB-4', 150);
     const was = await rectOf(box('WEB-4'));
+    console.log('LAYOUT before', await layout());
     assert.ok(await evaluate(`document.querySelector('#decisions').scrollTop > 0`), 'the inbox did not scroll, the test proves nothing');
     ask('WEB-1');
     await arrives(card('WEB-1'), 'the WEB-1 card');
     await sleep(500);
     const now = await rectOf(box('WEB-4'));
+    console.log('LAYOUT after', await layout());
     near(now.x, was.x, 'the box across');
     near(now.y, was.y, 'the box down');
     assert.equal((await focusState()).question, 'q-WEB-4-scope');
