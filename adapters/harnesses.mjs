@@ -73,6 +73,8 @@ function copilotModels({ env = process.env } = {}) {
   return { names: strings(Array.isArray(models) ? models : []), namesFrom: cache, default: null, defaultFrom: "the Jarvis chat's model" };
 }
 
+const claudeWorkerTools = 'Agent,Bash,PowerShell,Read,Edit,Write,Glob,Grep,Skill,Monitor,TaskStop,SendMessage,ToolSearch,WebFetch,WebSearch';
+
 export const harnesses = {
   'GitHub Copilot app': {
     id: 'copilot', marker: '.copilot', skills: join('.copilot', 'skills'), install: 'copy',
@@ -89,6 +91,8 @@ export const harnesses = {
     start: ({ session }) => ['-p', '--session-id', session],
     message: ({ session }) => ['-p', '--resume', session],
     model: name => ['--model', name],
+    env: { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' },
+    trim: phase => (phase === 'comparison' ? [] : ['--strict-mcp-config', '--tools', claudeWorkerTools]),
     notes: ["When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent's result. This turn runs headless, and Claude Code stops a background subagent when the turn ends."],
     models: claudeModels,
     record: ({ session, env }) => {
@@ -307,7 +311,7 @@ export function commandFor(harness, kind, { session, phase }, settings = workerS
   if (entry.workers !== 'command-line') throw new Error(`${entry.name} workers are not started from the command line.`);
   const { permissions, tools, readable = [] } = settings;
   const model = modelFor(harness, phase, settings);
-  const args = [...entry[kind]({ session }), ...entry.permissions[permissions](tools, readable), ...(model ? entry.model(model) : [])];
+  const args = [...entry[kind]({ session }), ...entry.permissions[permissions](tools, readable), ...(entry.trim?.(phase) ?? []), ...(model ? entry.model(model) : [])];
   return { command: entry.command, args: entry.promptArgument ? [...args, entry.promptArgument] : args };
 }
 
@@ -380,7 +384,7 @@ function environment(phase) {
 function run({ command, args }, { harness, launchEnv, worktree, prompt, log, phase, spawnProcess = spawn }) {
   const found = spawnProcess === spawn ? program(harness, launchEnv ?? process.env) : {};
   const output = openSync(log, 'a');
-  const child = spawnProcess(found.command ?? command, args, { cwd: worktree, env: { ...environment(phase), ...found.env }, detached: true, windowsHide: true, stdio: ['pipe', output, output] });
+  const child = spawnProcess(found.command ?? command, args, { cwd: worktree, env: { ...environment(phase), ...row(harness).env, ...found.env }, detached: true, windowsHide: true, stdio: ['pipe', output, output] });
   closeSync(output);
   child.stdin?.on('error', () => {}).end(prompt);
   return child;

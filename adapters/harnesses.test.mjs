@@ -63,20 +63,31 @@ test('every command-line harness has commands for starting, messaging, and both 
   }
 });
 
+const lean = ['--strict-mcp-config', '--tools', 'Agent,Bash,PowerShell,Read,Edit,Write,Glob,Grep,Skill,Monitor,TaskStop,SendMessage,ToolSearch,WebFetch,WebSearch'];
+
+test('a Claude Code worker starts without MCP servers and with the tools a story uses, except to capture before and after', () => {
+  for (const kind of ['start', 'message']) {
+    const args = phase => commandFor('Claude Code', kind, { session: 'S-1', phase }, unrestricted).args;
+    assert.deepEqual(args('review').slice(-3), lean);
+    assert.ok(!args('comparison').includes('--strict-mcp-config'));
+    assert.ok(!args('comparison').includes('--tools'));
+  }
+});
+
 test('Claude Code starts with a chosen session id and resumes it, allowing only the listed programs', () => {
   assert.deepEqual(commandFor('Claude Code', 'start', { session: 'S-1' }, restricted), {
     command: 'claude',
-    args: ['-p', '--session-id', 'S-1', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(git *)', 'Bash(npm *)'],
+    args: ['-p', '--session-id', 'S-1', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(git *)', 'Bash(npm *)', ...lean],
   });
   assert.deepEqual(commandFor('claude code', 'message', { session: 'S-1' }, unrestricted).args,
-    ['-p', '--resume', 'S-1', '--permission-mode', 'bypassPermissions']);
+    ['-p', '--resume', 'S-1', '--permission-mode', 'bypassPermissions', ...lean]);
 });
 
 test('a restricted Claude Code worker may read the factory folder, which holds the skills, the phase table and the console reference', () => {
   const settings = { ...restricted, readable: [process.platform === 'win32' ? 'C:\\Tools\\factory\\' : '/tools/factory/'] };
   const rule = process.platform === 'win32' ? 'Read(//c/Tools/factory/**)' : 'Read(//tools/factory/**)';
   assert.deepEqual(commandFor('Claude Code', 'message', { session: 'S-1' }, settings).args,
-    ['-p', '--resume', 'S-1', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(git *)', 'Bash(npm *)', rule]);
+    ['-p', '--resume', 'S-1', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(git *)', 'Bash(npm *)', rule, ...lean]);
   assert.ok(!commandFor('Claude Code', 'message', { session: 'S-1' }, { ...settings, permissions: 'unrestricted' }).args.includes(rule));
   assert.ok(!commandFor('Codex', 'start', {}, settings).args.includes(rule));
 });
@@ -531,6 +542,15 @@ function programWithEnvironment() {
   };
   return { calls, spawnProcess };
 }
+
+test('a Claude Code worker runs without the advisor, on its first turn and resumed ones, and a Codex worker is left alone', async t => {
+  const { calls, spawnProcess } = fakeProgram('', 0);
+  const options = { spawnProcess, settings: unrestricted, settleMs: 0, env: home(t) };
+  const { session } = await startWorker({ harness: 'Claude Code', worktree: '.', prompt: 'kickoff' }, options);
+  await messageWorker({ harness: 'Claude Code', session, worktree: '.', prompt: 'news' }, options);
+  await messageWorker({ harness: 'Codex', session: 'S-9', worktree: '.', prompt: 'news' }, options);
+  assert.deepEqual(calls.map(call => call.options.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL), ['1', '1', process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL]);
+});
 
 test('a background Jarvis program is marked as Jarvis in its environment, and a worker program is not', async () => {
   const { calls, spawnProcess } = programWithEnvironment();
