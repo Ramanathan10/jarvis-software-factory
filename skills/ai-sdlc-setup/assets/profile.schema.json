@@ -25,14 +25,14 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "deep": { "description": "Planning, review, and the retro.", "type": ["string", "null"], "minLength": 1 },
-          "standard": { "description": "Tests, implementation, gates, evidence, and the pull request.", "type": ["string", "null"], "minLength": 1 },
+          "deep": { "description": "Scouting, planning, and review.", "type": ["string", "null"], "minLength": 1 },
+          "standard": { "description": "Tests, implementation, gates, evidence, the pull request, and the retro.", "type": ["string", "null"], "minLength": 1 },
           "fast": { "description": "Used only by a phase the owner moves to it in phaseTiers. Setup does not ask it.", "type": ["string", "null"], "minLength": 1 }
         }
       }
     },
     "phaseTiers": {
-      "description": "Changes the tier of a console phase, or of the background Jarvis (coordinator), from the factory's own. One left out keeps it: deep for scout, planning, review, and retro; standard for the rest and for the coordinator.",
+      "description": "Changes the tier of a console phase, or of the background Jarvis (coordinator), from the factory's own. One left out keeps it: deep for scout, planning, and review; standard for the rest and for the coordinator.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
