@@ -941,8 +941,10 @@ test('captures that load request only what they show: no image or video is also 
   await noErrors();
 });
 
-test('the comparison card holds View before and after and Details side by side, and only View scrolls the evidence into view', { skip }, async () => {
+test('the comparison card holds View before and after and Details side by side, and only View scrolls the evidence into view', { skip }, async t => {
   await openInbox();
+  await send('Emulation.setDeviceMetricsOverride', { width: 1680, height: 600, deviceScaleFactor: 1, mobile: false });
+  t.after(() => send('Emulation.setDeviceMetricsOverride', { width: 1680, height: 1050, deviceScaleFactor: 1, mobile: false }));
   await until(`document.querySelector('.decision[data-story="CMP-2"]')`, 'the CMP-2 card');
   const buttons = await evaluate(`(() => {
     const header = document.querySelector('.decision[data-story="CMP-2"] header');
@@ -974,8 +976,9 @@ test('the comparison card holds View before and after and Details side by side, 
     const evidence = document.querySelector('#detail[open] #evidence');
     if (!evidence) return null;
     const top = evidence.getBoundingClientRect().top;
-    return top >= 0 && top < ${opened.top} ? top : null;
+    return top >= 0 && top < innerHeight && top < ${opened.top} ? top : null;
   })()`, 'View to scroll the evidence up');
+  assert.ok(opened.top > 600, 'Details leaves the evidence below the window: ' + JSON.stringify(opened));
   assert.ok(scrolled < opened.top, 'View scrolls the evidence up from ' + opened.top + ' to ' + scrolled);
   await noErrors();
 });
