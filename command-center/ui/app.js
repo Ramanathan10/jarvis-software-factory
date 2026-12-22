@@ -1658,7 +1658,7 @@ function tick() {
   const stale = Date.now() - lastFrameAt > 5000;
   $('live').classList.toggle('down', stale);
   refreshMessage();
-  $('live-label').textContent = !lastFrameAt ? 'CONNECTING' : stale ? 'RECONNECTING' : 'LIVE';
+  $('live-label').textContent = !lastFrameAt ? 'WAIT' : stale ? 'LOST' : 'LIVE';
   render();
 }
 

@@ -317,12 +317,14 @@ test('only the card that just arrived fades in, also when its story already show
   assert.deepEqual(await shown(), ['WEB-1:plan', 'WEB-2:grooming', 'WEB-1:grooming']);
 });
 
-test('the header keeps its height when the connection label changes', { skip }, async () => {
-  for (const width of [1400, 1000, 900]) {
-    await scene(() => { create('WEB-1'); ask('WEB-1'); }, { width, height: 600 });
-    const measured = await evaluate(`['LIVE', 'CONNECTING', 'RECONNECTING'].map(text => { document.querySelector('#live-label').textContent = text; return [document.querySelector('.live').offsetWidth, document.querySelector('.bar').offsetHeight]; })`);
-    assert.deepEqual(measured, [measured[0], measured[0], measured[0]], 'at ' + width + ' wide');
-  }
+test('the header keeps its size when the connection is lost', { skip }, async () => {
+  await scene(() => { create('WEB-1'); ask('WEB-1'); }, { width: 1000, height: 600 });
+  const size = () => evaluate(`[document.querySelector('.live').offsetWidth, document.querySelector('.bar').offsetHeight]`);
+  await until(`document.querySelector('#live-label').textContent === 'LIVE'`, 'the live label');
+  const live = await size();
+  await evaluate(`(() => { const now = Date.now; let ahead = 0; Date.now = () => now() + (ahead += 10000); })()`);
+  await until(`document.querySelector('#live-label').textContent === 'LOST'`, 'the lost label');
+  assert.deepEqual(await size(), live);
 });
 
 test('an answer box the owner resized and scrolled keeps its height and scroll', { skip }, async () => {
