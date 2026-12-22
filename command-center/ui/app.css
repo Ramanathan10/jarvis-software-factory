@@ -47,7 +47,8 @@ button { font: inherit; }
 h1 { font-size: 17px; letter-spacing: .18em; font-weight: 700; }
 h1 span { color: var(--muted); letter-spacing: .02em; font-weight: 500; margin-left: 6px; }
 .live { display: inline-flex; align-items: center; gap: 7px; font: 600 11px var(--mono); color: var(--green); letter-spacing: .12em; }
-.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(62, 207, 142, .6); animation: ping 1.6s infinite; }
+.live i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(62, 207, 142, .6); animation: ping 1.6s infinite; }
+.live b { min-width: calc(12ch + 12 * .12em); }
 .live.down { color: var(--amber); }
 .live.down i { background: var(--amber); animation: none; }
 @keyframes ping { 70% { box-shadow: 0 0 0 9px rgba(62, 207, 142, 0); } 100% { box-shadow: 0 0 0 0 rgba(62, 207, 142, 0); } }

@@ -974,8 +974,8 @@ test('the comparison card holds View before and after and Details side by side, 
     const evidence = document.querySelector('#detail[open] #evidence');
     if (!evidence) return null;
     const top = evidence.getBoundingClientRect().top;
-    return top >= 0 && top < innerHeight ? top : null;
-  })()`, 'the evidence at the top of the window');
+    return top >= 0 && top < ${opened.top} ? top : null;
+  })()`, 'View to scroll the evidence up');
   assert.ok(scrolled < opened.top, 'View scrolls the evidence up from ' + opened.top + ' to ' + scrolled);
   await noErrors();
 });

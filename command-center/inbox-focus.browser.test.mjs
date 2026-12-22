@@ -219,7 +219,6 @@ async function scrollTo(id, fromTop) {
   })()`);
 }
 
-const layout = () => evaluate(`(() => { const tray = document.querySelector('#decisions'); const chain = []; for (let node = tray; node; node = node.parentElement) chain.push(node); const rows = [...new Set(chain.flatMap(node => [node, ...(node.parentElement?.children ?? [])]))]; return JSON.stringify({ scrollTop: tray.scrollTop, scrollHeight: tray.scrollHeight, clientHeight: tray.clientHeight, winY: window.scrollY, rows: rows.filter(n => n.offsetHeight).map(n => [n.tagName + (n.id ? '#' + n.id : '') + '.' + n.className, Math.round(n.getBoundingClientRect().top), n.offsetHeight]), cards: [...tray.querySelectorAll('.decision')].map(n => [n.dataset.story, n.offsetTop, n.offsetHeight]) }); })()`);
 const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) <= 2, what + ' moved from ' + expected + ' to ' + actual);
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1400, height: 600 }]) {
@@ -228,13 +227,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1400, height: 600 }])
     await type('WEB-4', 'half an answer');
     await scrollTo('WEB-4', 150);
     const was = await rectOf(box('WEB-4'));
-    console.log('LAYOUT before', await layout());
     assert.ok(await evaluate(`document.querySelector('#decisions').scrollTop > 0`), 'the inbox did not scroll, the test proves nothing');
     ask('WEB-1');
     await arrives(card('WEB-1'), 'the WEB-1 card');
     await sleep(500);
     const now = await rectOf(box('WEB-4'));
-    console.log('LAYOUT after', await layout());
     near(now.x, was.x, 'the box across');
     near(now.y, was.y, 'the box down');
     assert.equal((await focusState()).question, 'q-WEB-4-scope');
@@ -318,6 +315,14 @@ test('only the card that just arrived fades in, also when its story already show
   ask('WEB-1');
   assert.deepEqual(await until('window.__animations', 'the rebuild'), { 'WEB-2:grooming': 0, 'WEB-1:plan': 0, 'WEB-1:grooming': 1 });
   assert.deepEqual(await shown(), ['WEB-1:plan', 'WEB-2:grooming', 'WEB-1:grooming']);
+});
+
+test('the header keeps its height when the connection label changes', { skip }, async () => {
+  for (const width of [1400, 1000, 900]) {
+    await scene(() => { create('WEB-1'); ask('WEB-1'); }, { width, height: 600 });
+    const measured = await evaluate(`['LIVE', 'CONNECTING', 'RECONNECTING'].map(text => { document.querySelector('#live-label').textContent = text; return [document.querySelector('.live').offsetWidth, document.querySelector('.bar').offsetHeight]; })`);
+    assert.deepEqual(measured, [measured[0], measured[0], measured[0]], 'at ' + width + ' wide');
+  }
 });
 
 test('an answer box the owner resized and scrolled keeps its height and scroll', { skip }, async () => {
