@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -109,7 +109,7 @@ async function driver(scenario, { stubUrl, hooksUrl, extensionUrl }) {
 }
 
 async function run(t, scenario, { installed = false, env = {} } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'copilot-extension-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'copilot-extension-')));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   let extension = shipped;
   if (installed) {

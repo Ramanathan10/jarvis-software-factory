@@ -117,6 +117,7 @@ async function board(seed, { width = 1400, height = 900 } = {}) {
   seed();
   center = await start({ port: await freePort(), dbPath, adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.navigate', { url: center.url });
   await until(`document.querySelector('#decisions h2 button.link')?.textContent === 'Open inbox'`, 'the Open inbox button');
 }
@@ -314,6 +315,16 @@ test('only the card that just arrived fades in, also when its story already show
   ask('WEB-1');
   assert.deepEqual(await until('window.__animations', 'the rebuild'), { 'WEB-2:grooming': 0, 'WEB-1:plan': 0, 'WEB-1:grooming': 1 });
   assert.deepEqual(await shown(), ['WEB-1:plan', 'WEB-2:grooming', 'WEB-1:grooming']);
+});
+
+test('the header keeps its size when the connection is lost', { skip }, async () => {
+  await scene(() => { create('WEB-1'); ask('WEB-1'); }, { width: 1000, height: 600 });
+  const size = () => evaluate(`[document.querySelector('.live').offsetWidth, document.querySelector('.bar').offsetHeight]`);
+  await until(`document.querySelector('#live-label').textContent === 'LIVE'`, 'the live label');
+  const live = await size();
+  await evaluate(`(() => { const now = Date.now; let ahead = 0; Date.now = () => now() + (ahead += 10000); })()`);
+  await until(`document.querySelector('#live-label').textContent === 'LOST'`, 'the lost label');
+  assert.deepEqual(await size(), live);
 });
 
 test('an answer box the owner resized and scrolled keeps its height and scroll', { skip }, async () => {
