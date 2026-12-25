@@ -10,10 +10,10 @@ const says = (path, ...phrases) => {
 };
 const skill = 'skills/ai-sdlc/SKILL.md';
 
-test('the planner sends the diagram scope on plan, under always, ask and never', () => {
+test('the planner sends the diagram scope on plan, under always, auto and never', () => {
   says(skill,
     'When it needs one, the planner sends the scope as `diagram` on the `plan` event; the store then refuses `pr-opened` until the diagram is drawn.',
-    '`always` sends it, `ask` sends it on the owner\'s yes, `never` leaves it out.');
+    '`always` sends it, `auto` sends it when the rule says yes, `never` leaves it out.');
 });
 
 test('Publishing takes a due diagram from the story, the spec or the profile, and updates the description after drawing', () => {
