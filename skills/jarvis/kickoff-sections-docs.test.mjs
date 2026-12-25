@@ -21,6 +21,8 @@ const exceptions = [
   '- Before you start a subagent: `Models`, and the paragraph of `2. Test-first handoff` that begins "Assign a separate subagent".',
   '- Before you create a worktree, or stop, replace or take exclusive use of a shared resource: `One worktree per story`.',
   '- When an owner\'s answer adds work to the story: the last paragraph of `Write and approve the spec`.',
+  '- Before you fix a review finding: the paragraph of `5. Adversarial code review` that begins "Fix findings".',
+  '- Before you look for or link the spec: the first paragraph of `2. Test-first handoff`.',
 ];
 
 const expectedRows = [
@@ -124,7 +126,7 @@ test('the kickoff template says what to read in ai-sdlc, right after the Identit
   assert.equal(lines[identity + 1], bullet);
 });
 
-test('Sections each role reads opens with the definitions, the limit and the four exceptions', () => {
+test('Sections each role reads opens with the definitions, the limit and the six exceptions', () => {
   const lines = subsection().split('\n');
   const table = lines.findIndex(line => line.startsWith('|'));
   assert.notEqual(table, -1, 'the subsection has no table');
@@ -154,6 +156,8 @@ test('each section the table or an exception names is in ai-sdlc once', () => {
   const paragraphs = name => sectionText(parsed, name).split('\n').slice(1).filter(line => line.trim());
   assert.equal(paragraphs('2. Test-first handoff').filter(line => line.startsWith('Assign a separate subagent')).length, 1);
   assert.match(paragraphs('Write and approve the spec').at(-1), /When the owner's answer to a later question adds work to the story/);
+  assert.equal(paragraphs('5. Adversarial code review').filter(line => line.startsWith('Fix findings')).length, 1);
+  assert.match(paragraphs('2. Test-first handoff')[0], /^The spec lives where/);
 });
 
 test('the Test author row is the sections the test author\'s kickoff names', () => {
