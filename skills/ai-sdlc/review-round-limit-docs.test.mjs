@@ -45,11 +45,11 @@ test('the lifecycle verification skill allows the unguarded limit field', () => 
   says('../../.agents/skills/verify-story-lifecycle/SKILL.md', 'The exception is a field read only by a check that needs a store option the model does not pass, such as the review round limit: it stays in `unguarded`, and store tests cover the check.');
 });
 
-test('ADR 0060 records the decision and has its index row', () => {
-  const name = readdirSync(new URL('../../docs/adr/', import.meta.url)).find(file => file.startsWith('0060-'));
-  assert.ok(name, 'no ADR 0060');
+test('ADR 0061 records the decision and has its index row', () => {
+  const name = readdirSync(new URL('../../docs/adr/', import.meta.url)).find(file => file.startsWith('0061-'));
+  assert.ok(name, 'no ADR 0061');
   assert.match(read('../../docs/adr/' + name), /reviewLimit/);
-  says('../../docs/adr/README.md', '| [0060](' + name + ') |');
+  says('../../docs/adr/README.md', '| [0061](' + name + ') |');
 });
 
 test('the e2e README lists the scenario', () => {

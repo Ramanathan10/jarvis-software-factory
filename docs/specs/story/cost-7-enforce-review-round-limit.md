@@ -43,7 +43,7 @@ Both pass the function to `openStore`; the service uses its own `home`. The prof
 
 ### `mission-console/lifecycle-model.mjs`
 
-List `reviewLimitAnswer` in `unguarded`, beside `reviewRounds`. The model opens the store without a limit, so it gains no states and does not cover this refusal; the store tests do. `verify-story-lifecycle/SKILL.md:51` allows a field there only when no check reads it, so it gains the exception in criterion 15. ADR 0060 records why.
+List `reviewLimitAnswer` in `unguarded`, beside `reviewRounds`. The model opens the store without a limit, so it gains no states and does not cover this refusal; the store tests do. `verify-story-lifecycle/SKILL.md:51` allows a field there only when no check reads it, so it gains the exception in criterion 15. ADR 0061 records why.
 
 ### Skills and docs
 
@@ -72,7 +72,7 @@ Wording is in criteria 10 to 15. The other places that state the limit (`skills/
 12. `skills/jarvis/SKILL.md`, row 5, says: "a `question` marked as the round-limit question when the review reaches the profile's review round limit, or a plain one when it otherwise escalates to the owner". It adds no other backticked word.
 13. `skills/jarvis/RUNBOOK.md`, the worker's release rule, allows the return "while `story.reviewRounds` is below the profile's review round limit, or at it once the owner has answered a `question` with `reviewLimit: true` since the last return (until then the reviewer asks that question instead, before releasing)", and `return-to-testing-docs.test.mjs` pins the new text.
 14. `mission-console/README.md` describes `reviewLimit: true` in the `question` row. The `return-to-build` row says: "the limit is the profile's `reviewRoundLimit`, and at it the store refuses another review return until the owner answers a `question` with `reviewLimit: true`; one answer allows one more return". Line 185's "A review cap escalation is a normal `question` event with the round counter in `detail`." becomes "A review round limit escalation is a `question` with `reviewLimit: true`."
-15. `.agents/skills/verify-story-lifecycle/SKILL.md:51` adds: "The exception is a field read only by a check that needs a store option the model does not pass, such as the review round limit: it stays in `unguarded`, and store tests cover the check." ADR 0060 records the decision, with its row in `docs/adr/README.md`. `e2e/README.md` lists the new scenario.
+15. `.agents/skills/verify-story-lifecycle/SKILL.md:51` adds: "The exception is a field read only by a check that needs a store option the model does not pass, such as the review round limit: it stays in `unguarded`, and store tests cover the check." ADR 0061 records the decision, with its row in `docs/adr/README.md`. `e2e/README.md` lists the new scenario.
 16. The new scenario passes on Claude Code and Codex: with the limit at 1 and one return counted, a reviewer's `return-to-build` is refused, its marked question is answered in the console, the same session resumes and returns the story, and the count is 2.
 
 ## Test level
@@ -193,7 +193,7 @@ So the guard closes a real hole but will save little by itself; most rounds past
 - `AGENTS.md`: a change to how a phase ends is traced through the story worker, chat Jarvis and background Jarvis on each harness, and these change together where they restate it: `skills/ai-sdlc/SKILL.md`, `skills/pull-request/SKILL.md`, `skills/jarvis/SKILL.md`, `RUNBOOK.md`, `BACKGROUND.md`, `mission-console/README.md`, `e2e/README.md`, `.agents/skills/verify-story-lifecycle/SKILL.md`.
 - `AGENTS.md`: a bug found in a live story gets an e2e scenario that fails without the fix, listed in `e2e/README.md`.
 - `AGENTS.md`: an event's `phase` is the phase after the event, so a counted return carries `building`. Tests that check a write "changes nothing else" ignore `events`, `revision` and `updatedAt`.
-- The store stays harness-neutral. Source files carry no comments (`comment-ratchet.json`); reasons go in an ADR. The next free ADR number is 0060, and `docs/adr/README.md` needs its row (`adr-index.test.mjs`).
+- The store stays harness-neutral. Source files carry no comments (`comment-ratchet.json`); reasons go in an ADR. The next free ADR number is 0061 (main took 0060 after the scout), and `docs/adr/README.md` needs its row (`adr-index.test.mjs`).
 - A new event field goes in `eventFields`, in the README event table, and in `ownFields` in `store.test.mjs` (near line 3578) (ADR 0046).
 - No owner, organization or people names in tracked files (`private-details.test.mjs`).
 - Skills say "the owner".

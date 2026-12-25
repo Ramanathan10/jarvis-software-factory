@@ -1,4 +1,4 @@
-# 0060. The store holds the review round limit
+# 0061. The store holds the review round limit
 
 Status: Accepted
 Date: 2026-12-24
