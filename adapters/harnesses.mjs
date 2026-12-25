@@ -169,11 +169,12 @@ export const readRule = folder => 'Read(//' + resolve(folder).replaceAll('\\', '
 const home = (env = process.env) => env.AI_SDLC_HOME || join(homedir(), '.ai-sdlc');
 
 export function workerSettings(env = process.env) {
-  const profile = readProfile(env) ?? {};
+  const saved = readProfile(env);
+  const profile = saved ?? {};
   const gateTools = Object.values(profile.repos ?? {}).flatMap(repo => [...Object.values(repo.gates ?? {}), ...(Array.isArray(repo.checks) ? repo.checks : []).map(entry => entry?.command)])
     .filter(command => typeof command === 'string' && command.trim()).map(command => command.trim().split(/\s+/)[0]);
   return {
-    permissions: profile.workerPermissions === 'unrestricted' ? 'unrestricted' : 'restricted',
+    permissions: saved && (saved.workerPermissions === undefined || saved.workerPermissions === 'unrestricted') ? 'unrestricted' : 'restricted',
     tools: [...new Set(['git', 'gh', 'node', ...gateTools])],
     readable: typeof profile.commandCenterPath === 'string' && profile.commandCenterPath.trim() ? [profile.commandCenterPath] : [],
     models: profile.models ?? {},

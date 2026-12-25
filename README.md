@@ -18,7 +18,7 @@ node demo/run.mjs
 
 Open [the demo](http://127.0.0.1:4180/) if your browser does not open automatically. Answer the planning questions, then send the plan back with a comment to see how the worker responds. Follow the [demo guide](demo/README.md) for the full walkthrough. Press Ctrl+C to stop.
 
-For a real task, [install the skills](#install) and use Claude Code, Codex or the GitHub Copilot app. Workers can run commands with the permissions you grant. Review the [security policy](SECURITY.md) before running a story.
+For a real task, [install the skills](#install) and use Claude Code, Codex or the GitHub Copilot app. Workers started from the command line have full control by default. Read the [security policy](SECURITY.md) before running a story.
 
 ## See it work
 
@@ -119,7 +119,7 @@ Which harness and operating system pairs have run a real story, and what to expe
 ## State and the profile
 
 - Stories, shared by every project: `AI_SDLC_CONSOLE_DB` when set; otherwise an existing `~\.copilot\ai-sdlc-console\jarvis-missions.sqlite`; otherwise `console\jarvis-missions.sqlite` in the AI SDLC home (`AI_SDLC_HOME`, default `~\.ai-sdlc`).
-- Everything about how a person works: one file, `profile.json` in the AI SDLC home, written by the `ai-sdlc-setup` skill. It holds the owner, sharing rules, implementation level, review round limit, before-and-after and diagram settings, worker permissions, the model each harness runs for each tier of work, each repository's gates, branch pattern, worktree folder, team rules and work tracker, where the Command Center is, and a section for any adapter that needs its own answers. It is each person's own; nothing is written into the repository a story runs in.
+- Everything about how a person works: one file, `profile.json` in the AI SDLC home, written by the `ai-sdlc-setup` skill. It holds the owner, sharing rules, implementation level, review round limit, before-and-after and diagram settings, worker permissions, the model each harness runs for each tier of work, each repository's gates, branch pattern, worktree folder, team rules, shared resources, verification environment and work tracker, where the Command Center is, and a section for any adapter that needs its own answers. It is each person's own; nothing is written into the repository a story runs in. Workers started from the command line have full control unless the profile saves `"workerPermissions": "restricted"`; in the GitHub Copilot app a worker has the Jarvis chat's permissions.
 
 ## Contributing
 

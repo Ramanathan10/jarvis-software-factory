@@ -2,13 +2,10 @@
   "schemaVersion": 1,
   "ownerName": "Your Name",
   "crossModelReviewAuthorized": false,
-  "sharedResources": ["localhost:5432 (dev Postgres)"],
-  "defaultVerificationEnvironment": "localhost",
   "implementationLevel": "full",
   "reviewRoundLimit": 3,
-  "beforeAndAfter": "ask",
-  "architectureDiagram": "ask",
-  "workerPermissions": "restricted",
+  "beforeAndAfter": "auto",
+  "architectureDiagram": "auto",
   "models": { "claude-code": { "deep": "opus", "standard": null } },
   "phaseTiers": {},
   "commandCenterPath": "/path/to/software-factory",
@@ -35,7 +32,9 @@
       ],
       "requiredPipelines": [],
       "reviewBot": "none",
-      "specDir": "docs/specs"
+      "specDir": "docs/specs",
+      "sharedResources": ["localhost:5432 (dev Postgres)"],
+      "defaultVerificationEnvironment": "localhost"
     }
   }
 }
