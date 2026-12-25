@@ -48,7 +48,7 @@ Each failure lists stories as the shortest event sequence that reaches the bad s
 
 A failure is a real bug unless one of these explains it:
 
-- **The abstraction dropped something.** `abstract` in `lifecycle-model.mjs` keeps only the fields listed in `guarded`. If a guard in your change reads a new field, or reads more of an existing one, such as a question's `options`, add it to `abstract` and `concrete`. The first test fails when `store.mjs` reads a `story.<field>` listed in neither `guarded` nor `unguarded`. Put a field in `unguarded` only when no `requireThat` or branch reads it.
+- **The abstraction dropped something.** `abstract` in `lifecycle-model.mjs` keeps only the fields listed in `guarded`. If a guard in your change reads a new field, or reads more of an existing one, such as a question's `options`, add it to `abstract` and `concrete`. The first test fails when `store.mjs` reads a `story.<field>` listed in neither `guarded` nor `unguarded`. Put a field in `unguarded` only when no `requireThat` or branch reads it. The exception is a field read only by a check that needs a store option the model does not pass, such as the review round limit: it stays in `unguarded`, and store tests cover the check.
 - **The inputs miss a case.** `eventInputs` sends one or a few fixed inputs per event type. A new event type, or a guard that depends on an input value no listed input has, needs a new entry.
 - **The table names a non-event.** `jarvisTable` reads backticked names in the "Events to record" column. Evidence kinds and fields such as `pipeline` are skipped by name in the test. Add a new one there, not to the store.
 

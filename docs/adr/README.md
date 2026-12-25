@@ -63,3 +63,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0057](0057-pull-requests-show-captures-uploaded-with-gh.md) | Pull requests show captures uploaded with gh |
 | [0058](0058-the-console-shows-a-storys-changes-from-local-git.md) | The console shows a story's changes from local git |
 | [0059](0059-claude-code-workers-start-with-the-tools-a-story-uses.md) | Claude Code workers start with the tools a story uses |
+| [0060](0060-the-store-holds-the-review-round-limit.md) | The store holds the review round limit |
