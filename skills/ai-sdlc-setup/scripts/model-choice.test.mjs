@@ -17,13 +17,10 @@ const completeMachine = () => ({
   schemaVersion: 1,
   ownerName: 'Sam',
   crossModelReviewAuthorized: false,
-  sharedResources: [],
-  defaultVerificationEnvironment: 'localhost',
   implementationLevel: 'full',
   reviewRoundLimit: 3,
-  beforeAndAfter: 'ask',
-  architectureDiagram: 'ask',
-  workerPermissions: 'restricted',
+  beforeAndAfter: 'auto',
+  architectureDiagram: 'auto',
   models: { 'claude-code': { deep: null, standard: null } },
   commandCenterPath: checkout,
 });
@@ -38,9 +35,12 @@ const completeRepo = () => ({
   requiredPipelines: [],
   reviewBot: 'none',
   specDir: 'docs/specs',
+  sharedResources: [],
+  defaultVerificationEnvironment: 'localhost',
 });
 
-const notAskedMachine = ['schemaVersion', 'commandCenterPath', 'phaseTiers', 'adapters', 'repos', 'declinedComponents'];
+const notAskedMachine = ['schemaVersion', 'commandCenterPath', 'phaseTiers', 'adapters', 'repos', 'declinedComponents',
+  'workerPermissions', 'sharedResources', 'defaultVerificationEnvironment'];
 const notAskedRepo = ['schemaVersion', 'crossModelReviewAuthorized'];
 
 function workspace(t, machineProfile, repoEntry) {
@@ -146,18 +146,18 @@ test('a complete profile has no unanswered questions', t => {
 });
 
 test('each missing interview answer gets its own warning naming the question to ask', t => {
-  const machine = without(completeMachine(), 'workerPermissions');
+  const machine = without(completeMachine(), 'implementationLevel');
   const repoEntry = without(completeRepo(), 'reviewBot');
   const { repo, env } = workspace(t, machine, repoEntry);
   const result = check(repo, env, checkout);
   assert.equal(result.ok, true, 'an unanswered question is a warning, not a problem');
   assert.ok(Array.isArray(result.unanswered), 'check returns unanswered');
   assert.equal(result.unanswered.length, 2);
-  assert.match(JSON.stringify(result.unanswered ?? null), /workerPermissions/);
+  assert.match(JSON.stringify(result.unanswered ?? null), /implementationLevel/);
   assert.match(JSON.stringify(result.unanswered ?? null), /reviewBot/);
   const answers = result.warnings.filter(warning => /no answer for/.test(warning));
   assert.equal(answers.length, 2);
-  assert.match(answers.join('\n'), /The profile has no answer for the .+ question \(workerPermissions\)\. Ask ai-sdlc-setup machine question 9\./);
+  assert.match(answers.join('\n'), /The profile has no answer for the .+ question \(implementationLevel\)\. Ask ai-sdlc-setup machine question 3\./);
   assert.match(answers.join('\n'), /The profile has no answer for the .+ question \([^)]*reviewBot\)\. Ask ai-sdlc-setup repository question 5\./);
 });
 
@@ -165,7 +165,7 @@ test('a profile saved before the Models question existed is asked it', t => {
   const { repo, env } = workspace(t, without(completeMachine(), 'models'), completeRepo());
   const result = check(repo, env, checkout);
   assert.match(JSON.stringify(result.unanswered ?? null), /models/);
-  assert.match(result.warnings.join('\n'), /no answer for the Models question \([^)]*models[^)]*\)\. Ask ai-sdlc-setup machine question 10\./);
+  assert.match(result.warnings.join('\n'), /no answer for the Models question \([^)]*models[^)]*\)\. Ask ai-sdlc-setup machine question 7\./);
 });
 
 test('each gate is its own question, and a gate declined as null counts as answered', t => {
@@ -235,10 +235,10 @@ test('a worker turn passes --model where a model is named and none where the own
   assert.ok(!commandFor('Claude Code', 'message', { session: 'S-1', phase: 'building' }, settings).args.includes('--model'));
 });
 
-test('setup asks deep and standard for each harness, saves "keep the default" as null, and never asks fast', () => {
+test('setup asks deep and standard for the session harness, saves "keep the default" as null, and never asks fast', () => {
   const skill = readFileSync(fileURLToPath(new URL('../SKILL.md', import.meta.url)), 'utf8');
-  const step = skill.split('\n').find(line => /^10\. \*\*Models\.\*\*/.test(line));
-  assert.ok(step, 'machine step 10 is the Models question');
+  const step = skill.split('\n').find(line => /^7\. \*\*Models\.\*\*/.test(line));
+  assert.ok(step, 'machine step 7 is the Models question');
   assert.doesNotMatch(step, /`fast`/);
   assert.match(step, /`deep`/);
   assert.match(step, /`standard`/);
@@ -268,4 +268,77 @@ test('check warns that the app cannot restrict workers, without asking to instal
   assert.deepEqual(check(restricted.repo, restricted.env, checkout, row('Claude Code')).warnings.filter(warning => /cannot hold a worker/.test(warning)), []);
   const open = workspace(t, { ...completeMachine(), models, workerPermissions: 'unrestricted' }, completeRepo());
   assert.deepEqual(check(open.repo, open.env, checkout, row('GitHub Copilot app')).warnings.filter(warning => /cannot hold a worker/.test(warning)), []);
+});
+
+const permissionCases = [
+  ['missing', {}, 'unrestricted'],
+  ['unrestricted', { workerPermissions: 'unrestricted' }, 'unrestricted'],
+  ['restricted', { workerPermissions: 'restricted' }, 'restricted'],
+  ['null', { workerPermissions: null }, 'restricted'],
+  ['unknown', { workerPermissions: 'sometimes' }, 'restricted'],
+];
+const appModels = { copilot: { deep: null, standard: null } };
+
+test('PROFQ-1 criterion 6: workerSettings and check agree on what workers may do', t => {
+  for (const [name, saved, expected] of permissionCases) {
+    const { repo, env } = workspace(t, { ...completeMachine(), ...saved }, completeRepo());
+    const result = check(repo, env, checkout);
+    assert.equal(workerSettings(env).permissions, expected, name);
+    assert.equal(result.workerPermissions, expected, name);
+    const problems = result.problems.filter(problem => /workerPermissions/.test(problem));
+    assert.equal(problems.length, name === 'null' || name === 'unknown' ? 1 : 0, name);
+  }
+});
+
+test('PROFQ-1 criterion 6: with no profile file workers are restricted', t => {
+  const { repo, env } = workspace(t, completeMachine(), completeRepo());
+  rmSync(join(env.AI_SDLC_HOME, 'profile.json'));
+  assert.equal(workerSettings(env).permissions, 'restricted');
+  const result = check(repo, env, checkout, row('GitHub Copilot app'));
+  assert.equal(result.workerPermissions, 'restricted');
+  assert.deepEqual(result.warnings.filter(warning => /cannot hold a worker/.test(warning)), []);
+});
+
+test('PROFQ-1 criterion 8: a profile with no workerPermissions is not asked for it', t => {
+  const { repo, env } = workspace(t, completeMachine(), completeRepo());
+  const result = check(repo, env, checkout);
+  assert.deepEqual(result.unanswered, []);
+  assert.deepEqual(result.warnings.filter(warning => /workerPermissions/.test(warning)), []);
+  const { machine } = preflight.answers(repo, env);
+  assert.deepEqual(machine.filter(entry => entry.field === 'workerPermissions'), []);
+});
+
+test('PROFQ-1 criterion 8: the app warns about restricted workers exactly when a profile file gives restricted', t => {
+  for (const [name, saved, expected] of permissionCases) {
+    const { repo, env } = workspace(t, { ...completeMachine(), models: appModels, ...saved }, completeRepo());
+    const notes = check(repo, env, checkout, row('GitHub Copilot app')).warnings.filter(warning => /cannot hold a worker/.test(warning));
+    assert.equal(notes.length, expected === 'restricted' ? 1 : 0, name);
+    for (const note of notes) {
+      assert.ok(note.endsWith("Set the app's own approvals, or remove workerPermissions from the profile to accept that."), note);
+      assert.doesNotMatch(note, /question \d/);
+    }
+  }
+});
+
+test('PROFQ-1 criterion 12: the example profile passes the schema and uses no old field and no ask', () => {
+  const example = asset('profile.example.json');
+  assert.deepEqual(validate(example, asset('profile.schema.json')), []);
+  for (const field of ['sharedResources', 'defaultVerificationEnvironment', 'workerPermissions']) assert.equal(field in example, false, field);
+  assert.doesNotMatch(JSON.stringify(example), /"ask"/);
+  for (const field of ['sharedResources', 'defaultVerificationEnvironment']) {
+    assert.ok(Object.values(example.repos).some(entry => field in entry), field);
+  }
+});
+
+test('PROFQ-1: the schema accepts auto and ask and says what the old and unasked fields mean', () => {
+  const { properties } = asset('profile.schema.json');
+  for (const field of ['beforeAndAfter', 'architectureDiagram']) {
+    assert.deepEqual([...properties[field].enum].sort(), ['always', 'ask', 'auto', 'never'], field);
+    assert.match(properties[field].description, /saved by older profiles; means auto/, field);
+  }
+  for (const field of ['sharedResources', 'defaultVerificationEnvironment']) {
+    assert.match(properties[field].description, /Accepted from older profiles and not used/, field);
+    assert.ok(field in properties.repos.additionalProperties.properties, field);
+  }
+  assert.match(properties.workerPermissions.description, /Default: unrestricted\. Setup does not ask it\./);
 });

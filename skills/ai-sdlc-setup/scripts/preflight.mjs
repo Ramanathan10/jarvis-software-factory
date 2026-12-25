@@ -215,16 +215,16 @@ export function componentSeverity(part) {
 
 const questions = {
   machine: [
-    [1, 'Name', 'ownerName'], [2, 'Cross-model sharing', 'crossModelReviewAuthorized'], [3, 'Shared resources', 'sharedResources'],
-    [4, 'Verification environment', 'defaultVerificationEnvironment'], [5, 'Implementation level', 'implementationLevel'],
-    [6, 'Review round limit', 'reviewRoundLimit'], [7, 'Before and after', 'beforeAndAfter'], [8, 'Architecture diagram', 'architectureDiagram'],
-    [9, 'Worker permissions', 'workerPermissions'], [10, 'Models', 'models'],
+    [1, 'Name', 'ownerName'], [2, 'Cross-model sharing', 'crossModelReviewAuthorized'], [3, 'Implementation level', 'implementationLevel'],
+    [4, 'Review round limit', 'reviewRoundLimit'], [5, 'Before and after', 'beforeAndAfter'], [6, 'Architecture diagram', 'architectureDiagram'],
+    [7, 'Models', 'models'],
   ],
   repository: [
     ...['test', 'lint', 'typecheck', 'build', 'secrets', 'dependencies', 'staticAnalysis'].map(gate => [1, 'Quick gate', 'gates.' + gate]),
     [1, 'Quick gate', 'checks'], [3, 'Mutation testing', 'gates.mutation'], [4, 'Final gate', 'requiredPipelines'], [5, 'Review bot', 'reviewBot'],
     [6, 'Spec location', 'specDir'], [8, 'Branch naming', 'branchPattern'], [9, 'Worktree folder', 'worktreeRoot'],
     [10, 'Team rules', 'teamRules'], [11, 'Work tracker', 'readiness'],
+    [12, 'Shared resources', 'sharedResources'], [13, 'Verification environment', 'defaultVerificationEnvironment'],
   ],
 };
 
@@ -240,8 +240,14 @@ export function unanswered(machine, repoProfile) {
   return [...missing('machine', machine), ...missing('repository', repoProfile)];
 }
 
-const unansweredWarning = ({ scope, question, name, field }) =>
-  `The profile has no answer for the ${name} question (${field}). Ask ai-sdlc-setup ${scope} question ${question}.`;
+const unansweredWarning = ({ scope, question, name, field }, machine) =>
+  `The profile has no answer for the ${name} question (${field}). Ask ai-sdlc-setup ${scope} question ${question}.`
+  + (machine[field]?.length ?` The profile's old machine-wide answer was ${JSON.stringify(machine[field])}; offer it.` : '');
+
+const permissionsOf = machine => machine && (machine.workerPermissions === undefined || machine.workerPermissions === 'unrestricted') ? 'unrestricted' : 'restricted';
+
+const planned = value => value === 'ask' ? 'auto' : value;
+const plannedFields = ['beforeAndAfter', 'architectureDiagram'];
 
 export function modelWarning(models, tierOf, harness) {
   if (!harness?.model) return null;
@@ -253,7 +259,7 @@ export function modelWarning(models, tierOf, harness) {
 
 export function permissionWarning(permissions, harness) {
   if (harness?.workers !== 'in-app' || harness.permissions || permissions === 'unrestricted') return null;
-  return `${harness.name} cannot hold a worker to workerPermissions "restricted": a worker there has the permissions of the Jarvis chat that starts it. Set the app's own approvals, or answer Worker permissions (ai-sdlc-setup machine question 9) with unrestricted to accept that.`;
+  return `${harness.name} cannot hold a worker to workerPermissions "restricted": a worker there has the permissions of the Jarvis chat that starts it. Set the app's own approvals, or remove workerPermissions from the profile to accept that.`;
 }
 
 const staleMarker = ' is not used when the tracker is ';
@@ -334,8 +340,8 @@ export function check(repo = '.', env = process.env, found = findCommandCenter()
 
   const tiers = { ...phaseTiers, ...machine?.phaseTiers };
   const open = unanswered(machine, repoProfile);
-  const asks = [...open.map(unansweredWarning), machine && modelWarning(machine.models, tiers, harness)].filter(Boolean);
-  const notes = [machine && permissionWarning(machine.workerPermissions ?? 'restricted', harness)].filter(Boolean);
+  const asks = [...open.map(entry => unansweredWarning(entry, machine)), machine && modelWarning(machine.models, tiers, harness)].filter(Boolean);
+  const notes = [machine && permissionWarning(permissionsOf(machine), harness)].filter(Boolean);
   warnings.push(...asks, ...notes, ...staleTrackerWarnings(repoProfile?.readiness, slug));
 
   return {
@@ -348,13 +354,11 @@ export function check(repo = '.', env = process.env, found = findCommandCenter()
     components: parts,
     owner: machine?.ownerName ?? null,
     crossModelReviewAuthorized: machine?.crossModelReviewAuthorized === true && repoProfile?.crossModelReviewAuthorized !== false,
-    sharedResources: machine?.sharedResources ?? [],
-    defaultVerificationEnvironment: machine?.defaultVerificationEnvironment ?? '',
     implementationLevel: machine?.implementationLevel ?? 'full',
     reviewRoundLimit: machine?.reviewRoundLimit ?? 3,
-    beforeAndAfter: machine?.beforeAndAfter ?? 'ask',
-    architectureDiagram: machine?.architectureDiagram ?? 'ask',
-    workerPermissions: machine?.workerPermissions ?? 'restricted',
+    beforeAndAfter: planned(machine?.beforeAndAfter ?? 'auto'),
+    architectureDiagram: planned(machine?.architectureDiagram ?? 'auto'),
+    workerPermissions: permissionsOf(machine),
     models: machine?.models ?? {},
     phaseTiers: tiers,
     commandCenter: machine && !centerProblem
@@ -365,6 +369,8 @@ export function check(repo = '.', env = process.env, found = findCommandCenter()
       root, slug, profileSource: source, gates, skippedGates, branchPattern,
       worktreeRoot: repoProfile?.worktreeRoot ?? resolve(root, '..', basename(root) + '-worktrees'),
       teamRules: repoProfile?.teamRules ?? [],
+      sharedResources: repoProfile?.sharedResources ?? [],
+      defaultVerificationEnvironment: repoProfile?.defaultVerificationEnvironment ?? '',
       readiness: repoProfile?.readiness ?? { tracker: 'none' },
       checks,
       requiredPipelines: repoProfile?.requiredPipelines ?? [],
@@ -385,13 +391,13 @@ export function answers(repo = '.', env = process.env) {
       return [];
     }
     return [
-      ...questions[scope].map(([question, name, field]) => ({ question, name, field, answered: answered(section, field), value: valueAt(section, field) })),
+      ...questions[scope].map(([question, name, field]) => ({ question, name, field, answered: answered(section, field), value: plannedFields.includes(field) ? planned(valueAt(section, field)) : valueAt(section, field) })),
       ...extras.map(([question, name, field, fallback]) => ({
         question, name, field, answered: true, value: field && field in section ? section[field] : fallback,
       })),
     ].sort((a, b) => a.question - b.question);
   };
-  const machineRows = rows('machine', machine, [[10, 'Models', 'phaseTiers', {}], [11, 'Missing components', 'declinedComponents', []]], `Machine profile at ${machinePath}`);
+  const machineRows = rows('machine', machine, [[7, 'Models', 'phaseTiers', {}], [8, 'Missing components', 'declinedComponents', []]], `Machine profile at ${machinePath}`);
   const repositoryRows = rows('repository', repoProfile, [[2, 'Missing tools', null, null], [7, 'Sharing limit', 'crossModelReviewAuthorized', null]], `repos.${slug}`);
   return { profile: machinePath, slug, problems, machine: machineRows, repository: repositoryRows };
 }

@@ -72,7 +72,7 @@ test('check reports the way-of-working settings, with defaults for the ones not 
   const byDefault = check(defaults.repo, defaults.env);
   assert.deepEqual(
     [byDefault.implementationLevel, byDefault.reviewRoundLimit, byDefault.beforeAndAfter, byDefault.architectureDiagram, byDefault.workerPermissions, byDefault.repo.branchPattern],
-    ['full', 3, 'ask', 'ask', 'restricted', 'story/{id}-{slug}']);
+    ['full', 3, 'auto', 'auto', 'unrestricted', 'story/{id}-{slug}']);
   assert.deepEqual(byDefault.adapters, {});
 
   const saved = workspace(t, {
@@ -295,13 +295,13 @@ test('the background Jarvis has a tier of its own, standard by default, which th
 
 const script = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
 const completeMachine = {
-  ...machine, sharedResources: [], defaultVerificationEnvironment: 'localhost', implementationLevel: 'full', reviewRoundLimit: 3,
-  beforeAndAfter: 'ask', architectureDiagram: 'ask', workerPermissions: 'restricted', models: { 'claude-code': { deep: 'opus', standard: null } },
+  ...machine, implementationLevel: 'full', reviewRoundLimit: 3,
+  beforeAndAfter: 'auto', architectureDiagram: 'auto', models: { 'claude-code': { deep: 'opus', standard: null } },
 };
 const completeRepo = {
   gates: { test: 'git --version', lint: null, typecheck: null, build: null, secrets: null, dependencies: null, staticAnalysis: null, mutation: null },
   checks: [], requiredPipelines: [], reviewBot: 'none', specDir: 'docs/specs', branchPattern: 'story/{id}-{slug}', worktreeRoot: '/work/trees', teamRules: [],
-  readiness: { tracker: 'github', checklist: ['prLinked'] },
+  readiness: { tracker: 'github', checklist: ['prLinked'] }, sharedResources: [], defaultVerificationEnvironment: 'localhost',
 };
 
 function run(mode, repo, env) {
@@ -332,10 +332,10 @@ test('answers lists every machine and repository question with its current answe
   assert.equal(json.profile, join(env.AI_SDLC_HOME, 'profile.json'));
   assert.equal(json.slug, 'acme/widgets');
   assert.deepEqual(Object.keys(json.machine[0]).sort(), ['answered', 'field', 'name', 'question', 'value']);
-  assert.deepEqual([...new Set(json.machine.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  assert.deepEqual([...new Set(json.repository.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual([...new Set(json.machine.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual([...new Set(json.repository.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   assert.deepEqual(rowOf(json.machine, 'ownerName'), { question: 1, name: 'Name', field: 'ownerName', answered: true, value: 'Sam' });
-  assert.deepEqual(rowOf(json.machine, 'reviewRoundLimit'), { question: 6, name: 'Review round limit', field: 'reviewRoundLimit', answered: true, value: 3 });
+  assert.deepEqual(rowOf(json.machine, 'reviewRoundLimit'), { question: 4, name: 'Review round limit', field: 'reviewRoundLimit', answered: true, value: 3 });
   assert.deepEqual(rowOf(json.machine, 'models').value, { 'claude-code': { deep: 'opus', standard: null } });
   assert.deepEqual(rowOf(json.repository, 'gates.test'), { question: 1, name: 'Quick gate', field: 'gates.test', answered: true, value: 'git --version' });
   assert.equal(rowOf(json.repository, 'branchPattern').value, 'story/{id}-{slug}');
@@ -356,7 +356,7 @@ test('answers shows a null answer as answered and a field the profile lacks as u
   assert.deepEqual(rowOf(json.repository, 'gates.mutation'), { question: 3, name: 'Mutation testing', field: 'gates.mutation', answered: true, value: null });
   assert.deepEqual(rowOf(json.repository, 'gates.lint'), { question: 1, name: 'Quick gate', field: 'gates.lint', answered: false, value: null });
   assert.deepEqual(rowOf(json.repository, 'readiness'), { question: 11, name: 'Work tracker', field: 'readiness', answered: false, value: null });
-  assert.deepEqual(rowOf(json.machine, 'reviewRoundLimit'), { question: 6, name: 'Review round limit', field: 'reviewRoundLimit', answered: false, value: null });
+  assert.deepEqual(rowOf(json.machine, 'reviewRoundLimit'), { question: 4, name: 'Review round limit', field: 'reviewRoundLimit', answered: false, value: null });
 });
 
 test('answers marks as unanswered exactly the fields check lists as unanswered', t => {
@@ -381,8 +381,8 @@ test('a question whose omission is an answer is never unanswered', t => {
   assert.deepEqual(check(repo, env).unanswered, []);
   const { json } = run('answers', repo, env);
   assert.deepEqual([...json.machine, ...json.repository].filter(row => !row.answered), []);
-  assert.deepEqual(rowOf(json.machine, 'declinedComponents'), { question: 11, name: 'Missing components', field: 'declinedComponents', answered: true, value: [] });
-  assert.deepEqual(rowOf(json.machine, 'phaseTiers'), { question: 10, name: 'Models', field: 'phaseTiers', answered: true, value: {} });
+  assert.deepEqual(rowOf(json.machine, 'declinedComponents'), { question: 8, name: 'Missing components', field: 'declinedComponents', answered: true, value: [] });
+  assert.deepEqual(rowOf(json.machine, 'phaseTiers'), { question: 7, name: 'Models', field: 'phaseTiers', answered: true, value: {} });
   assert.deepEqual(rowOf(json.repository, 'crossModelReviewAuthorized'), { question: 7, name: 'Sharing limit', field: 'crossModelReviewAuthorized', answered: true, value: null });
   const missingTools = json.repository.find(row => row.question === 2);
   assert.equal(missingTools.name, 'Missing tools');
@@ -536,6 +536,18 @@ test('answers reports a repository section that is not an object instead of thro
     assert.equal(result.status, 1, JSON.stringify(repoEntry));
     assert.deepEqual(result.json.repository, [], JSON.stringify(repoEntry));
     assert.match(result.json.problems.join('\n'), /repos\.acme\/widgets is not an object/, JSON.stringify(repoEntry));
+  }
+});
+
+test('answers names a machine profile that is not an object', t => {
+  for (const content of ['broken', 7, ['x'], null]) {
+    const { repo, env } = workspace(t);
+    const path = join(env.AI_SDLC_HOME, 'profile.json');
+    writeFileSync(path, JSON.stringify(content));
+    const result = run('answers', repo, env);
+    assert.equal(result.status, 1, JSON.stringify(content));
+    assert.deepEqual(result.json.machine, [], JSON.stringify(content));
+    assert.deepEqual(result.json.problems, [`Machine profile at ${path} is not an object. Run the ai-sdlc-setup skill.`], JSON.stringify(content));
   }
 });
 
@@ -1087,4 +1099,135 @@ test('setup text, schema and ADR describe the move and why the key stays encoded
   assert.ok(adr, 'an ADR with that title exists');
   assert.match(adr, /`migrate`/);
   assert.match(adr, /preflight\.mjs/);
+});
+
+const oldResources = ['localhost:9999 (old machine port)'];
+const oldEnvironment = 'old machine-wide environment';
+const newResources = ['localhost:4444 (repository port)'];
+const newEnvironment = 'repository environment';
+const movedFields = [['sharedResources', 'Shared resources', 12], ['defaultVerificationEnvironment', 'Verification environment', 13]];
+const without = (object, ...keys) => Object.fromEntries(Object.entries(object).filter(([name]) => !keys.includes(name)));
+const movedRepo = without(completeRepo, 'sharedResources', 'defaultVerificationEnvironment');
+
+test('PROFQ-1 criterion 1: the machine questions are 1 to 7 and Missing components is 8, the repository questions 1 to 13', t => {
+  const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: completeRepo });
+  const { json } = run('answers', repo, env);
+  assert.deepEqual(json.machine.map(row => [row.question, row.field]), [
+    [1, 'ownerName'], [2, 'crossModelReviewAuthorized'], [3, 'implementationLevel'], [4, 'reviewRoundLimit'],
+    [5, 'beforeAndAfter'], [6, 'architectureDiagram'], [7, 'models'], [7, 'phaseTiers'], [8, 'declinedComponents'],
+  ]);
+  assert.deepEqual(rowOf(json.repository, 'sharedResources'), { question: 12, name: 'Shared resources', field: 'sharedResources', answered: true, value: [] });
+  assert.deepEqual(rowOf(json.repository, 'defaultVerificationEnvironment'), { question: 13, name: 'Verification environment', field: 'defaultVerificationEnvironment', answered: true, value: 'localhost' });
+});
+
+test('PROFQ-1 criterion 1: answers names the cross-model sharing, before and after and architecture diagram rows', t => {
+  const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: completeRepo });
+  const { machine: rows } = run('answers', repo, env).json;
+  assert.deepEqual(
+    ['crossModelReviewAuthorized', 'beforeAndAfter', 'architectureDiagram'].map(field => rowOf(rows, field).name),
+    ['Cross-model sharing', 'Before and after', 'Architecture diagram']);
+});
+
+test('PROFQ-1 criterion 2: a repository without the moved fields is asked repository questions 12 and 13 and still passes', t => {
+  const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: movedRepo });
+  const result = check(repo, withInstalledComponents(t, env));
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.problems, []);
+  for (const [field, name, number] of movedFields) {
+    assert.deepEqual(result.warnings.filter(warning => warning.includes(`(${field})`)),
+      [`The profile has no answer for the ${name} question (${field}). Ask ai-sdlc-setup repository question ${number}.`]);
+  }
+});
+
+test('PROFQ-1 criterion 2: the warning quotes an old machine-wide answer that is not empty', t => {
+  const { repo, env } = workspace(t, { machineProfile: { ...completeMachine, sharedResources: oldResources, defaultVerificationEnvironment: oldEnvironment }, repoEntry: movedRepo });
+  const result = check(repo, env);
+  assert.equal(result.ok, true);
+  for (const [field, value] of [['sharedResources', oldResources], ['defaultVerificationEnvironment', oldEnvironment]]) {
+    const warning = result.warnings.find(line => line.includes(`(${field})`)) ?? '';
+    assert.ok(warning.endsWith(` The profile's old machine-wide answer was ${JSON.stringify(value)}; offer it.`), warning);
+  }
+});
+
+test('PROFQ-1 criterion 2: an empty old answer is not quoted, and an empty new answer counts as answered', t => {
+  const emptyOld = workspace(t, { machineProfile: { ...completeMachine, sharedResources: [], defaultVerificationEnvironment: '' }, repoEntry: movedRepo });
+  const warnings = check(emptyOld.repo, emptyOld.env).warnings.filter(warning => /\((sharedResources|defaultVerificationEnvironment)\)/.test(warning));
+  assert.equal(warnings.length, 2);
+  for (const warning of warnings) assert.doesNotMatch(warning, /old machine-wide/);
+
+  const emptyNew = workspace(t, { machineProfile: completeMachine, repoEntry: { ...completeRepo, sharedResources: [], defaultVerificationEnvironment: '' } });
+  const result = check(emptyNew.repo, emptyNew.env);
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual(result.unanswered, []);
+});
+
+test('PROFQ-1 criterion 2: null for a moved field is a schema problem, not an unanswered question', t => {
+  for (const [field] of movedFields) {
+    const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: { ...completeRepo, [field]: null } });
+    const result = check(repo, env);
+    assert.match(result.problems.join('\n'), new RegExp(`${field} must be`), field);
+    assert.deepEqual(result.unanswered, [], field);
+  }
+});
+
+test('PROFQ-1 criterion 3: check prints the moved values under repo, from that repository, and never the old ones', t => {
+  const { repo, env } = workspace(t, {
+    machineProfile: { ...completeMachine, sharedResources: oldResources, defaultVerificationEnvironment: oldEnvironment },
+    repoEntry: { ...completeRepo, sharedResources: newResources, defaultVerificationEnvironment: newEnvironment },
+  });
+  const result = check(repo, env);
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual([result.repo.sharedResources, result.repo.defaultVerificationEnvironment], [newResources, newEnvironment]);
+  assert.equal('sharedResources' in result, false);
+  assert.equal('defaultVerificationEnvironment' in result, false);
+  assert.doesNotMatch(JSON.stringify(result), /old machine/);
+
+  const unsaved = workspace(t, { machineProfile: { ...completeMachine, sharedResources: oldResources, defaultVerificationEnvironment: oldEnvironment }, repoEntry: movedRepo });
+  const fallback = check(unsaved.repo, unsaved.env);
+  assert.deepEqual([fallback.repo.sharedResources, fallback.repo.defaultVerificationEnvironment], [[], '']);
+  const { warnings, ...rest } = fallback;
+  assert.doesNotMatch(JSON.stringify(rest), /old machine-wide environment|old machine port/);
+});
+
+for (const field of ['beforeAndAfter', 'architectureDiagram']) {
+  test(`PROFQ-1 criterion 4: ${field} is auto when missing or saved as ask, and as saved otherwise`, t => {
+    for (const [saved, printed] of [[undefined, 'auto'], ['ask', 'auto'], ['auto', 'auto'], ['always', 'always'], ['never', 'never']]) {
+      const profile = without(completeMachine, field);
+      const { repo, env } = workspace(t, { machineProfile: saved ? { ...profile, [field]: saved } : profile, repoEntry: completeRepo });
+      const result = check(repo, env);
+      assert.deepEqual(result.problems, [], String(saved));
+      assert.equal(result[field], printed, String(saved));
+      const row = rowOf(run('answers', repo, env).json.machine, field);
+      assert.deepEqual([row.answered, row.value], saved ? [true, printed] : [false, null], String(saved));
+    }
+  });
+
+  test(`PROFQ-1 criterion 4: ${field} null or unknown is a schema problem`, t => {
+    for (const saved of [null, 'sometimes']) {
+      const { repo, env } = workspace(t, { machineProfile: { ...completeMachine, [field]: saved }, repoEntry: completeRepo });
+      assert.match(check(repo, env).problems.join('\n'), new RegExp(`${field} must be one of`), String(saved));
+    }
+  });
+}
+
+test('PROFQ-1 criterion 5: a profile saved before this story, with every old field and ask twice, has no problems', t => {
+  const old = {
+    ...machine, sharedResources: oldResources, defaultVerificationEnvironment: oldEnvironment, implementationLevel: 'full', reviewRoundLimit: 3,
+    beforeAndAfter: 'ask', architectureDiagram: 'ask', workerPermissions: 'unrestricted', models: {},
+  };
+  const { repo, env } = workspace(t, { machineProfile: old, repoEntry: movedRepo });
+  const result = check(repo, env);
+  assert.deepEqual(result.problems, []);
+  assert.deepEqual([result.beforeAndAfter, result.architectureDiagram], ['auto', 'auto']);
+});
+
+test('PROFQ-1 criterion 4: answers prints a free-text ask as saved', t => {
+  const { repo, env } = workspace(t, {
+    machineProfile: { ...completeMachine, ownerName: 'ask' },
+    repoEntry: { ...completeRepo, defaultVerificationEnvironment: 'ask', specDir: 'ask' },
+  });
+  const { json } = run('answers', repo, env);
+  assert.equal(rowOf(json.machine, 'ownerName').value, 'ask');
+  assert.equal(rowOf(json.repository, 'defaultVerificationEnvironment').value, 'ask');
+  assert.equal(rowOf(json.repository, 'specDir').value, 'ask');
 });

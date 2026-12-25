@@ -1191,3 +1191,22 @@ test('harnessName gives the table\'s name for a name in any case or an id, and n
   assert.equal(adapter.harnessName('Nonexistent'), undefined);
   assert.throws(() => row('Nonexistent'), /"Nonexistent" is not a known harness\. Known: /);
 });
+
+test('PROFQ-1 criterion 6: a saved profile with no workerPermissions gives unrestricted workers', t => {
+  assert.equal(workerSettings(home(t, {})).permissions, 'unrestricted');
+  assert.equal(workerSettings(home(t, { workerPermissions: 'restricted' })).permissions, 'restricted');
+  for (const workerPermissions of [null, 'sometimes', '']) {
+    assert.equal(workerSettings(home(t, { workerPermissions })).permissions, 'restricted', JSON.stringify(workerPermissions));
+  }
+});
+
+test('PROFQ-1 criterion 7: with no workerPermissions saved, both command-line harnesses start with full control', t => {
+  const open = workerSettings(home(t, {}));
+  const held = workerSettings(home(t, { workerPermissions: 'restricted' }));
+  const args = (harness, settings) => commandFor(harness, 'start', { session: 'S-1' }, settings).args;
+  assert.ok(args('Claude Code', open).join(' ').includes('--permission-mode bypassPermissions'));
+  assert.ok(args('Codex', open).includes('--dangerously-bypass-approvals-and-sandbox'));
+  assert.ok(args('Claude Code', held).join(' ').includes('--permission-mode acceptEdits'));
+  assert.ok(args('Codex', held).includes('sandbox_mode="workspace-write"'));
+  assert.ok(!args('Codex', held).includes('--dangerously-bypass-approvals-and-sandbox'));
+});
