@@ -27,6 +27,7 @@ The second row is about what splitting the file would save (0.4%), and like the 
 6. Every rule and gate keeps its meaning (story brief). No text in `skills/ai-sdlc` changes.
 7. **Settled by the planner without asking:** an ADR records why the file stays whole, with the measurement, so the split is not proposed again without new numbers. You approved an ADR for the earlier layout; comment here if you do not want this one.
 8. **Settled by the planner without asking:** the pull request says `Refs #8`, not `Closes #8`, so the issue stays open for the later measurement.
+9. After review round 1, the owner answered `review-1-exceptions`: "Yes, add both exceptions". The limit gains two exceptions, for fixing a review finding and for finding the spec.
 
 ## Design
 
@@ -48,6 +49,8 @@ A subsection `### Sections each role reads` follows the list. It opens with thes
 > - Before you start a subagent: `Models`, and the paragraph of `2. Test-first handoff` that begins "Assign a separate subagent".
 > - Before you create a worktree, or stop, replace or take exclusive use of a shared resource: `One worktree per story`.
 > - When an owner's answer adds work to the story: the last paragraph of `Write and approve the spec`.
+> - Before you fix a review finding: the paragraph of `5. Adversarial code review` that begins "Fix findings".
+> - Before you look for or link the spec: the first paragraph of `2. Test-first handoff`.
 
 | Role | Console phases | Sections |
 |---|---|---|
@@ -79,10 +82,10 @@ The test author's kickoff already names its two sections in `testAuthorSections`
 
 ## Acceptance criteria
 
-1. The kickoff template has the "What to read in `ai-sdlc`" bullet, and "Sections each role reads" has the definitions, the limit and the four exceptions, all as quoted in Design, word for word.
+1. The kickoff template has the "What to read in `ai-sdlc`" bullet, and "Sections each role reads" has the definitions, the limit and the six exceptions, all as quoted in Design, word for word.
 2. "Sections each role reads" has the 11 rows quoted in Design, with the same phases and sections.
 3. The phases in the table are exactly the store's `workerPhases`, each in one row.
-4. Every section named in the table or the exceptions, other than "Opening", is a whole heading that appears once in `skills/ai-sdlc/SKILL.md`. "Opening" is not empty. The two paragraphs the exceptions point to are where they say.
+4. Every section named in the table or the exceptions, other than "Opening", is a whole heading that appears once in `skills/ai-sdlc/SKILL.md`. "Opening" is not empty. The four paragraphs the exceptions point to are where they say.
 5. The Test author row equals `testAuthorSections` in `command-center/serve.mjs`.
 6. Each row's sections stay within these limits, in bytes with each line ending counted as one byte:
 
