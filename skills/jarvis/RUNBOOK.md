@@ -169,6 +169,8 @@ The exceptions, quoted in the kickoff:
 - Before you start a subagent: `Models`, and the paragraph of `2. Test-first handoff` that begins "Assign a separate subagent".
 - Before you create a worktree, or stop, replace or take exclusive use of a shared resource: `One worktree per story`.
 - When an owner's answer adds work to the story: the last paragraph of `Write and approve the spec`.
+- Before you fix a review finding: the paragraph of `5. Adversarial code review` that begins "Fix findings".
+- Before you look for or link the spec: the first paragraph of `2. Test-first handoff`.
 
 | Role | Console phases | Sections |
 |---|---|---|

@@ -9,7 +9,7 @@ Workers read parts of `skills/ai-sdlc/SKILL.md` that belong to other roles. Over
 Splitting the file into a shared part and one file per phase was estimated to save 0.4% of all tokens, and to raise reading for gates workers, publishers, reviewers and implementers. Naming each role's sections in the kickoff is estimated to save 1.0% if workers stay inside them, and 0.3% if they read every listed section whole.
 
 ## Decision
-The file stays whole. The runbook's kickoff template gives each role the sections it reads, as a limit with four exceptions, in the table under "Sections each role reads".
+The file stays whole. The runbook's kickoff template gives each role the sections it reads, as a limit with six exceptions, in the table under "Sections each role reads".
 
 ## Consequences
 - A renamed section, a new worker phase or a role whose sections pass its size limit fails a test.
