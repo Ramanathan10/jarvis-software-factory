@@ -4577,6 +4577,17 @@ test('reviewLimit takes only true', t => {
   assert.deepEqual(limitStory(store).questions, []);
 });
 
+test('a question without a prompt is refused by name', t => {
+  const store = limited(t, () => 3);
+  start(store, 'capped');
+  const record = writer(store, 'capped');
+  for (const prompt of [undefined, '']) {
+    assert.throws(() => record('question', { ...limitQuestion('blank'), prompt }),
+      { status: 400, message: 'prompt is required and must fit within 4000 characters.' });
+  }
+  assert.deepEqual(limitStory(store).questions, []);
+});
+
 test('a question without reviewLimit is recorded as before and its answer is not kept for the limit', t => {
   const store = limited(t, () => 3);
   start(store, 'capped');
