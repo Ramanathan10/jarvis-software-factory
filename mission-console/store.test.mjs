@@ -4428,6 +4428,25 @@ test('a round-limit question still open at the review handoff stays answerable a
   story.refused(1, 1);
 });
 
+const roundEnds = {
+  'return from review': story => story.sendBack(),
+  'review handoff': story => story.record('handoff', { detail: 'Accepted.' }),
+};
+
+for (const [name, end] of Object.entries(roundEnds)) {
+  test('a ' + name + ' takes the round-limit mark off open questions only', t => {
+    const story = atReview(t, 0, () => 3);
+    story.ask('answered');
+    story.answer('answered');
+    story.ask('withdrawn');
+    story.record('withdraw-question', { question: 'withdrawn', detail: 'Superseded.' });
+    story.ask('open');
+    end(story);
+    assert.deepEqual(limitStory(story.store).questions.map(question => [question.id, question.reviewLimit]),
+      [['answered', true], ['withdrawn', true], ['open', undefined]]);
+  });
+}
+
 test('the review round count carries on after a replan and after a return from PR review', t => {
   const story = atReview(t, 1);
   story.record('replan', { detail: 'Scope reopened.' });
@@ -4551,8 +4570,7 @@ test('reviewLimit takes only true', t => {
   for (const reviewLimit of [false, 'true', 1, null, 0]) {
     assert.throws(() => record('question', { ...limitQuestion('limit'), reviewLimit }), error => {
       assert.equal(error.status, 400);
-      assert.match(error.message, /reviewLimit/);
-      assert.doesNotMatch(error.message, /does not take/);
+      assert.equal(error.message, 'reviewLimit can only be true.');
       return true;
     }, String(reviewLimit));
   }
