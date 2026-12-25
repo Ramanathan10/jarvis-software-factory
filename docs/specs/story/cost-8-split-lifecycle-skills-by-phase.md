@@ -1,6 +1,6 @@
 # COST-8: Each worker's kickoff names the only `ai-sdlc` sections it reads
 
-Work item: https://github.com/Ramanathan10/jarvis-software-factory/issues/8. Branch `story/cost-8-split-lifecycle-skills-by-phase`, base `b78218a`. Spec: `docs/specs`.
+Work item: https://github.com/Ramanathan10/jarvis-software-factory/issues/8. Branch `story/cost-8-split-lifecycle-skills-by-phase`, base `b78218a`. Spec: `docs/specs/story/cost-8-split-lifecycle-skills-by-phase.md`.
 
 ## Problem
 
