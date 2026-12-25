@@ -143,6 +143,7 @@ Independent stories each get their own worker and worktree, so they run in paral
 Give complete, standalone context:
 
 - Identity: dedicated worker for console story `<STORY>`, with the work item link and the verbatim title, description, acceptance criteria and child tasks. Jarvis directs; the worker does every phase through the `ai-sdlc` persona skills, and phase 8 through the `pull-request` skill (`skills/pull-request/SKILL.md` in the factory checkout at the preflight check's `commandCenter.path`; on the GitHub Copilot app, the installed `pull-request` skill).
+- What to read in `ai-sdlc`: give the full path of its `SKILL.md`, the role's row from "Sections each role reads" below, and the limit and exceptions quoted there. Give a session that runs several phases, as in the GitHub Copilot app, the row of every phase it will run, and tell it to move to a phase's row when it reaches that phase.
 - Worktree first: `git fetch origin`. If HEAD is not the remote default branch and the branch has no changes, reset it there. Use the story's branch. Where the story has no worker recorded yet, record `assign-worker` (session = its own session id), then `assign-worktree` with the branch, absolute path and base commit.
 - Console access: `node <console> snapshot|record <db>` or `node <console> handover <db> <story>` (the database path always comes first). Write the full `<console>` path into the kickoff so the worker does not have to find it. The database is the one the Command Center opened: `AI_SDLC_CONSOLE_DB` when set, else an existing `~\.copilot\ai-sdlc-console\jarvis-missions.sqlite`, else `console\jarvis-missions.sqlite` in the AI SDLC home (`AI_SDLC_HOME`, default `~\.ai-sdlc`). Use the current story `revision` and a fresh `key` for every write. One console write per command: confirm it printed a `seq` before the next one, and never chain `release-worker` after a write in the same command. Build the JSON in a file or with `JSON.stringify`, with forward slashes in paths. Write and change the text an event carries, such as a plan, spec or question, with the Write and Edit tools, never inside a script's string literal, where `\n`, `\r` and `\t` become control characters.
 - The worker scouts the repository itself (Black Widow). The scout registers the whole context pack as a `document` artifact, records its summary in its handoff and ends its turn; Jarvis starts the planner, whose `draft-plan` opens with it.
@@ -155,6 +156,35 @@ Give complete, standalone context:
 - Carry over any decisions the owner already recorded, quoted verbatim, including shared decisions from other stories. State a run decision (diagram, before-and-after) in a kickoff only by quoting the plan's Run decisions, `story.diagramRequested`, `story.comparisonRequested`, or the owner's recorded answer. A planning kickoff says the `plan` event carries `comparison`, true or false, for before and after.
 - Full mutation run: when the owner asks for a full mutation run, Jarvis records it as an `activity` if it came in chat, and every gates and publishing kickoff quotes it and tells the worker to pass it as `--full`, until a `handoff` or `pr-opened` reports a passing full run for that request. Once the `activity` or answer that carries it is older than `handover`'s last 10 events, find it by reading that story's `activity` and `answer` events in the console database, read-only.
 - Gates: no tests or code before plan approval; test-first by a separate subagent; no PR, work-tracker write or handoff unless the phase and the owner allow it.
+
+### Sections each role reads
+
+A name is a heading in `skills/ai-sdlc/SKILL.md` and covers the text up to the next heading of any level. "Opening" is the text between the frontmatter and the first `##` heading.
+
+The limit, quoted in the kickoff: "In `ai-sdlc`, stay within these sections, and read in them what your work needs. Open any other passage only when one of them sends you there or an exception below applies, and then read only that passage."
+
+The exceptions, quoted in the kickoff:
+
+- Before you use a profile setting or run a gate or check: `0. Preflight`.
+- Before you start a subagent: `Models`, and the paragraph of `2. Test-first handoff` that begins "Assign a separate subagent".
+- Before you create a worktree, or stop, replace or take exclusive use of a shared resource: `One worktree per story`.
+- When an owner's answer adds work to the story: the last paragraph of `Write and approve the spec`.
+- Before you fix a review finding: the paragraph of `5. Adversarial code review` that begins "Fix findings".
+- Before you look for or link the spec: the first paragraph of `2. Test-first handoff`.
+
+| Role | Console phases | Sections |
+|---|---|---|
+| Scout | `scout` | Opening; `0. Preflight`; `Scout`; `Gates` |
+| Planner | `planning` | Opening; `0. Preflight`; `Scout`; `Feature lane`; `Bug lane`; `Settle the run decisions`; `Write and approve the spec`; `Plan critique`; `Gates` |
+| Test author | `testing`, `red` | `2. Test-first handoff`; `Gates` |
+| Implementer | `building` | Opening; `3. Implement`; `Gates` |
+| Gates worker | `gates`, `mutation` | Opening; `0. Preflight`; `4. Required gates and mutation testing`; `Gates` |
+| Reviewer | `review` | Opening; `5. Adversarial code review`; `Gates` |
+| Before-and-after verifier | `comparison` | Opening; `6. Before and after`; `Gates` |
+| Diagram designer | `diagram` | Opening; `7. Architecture diagram`; `Gates` |
+| Publisher | `publishing` | Opening; `0. Preflight`; `4. Required gates and mutation testing`; `Gates` |
+| CI and PR review worker | `ci`, `pr-review` | Opening; `0. Preflight`; `Gates` |
+| Retro worker | `retro`, `lessons` | Opening; `9. Retro`; `Gates` |
 
 ## Hawkeye event chain (no schedules)
 
