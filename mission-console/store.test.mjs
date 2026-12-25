@@ -3580,7 +3580,7 @@ const ownFields = {
   'select-harness': [],
   approve: [],
   'request-cleanup': [],
-  question: ['question', 'prompt', 'options', 'recommended', 'comparison'],
+  question: ['question', 'prompt', 'options', 'recommended', 'comparison', 'reviewLimit'],
   answer: ['question', 'answer'],
   'withdraw-question': ['question', 'detail'],
   'draft-plan': ['detail'],
@@ -4243,4 +4243,357 @@ test('a released worker killed by a signal wakes Jarvis without inventing an exi
   assert.throws(() => endOf(record, released, { signal: 'SIGTERM' }), /Invalid termination signal/);
   const result = endOf(record, released, { signal: 'SIGTERM', code: null, outcome: 'failed' });
   assert.equal(store.pending().find(item => item.seq === result.seq).worker.lastTurn.signal, 'SIGTERM');
+});
+
+function limited(t, reviewRoundLimit) {
+  const directory = mkdtempSync(join(tmpdir(), 'jarvis-limit-'));
+  const store = openStore(join(directory, 'stories.db'), { reviewRoundLimit });
+  t.after(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  return store;
+}
+
+const limitStory = store => store.snapshot().find(item => item.id === 'capped');
+const rounds = store => limitStory(store).reviewRounds;
+const limitQuestion = id => ({ question: id, prompt: 'Findings remain. Go on?', options: ['Fix them', 'Accept them'], recommended: 0 });
+
+const overLimit = (count, limit) => error => {
+  assert.equal(error.status, 409);
+  assert.equal(error.message, 'Returns from review: ' + count + '. The review round limit is ' + limit +
+    '. While still assigned, ask the owner a question with reviewLimit: true that lists the findings. One answer allows one more return.');
+  return true;
+};
+
+function limitToReview(store, record) {
+  const done = { detail: 'Done.', command: 'node --test' };
+  while (limitStory(store).phase !== 'review') {
+    const { phase } = limitStory(store);
+    if (phase === 'planning') record('plan', { comparison: false, detail: 'Plan.' });
+    else if (phase === 'approval') record('approve');
+    else {
+      assert.ok(['testing', 'red', 'building', 'gates', 'mutation'].includes(phase), 'no way to review from ' + phase);
+      record('handoff', done);
+    }
+  }
+}
+
+function atReview(t, returns = 0, reviewRoundLimit = () => 3) {
+  const store = limited(t, reviewRoundLimit);
+  start(store, 'capped');
+  const record = writer(store, 'capped');
+  const api = {
+    store,
+    record,
+    review: () => limitToReview(store, record),
+    sendBack: () => record('return-to-build', { detail: 'A finding.' }),
+    ask: (id, extra = { reviewLimit: true }) => record('question', { ...limitQuestion(id), ...extra }),
+    answer: (id, answer = 0) => record('answer', { question: id, answer }),
+    allow(id) {
+      api.ask(id);
+      api.answer(id);
+    },
+    refused(count, limit) {
+      const before = [limitStory(store), store.history('capped')];
+      assert.throws(api.sendBack, overLimit(count, limit));
+      assert.deepEqual([limitStory(store), store.history('capped')], before);
+    },
+  };
+  api.review();
+  for (let round = 0; round < returns; round += 1) {
+    api.sendBack();
+    api.review();
+  }
+  return api;
+}
+
+test('at a limit of 3, three returns from review are counted and the fourth is refused, leaving the story as it was', t => {
+  const story = atReview(t);
+  for (const count of [1, 2, 3]) {
+    story.review();
+    story.sendBack();
+    assert.equal(rounds(story.store), count);
+  }
+  story.review();
+  story.refused(3, 3);
+});
+
+test('one answer to a round-limit question allows one more return, and the next needs another answer', t => {
+  const story = atReview(t, 3);
+  story.ask('limit-1');
+  assert.equal(limitStory(story.store).questions[0].reviewLimit, true);
+  story.answer('limit-1', 1);
+  assert.equal(limitStory(story.store).reviewLimitAnswer, 'limit-1');
+  story.sendBack();
+  assert.equal(rounds(story.store), 4);
+  assert.equal(limitStory(story.store).reviewLimitAnswer, undefined);
+  story.review();
+  story.refused(4, 3);
+  story.allow('limit-2');
+  story.sendBack();
+  assert.equal(rounds(story.store), 5);
+});
+
+const notAllowing = {
+  'an answer to an unmarked question': story => {
+    story.ask('other', {});
+    story.answer('other');
+  },
+  'an open round-limit question': story => story.ask('open'),
+  'a withdrawn round-limit question': story => {
+    story.ask('gone');
+    story.record('withdraw-question', { question: 'gone', detail: 'Superseded.' });
+  },
+};
+
+for (const [name, arrange] of Object.entries(notAllowing)) {
+  test(name + ' does not allow a return past the limit', t => {
+    const story = atReview(t, 1, () => 1);
+    arrange(story);
+    story.refused(1, 1);
+  });
+}
+
+test('a round-limit answer given before the last return from review does not allow another', t => {
+  const story = atReview(t, 0, () => 2);
+  story.allow('early');
+  story.sendBack();
+  story.review();
+  story.sendBack();
+  story.review();
+  story.refused(2, 2);
+});
+
+test('a round-limit question asked before the last return and answered after it does not allow another', t => {
+  const story = atReview(t, 0, () => 1);
+  story.ask('late');
+  story.sendBack();
+  assert.notEqual(limitStory(story.store).questions[0].reviewLimit, true);
+  story.answer('late');
+  story.review();
+  story.refused(1, 1);
+});
+
+const laterPhases = {
+  building: () => {},
+  testing: story => story.record('return-to-testing', { detail: 'Invalid test.' }),
+  gates: story => story.record('handoff', { detail: 'Green.', command: 'node --test' }),
+  mutation: story => {
+    story.record('handoff', { detail: 'Green.', command: 'node --test' });
+    story.record('handoff', { detail: 'Gates passed.', command: 'node --test' });
+  },
+};
+
+for (const [phase, arrange] of Object.entries(laterPhases)) {
+  test('a round-limit question answered in ' + phase + ' after the last return allows the next return from review', t => {
+    const story = atReview(t, 0, () => 1);
+    story.sendBack();
+    arrange(story);
+    assert.equal(limitStory(story.store).phase, phase);
+    story.allow('limit');
+    story.review();
+    story.sendBack();
+    assert.equal(rounds(story.store), 2);
+  });
+}
+
+test('a round-limit answer given before a replan still allows the next return', t => {
+  const story = atReview(t, 1, () => 1);
+  story.allow('limit');
+  story.record('replan', { detail: 'Scope reopened.' });
+  story.review();
+  story.sendBack();
+  assert.equal(rounds(story.store), 2);
+});
+
+test('a handoff from review uses up an unused round-limit answer', t => {
+  const story = atReview(t, 1, () => 1);
+  story.allow('unused');
+  story.record('handoff', { detail: 'Accepted.' });
+  story.record('return-to-build', { detail: 'A check failed.' });
+  story.review();
+  story.refused(1, 1);
+});
+
+test('a round-limit question still open at the review handoff stays answerable and allows nothing', t => {
+  const story = atReview(t, 1, () => 1);
+  story.ask('open');
+  story.record('handoff', { detail: 'Accepted.' });
+  assert.notEqual(limitStory(story.store).questions[0].reviewLimit, true);
+  story.answer('open');
+  assert.equal(limitStory(story.store).questions[0].answer, 'Fix them');
+  story.record('return-to-build', { detail: 'A check failed.' });
+  story.review();
+  story.refused(1, 1);
+});
+
+const roundEnds = {
+  'return from review': story => story.sendBack(),
+  'review handoff': story => story.record('handoff', { detail: 'Accepted.' }),
+};
+
+for (const [name, end] of Object.entries(roundEnds)) {
+  test('a ' + name + ' takes the round-limit mark off open questions only', t => {
+    const story = atReview(t, 0, () => 3);
+    story.ask('answered');
+    story.answer('answered');
+    story.ask('withdrawn');
+    story.record('withdraw-question', { question: 'withdrawn', detail: 'Superseded.' });
+    story.ask('open');
+    end(story);
+    assert.deepEqual(limitStory(story.store).questions.map(question => [question.id, question.reviewLimit]),
+      [['answered', true], ['withdrawn', true], ['open', undefined]]);
+  });
+}
+
+test('the review round count carries on after a replan and after a return from PR review', t => {
+  const story = atReview(t, 1);
+  story.record('replan', { detail: 'Scope reopened.' });
+  story.review();
+  assert.equal(rounds(story.store), 1);
+  story.record('handoff', { detail: 'Clean.' });
+  story.record('pr-opened', { url: REVIEW_PR });
+  story.record('pr-review-start', { detail: 'One comment.' });
+  story.record('return-to-build', { detail: 'Fix the comment.' });
+  story.review();
+  assert.equal(rounds(story.store), 1);
+  story.sendBack();
+  assert.equal(rounds(story.store), 2);
+});
+
+function toCiFromReview(story) {
+  story.record('handoff', { detail: 'Clean.' });
+  story.record('pr-opened', { url: REVIEW_PR });
+}
+
+const uncounted = {
+  gates: story => {
+    story.record('handoff', { detail: 'Clean.' });
+    story.record('return-to-build', { detail: 'A check failed.' });
+    story.record('handoff', { detail: 'Green.', command: 'node --test' });
+  },
+  comparison: story => {
+    story.record('replan', { detail: 'Capture it.' });
+    story.record('plan', { comparison: true, detail: 'Plan.' });
+    story.review();
+    story.record('handoff', { detail: 'Clean.' });
+  },
+  publishing: story => story.record('handoff', { detail: 'Clean.' }),
+  ci: toCiFromReview,
+  merge: story => {
+    toCiFromReview(story);
+    story.record('pr-ready', { detail: 'Ready.' });
+  },
+  'pr-review': story => {
+    toCiFromReview(story);
+    story.record('pr-review-start', { detail: 'One comment.' });
+  },
+};
+
+for (const [phase, arrange] of Object.entries(uncounted)) {
+  test('a return from ' + phase + ' is accepted at the limit and counts no round', t => {
+    const story = atReview(t, 1, () => 1);
+    arrange(story);
+    assert.equal(limitStory(story.store).phase, phase);
+    story.record('return-to-build', { detail: 'Not a review finding.' });
+    assert.equal(limitStory(story.store).phase, 'building');
+    assert.equal(rounds(story.store), 1);
+  });
+
+  test('a return from ' + phase + ' uses up no round-limit answer', t => {
+    const story = atReview(t, 1, () => 1);
+    arrange(story);
+    story.allow('kept');
+    story.record('return-to-build', { detail: 'Not a review finding.' });
+    story.review();
+    story.sendBack();
+    assert.equal(rounds(story.store), 2);
+  });
+}
+
+test('a return refused because a worker is still assigned does not use up the answer', t => {
+  const story = atReview(t, 1, () => 1);
+  story.record('assign-worker', { session: 'reviewer' });
+  const assignment = limitStory(story.store).worker.id;
+  story.allow('limit');
+  assert.throws(story.sendBack, /A worker is still assigned/);
+  story.record('release-worker', { assignment, detail: 'Verdict given.' });
+  story.sendBack();
+  assert.equal(rounds(story.store), 2);
+});
+
+test('a reviewer still assigned at the limit is told about the limit, not asked to release', t => {
+  const story = atReview(t, 1, () => 1);
+  story.record('assign-worker', { session: 'reviewer' });
+  story.refused(1, 1);
+});
+
+test('the limit is read at each return from review, and only there', t => {
+  let reads = 0;
+  let limit = 3;
+  const story = atReview(t, 1, () => { reads += 1; return limit; });
+  assert.equal(reads, 1);
+  limit = 1;
+  story.refused(1, 1);
+  assert.equal(reads, 2);
+  story.record('handoff', { detail: 'Accepted.' });
+  story.record('return-to-build', { detail: 'A check failed.' });
+  assert.equal(reads, 2);
+});
+
+test('a limit that cannot be read refuses a return from review with the reason, and other events still record', t => {
+  const story = atReview(t, 0, () => { throw new Error('The profile is broken.'); });
+  const before = [limitStory(story.store), story.store.history('capped')];
+  assert.throws(story.sendBack, { status: 409, message: /The profile is broken\./ });
+  assert.deepEqual([limitStory(story.store), story.store.history('capped')], before);
+  story.record('activity', { detail: 'Still reviewing.' });
+  story.record('handoff', { detail: 'Clean.' });
+  assert.equal(limitStory(story.store).phase, 'publishing');
+});
+
+test('a store opened without a limit counts returns from review and refuses none', t => {
+  const store = fixture(t)();
+  start(store, 'capped');
+  const record = writer(store, 'capped');
+  for (let round = 0; round < 7; round += 1) {
+    limitToReview(store, record);
+    record('return-to-build', { detail: 'A finding.' });
+  }
+  assert.equal(rounds(store), 7);
+});
+
+test('reviewLimit takes only true', t => {
+  const store = limited(t, () => 3);
+  start(store, 'capped');
+  const record = writer(store, 'capped');
+  for (const reviewLimit of [false, 'true', 1, null, 0]) {
+    assert.throws(() => record('question', { ...limitQuestion('limit'), reviewLimit }), error => {
+      assert.equal(error.status, 400);
+      assert.equal(error.message, 'reviewLimit can only be true.');
+      return true;
+    }, String(reviewLimit));
+  }
+  assert.deepEqual(limitStory(store).questions, []);
+});
+
+test('a question without a prompt is refused by name', t => {
+  const store = limited(t, () => 3);
+  start(store, 'capped');
+  const record = writer(store, 'capped');
+  for (const prompt of [undefined, '']) {
+    assert.throws(() => record('question', { ...limitQuestion('blank'), prompt }),
+      { status: 400, message: 'prompt is required and must fit within 4000 characters.' });
+  }
+  assert.deepEqual(limitStory(store).questions, []);
+});
+
+test('a question without reviewLimit is recorded as before and its answer is not kept for the limit', t => {
+  const store = limited(t, () => 3);
+  start(store, 'capped');
+  const record = writer(store, 'capped');
+  record('question', limitQuestion('plain'));
+  assert.deepEqual(limitStory(store).questions, [{ id: 'plain', prompt: 'Findings remain. Go on?', options: ['Fix them', 'Accept them'], recommended: 0 }]);
+  record('answer', { question: 'plain', answer: 0 });
+  assert.equal(limitStory(store).reviewLimitAnswer, undefined);
 });

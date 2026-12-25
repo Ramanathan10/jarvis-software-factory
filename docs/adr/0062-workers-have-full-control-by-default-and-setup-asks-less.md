@@ -1,4 +1,4 @@
-# 0060. Workers have full control by default, and setup asks less
+# 0062. Workers have full control by default, and setup asks less
 
 Status: Accepted
 Date: 2026-12-24

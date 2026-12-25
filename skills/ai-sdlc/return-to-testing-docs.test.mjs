@@ -38,7 +38,7 @@ test("the runbook restarts the test author for an invalid test", () => {
 });
 
 test("the worker kickoff template names return-to-testing", () => {
-  says("../jarvis/RUNBOOK.md", "`return-to-build` for a reviewer whose verdict has findings to fix while `story.reviewRounds` is below the profile's review round limit (at the limit the reviewer asks the owner a `question` instead), or `return-to-testing` for an implementer or gates worker who finds an invalid test, since");
+  says("../jarvis/RUNBOOK.md", "`return-to-build` for a reviewer whose verdict has findings to fix while `story.reviewRounds` is below the profile's review round limit, or at it once the owner has answered a `question` with `reviewLimit: true` since the last return (until then the reviewer asks that question instead, before releasing), or `return-to-testing` for an implementer or gates worker who finds an invalid test, since");
 });
 
 test("background Jarvis checks red against the base commit after a return", () => {

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { sendMedia } from '../mission-console/media.mjs';
+import { reviewRoundLimit } from '../mission-console/profile.mjs';
 import { storyDiff } from './diff.mjs';
 import { lanes, phases, roles } from '../mission-console/roles.mjs';
 import { InputError, openStore } from '../mission-console/store.mjs';
@@ -74,7 +75,7 @@ const imageOf = bytes => Object.entries(images).find(([, { magic }]) => magic.ev
 
 export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.env.AI_SDLC_HOME || join(homedir(), '.ai-sdlc'), onDecision, onDecisionRecorded, onStartWorker, startQueued, modelPlan, workerRan, workerSaid, annotate, decisionDelayMs = 1500 } = {}) {
   mkdirSync(dirname(dbPath), { recursive: true });
-  const store = openStore(dbPath);
+  const store = openStore(dbPath, { reviewRoundLimit: () => reviewRoundLimit({ AI_SDLC_HOME: home }) });
   const currentRevision = story => store.snapshot().find(item => item.id === story)?.revision;
   const attachmentRoot = join(dirname(dbPath), 'attachments');
   const clearer = createClearer({ store, home, attachmentRoot, folderFor, legacyFolder });

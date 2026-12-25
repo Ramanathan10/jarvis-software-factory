@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -333,4 +333,87 @@ test('the other commands still work on an existing database', async t => {
     assert.equal(result.code, 0, args[0] + ': ' + result.stderr);
   }
   assert.deepEqual(readdirSync(cwd), []);
+});
+
+function reviewing(t, profile) {
+  const db = scratch(t);
+  const home = folder(t);
+  const setProfile = text => writeFileSync(join(home, 'profile.json'), text);
+  if (profile !== undefined) setProfile(profile);
+  const using = operation => {
+    const store = openStore(db);
+    try {
+      return operation(store);
+    } finally {
+      store.close();
+    }
+  };
+  const story = () => using(store => store.snapshot()[0]);
+  let keys = 0;
+  const event = (type, input = {}) => ({ story: 'R-1', type, key: 'limit-' + (keys += 1), revision: story().revision, ...input });
+  const seed = (type, input) => {
+    const next = event(type, input);
+    using(store => store.record(next));
+  };
+  const done = { detail: 'Done.', command: 'node --test' };
+  using(store => store.record(JSON.parse(create('limited'))));
+  seed('handoff', done);
+  seed('plan', { comparison: false, detail: 'Plan.' });
+  seed('approve');
+  const review = () => {
+    while (story().phase !== 'review') seed('handoff', done);
+  };
+  review();
+  const send = (type, input) => spawnSync(process.execPath, [cli, 'record', db], {
+    input: JSON.stringify(event(type, input)), encoding: 'utf8', env: { ...process.env, AI_SDLC_HOME: home }, windowsHide: true, timeout: killMs,
+  });
+  const accepted = (type, input) => {
+    const result = send(type, input);
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const refusedReturn = pattern => {
+    const before = story();
+    const result = send('return-to-build', { detail: 'A finding.' });
+    assert.equal(result.status, 1, 'the return was accepted: ' + result.stdout);
+    assert.match(result.stderr, pattern);
+    assert.deepEqual(story(), before);
+    return result.stderr;
+  };
+  const sendBack = () => {
+    accepted('return-to-build', { detail: 'A finding.' });
+    review();
+  };
+  return { home, setProfile, story, accepted, refusedReturn, sendBack };
+}
+
+for (const [name, profile] of [['no profile', undefined], ['a profile without the field', '{}']]) {
+  test('record allows three returns from review with ' + name, t => {
+    const review = reviewing(t, profile);
+    for (let round = 0; round < 3; round += 1) review.sendBack();
+    review.refusedReturn(/The review round limit is 3\./);
+  });
+}
+
+test('record applies the profile limit, and a changed limit applies to the next return', t => {
+  const review = reviewing(t, '{"reviewRoundLimit":1}');
+  review.sendBack();
+  review.refusedReturn(/The review round limit is 1\./);
+  review.setProfile('{"reviewRoundLimit":2}');
+  review.sendBack();
+  review.refusedReturn(/The review round limit is 2\./);
+});
+
+for (const profile of ['{', '{"reviewRoundLimit":null}', '{"reviewRoundLimit":"3"}', '{"reviewRoundLimit":0}', '{"reviewRoundLimit":6}', '{"reviewRoundLimit":2.5}']) {
+  test('record refuses a return from review under the profile ' + profile + ', naming its path', t => {
+    const review = reviewing(t, profile);
+    const said = review.refusedReturn(/profile/i);
+    assert.ok(said.includes(join(review.home, 'profile.json')), said);
+  });
+}
+
+test('record keeps an activity and a review handoff under a broken profile', t => {
+  const review = reviewing(t, '{');
+  review.accepted('activity', { detail: 'Reviewing.' });
+  review.accepted('handoff', { detail: 'Clean.' });
+  assert.equal(review.story().phase, 'publishing');
 });

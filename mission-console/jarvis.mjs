@@ -4,6 +4,7 @@ import { InputError, openStore } from './store.mjs';
 import { waitForAny, waitForWake, watch, watchOnce } from './watcher.mjs';
 import { sendMedia } from './media.mjs';
 import { isMain } from './is-main.mjs';
+import { reviewRoundLimit } from './profile.mjs';
 
 const host = '127.0.0.1';
 const browserEvents = new Set(['answer', 'approve', 'comparison-choice', 'request-cleanup']);
@@ -146,7 +147,7 @@ async function main() {
   if (command === 'wait-any' && ((after !== undefined && (!Number.isSafeInteger(after) || after < 0)) || !Number.isInteger(anySeconds) || anySeconds < 0 || anySeconds > 86400)) {
     throw new InputError('wait-any takes an event seq to start after, and up to 86400 seconds.');
   }
-  const store = openStore(file);
+  const store = openStore(file, { reviewRoundLimit });
   if (command === 'serve') {
     const port = Number(argument ?? 4173);
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new InputError('Invalid port.');
