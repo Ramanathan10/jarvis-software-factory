@@ -130,3 +130,15 @@ test('PROFQ-1 criterion 11: the runbook, README, security policy and ADRs give u
   assert.match(record, /unrestricted/);
   assert.match(record, /shared resources|sharedResources/i);
 });
+
+test('PROFQ-1 criterion 10: the run decisions intro asks the owner only about the owner checks', () => {
+  const intro = flat(section(lifecycle, '### Settle the run decisions').split('\n- ')[0]);
+  assert.doesNotMatch(intro, /Ask these/);
+  assert.match(intro, /before and after and the architecture diagram yourself, without asking, and state each[^.]*in the plan/i);
+  assert.match(intro, /Ask only the owner checks/);
+});
+
+test('PROFQ-1 criterion 9: saving over a profile keeps every field setup did not ask about', () => {
+  const save = flat(section(setup, '## 3. Save'));
+  assert.match(save, /When a profile exists, every saved field setup did not ask about stays as it is, including `workerPermissions`/);
+});

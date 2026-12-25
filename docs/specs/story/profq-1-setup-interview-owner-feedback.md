@@ -34,7 +34,7 @@ Settled by the planner without asking; overrule any at approval:
 - `questions.machine`: 1 Name, 2 Cross-model sharing, 3 Implementation level, 4 Review round limit, 5 Before and after, 6 Architecture diagram, 7 Models. `answers` adds `phaseTiers` at 7 and Missing components at 8.
 - `questions.repository` gains 12 Shared resources (`sharedResources`) and 13 Verification environment (`defaultVerificationEnvironment`). 1 to 11 keep their numbers.
 - `check` moves both values from the top level of its output into `repo`, read from the repository's section only: `[]` and `''` when not saved.
-- `check` and `answers` give `auto` for a saved `ask`. `check` gives `auto` when nothing is saved.
+- `check` and `answers` give `auto` for a saved `ask`. `check` gives `auto` when nothing is saved. `answers` maps those two rows only; every other row prints as saved.
 - `check` gives `workerPermissions` by the rule in `adapters/harnesses.mjs` below.
 - The unanswered-question warning for 12 and 13 adds "The profile's old machine-wide answer was <value as JSON>; offer it." when the top level holds a value that is not empty.
 - `permissionWarning` shows only when that rule gives `restricted`. Its last sentence becomes "Set the app's own approvals, or remove workerPermissions from the profile to accept that."
@@ -50,13 +50,13 @@ Settled by the planner without asking; overrule any at approval:
 
 ### `skills/ai-sdlc-setup/SKILL.md`
 
-The interview matches the new lists. Questions 5 and 6 offer `always`, `never` or `auto`, recommend `auto`, and point to `ai-sdlc` for the rules. Models asks only for the harness the session runs in, on a redo too, and leaves other harnesses' saved models alone; a harness with no model option saves `models` as it is, or `{}`. Questions 12 and 13 offer the old answer the warning quotes. The table of what each part holds and the closing report change to match. Verify (113) says the warning that a harness "cannot hold a worker" is told to the owner once, and that nothing is installed for it.
+The interview matches the new lists. Questions 5 and 6 offer `always`, `never` or `auto`, recommend `auto`, and point to `ai-sdlc` for the rules. Models asks only for the harness the session runs in, on a redo too, and leaves other harnesses' saved models alone; a harness with no model option saves `models` as it is, or `{}`. Questions 12 and 13 offer the old answer the warning quotes. The table of what each part holds and the closing report change to match. Verify (113) says the warning that a harness "cannot hold a worker" is told to the owner once, and that nothing is installed for it. Save says that when a profile exists, every saved field setup did not ask about stays as it is, including `workerPermissions`.
 
 ### `skills/ai-sdlc/SKILL.md`
 
 - Preflight: shared resources and verification environment move to the repository's part of the list of settings (41). Line 39 handles the "cannot hold a worker" warning as setup does, by pointing there.
 - One worktree per story: "the repository's shared resources in the profile".
-- Settle the run decisions: the two rules of decision 4 are stated here and nowhere else. The planner decides both and states each choice with its reason; owner checks are still asked.
+- Settle the run decisions: the two rules of decision 4 are stated here and nowhere else. The planner decides both and states each choice with its reason; owner checks are still asked. The section's intro says the same, so only the owner checks join the frontier.
 
 ### Other text
 

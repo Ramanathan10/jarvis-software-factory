@@ -1220,3 +1220,14 @@ test('PROFQ-1 criterion 5: a profile saved before this story, with every old fie
   assert.deepEqual(result.problems, []);
   assert.deepEqual([result.beforeAndAfter, result.architectureDiagram], ['auto', 'auto']);
 });
+
+test('PROFQ-1 criterion 4: answers prints a free-text ask as saved', t => {
+  const { repo, env } = workspace(t, {
+    machineProfile: { ...completeMachine, ownerName: 'ask' },
+    repoEntry: { ...completeRepo, defaultVerificationEnvironment: 'ask', specDir: 'ask' },
+  });
+  const { json } = run('answers', repo, env);
+  assert.equal(rowOf(json.machine, 'ownerName').value, 'ask');
+  assert.equal(rowOf(json.repository, 'defaultVerificationEnvironment').value, 'ask');
+  assert.equal(rowOf(json.repository, 'specDir').value, 'ask');
+});

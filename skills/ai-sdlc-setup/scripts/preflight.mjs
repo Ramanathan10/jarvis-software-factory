@@ -247,6 +247,7 @@ const unansweredWarning = ({ scope, question, name, field }, machine) =>
 const permissionsOf = machine => machine && (machine.workerPermissions === undefined || machine.workerPermissions === 'unrestricted') ? 'unrestricted' : 'restricted';
 
 const planned = value => value === 'ask' ? 'auto' : value;
+const plannedFields = ['beforeAndAfter', 'architectureDiagram'];
 
 export function modelWarning(models, tierOf, harness) {
   if (!harness?.model) return null;
@@ -390,7 +391,7 @@ export function answers(repo = '.', env = process.env) {
       return [];
     }
     return [
-      ...questions[scope].map(([question, name, field]) => ({ question, name, field, answered: answered(section, field), value: planned(valueAt(section, field)) })),
+      ...questions[scope].map(([question, name, field]) => ({ question, name, field, answered: answered(section, field), value: plannedFields.includes(field) ? planned(valueAt(section, field)) : valueAt(section, field) })),
       ...extras.map(([question, name, field, fallback]) => ({
         question, name, field, answered: true, value: field && field in section ? section[field] : fallback,
       })),
