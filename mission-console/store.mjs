@@ -51,7 +51,7 @@ export const eventFields = {
   'select-harness': [],
   approve: [],
   'request-cleanup': [],
-  question: ['question', 'prompt', 'options', 'recommended', 'comparison'],
+  question: ['question', 'prompt', 'options', 'recommended', 'comparison', 'reviewLimit'],
   answer: ['question', 'answer'],
   'withdraw-question': ['question', 'detail'],
   'draft-plan': ['detail'],
@@ -143,7 +143,9 @@ function addQuestion(story, input) {
     requireThat(!story.comparisonDecision, 'The current comparison already has a decision or an open question.', 409);
     story.comparisonDecision = { question: id };
   }
-  story.questions.push({ id, prompt: string(input.prompt, 'prompt'), options, recommended: input.recommended });
+  requireThat(input.reviewLimit === undefined || input.reviewLimit === true, 'reviewLimit can only be true.');
+  story.questions.push({ id, prompt: string(input.prompt, 'prompt'), options, recommended: input.recommended,
+    ...(input.reviewLimit ? { reviewLimit: true } : {}) });
   return input.prompt;
 }
 
@@ -159,6 +161,7 @@ function answerQuestion(story, input) {
     question.answer = string(input.answer, 'custom answer');
   }
   if (story.comparisonDecision?.question === question.id) story.comparisonDecision.accepted = input.answer === 0;
+  if (question.reviewLimit) story.reviewLimitAnswer = question.id;
   return question.answer;
 }
 
@@ -169,6 +172,23 @@ function withdrawQuestion(story, input, now) {
   if (story.comparisonDecision?.question === question.id) delete story.comparisonDecision;
   question.withdrawn = { at: now, reason: string(input.detail, 'reason') };
   return question.id + ' withdrawn: ' + question.withdrawn.reason;
+}
+
+function requireRoundLeft(story, reviewRoundLimit) {
+  let limit;
+  try {
+    limit = reviewRoundLimit();
+  } catch (error) {
+    requireThat(false, error.message, 409);
+  }
+  const rounds = story.reviewRounds ?? 0;
+  requireThat(rounds < limit || story.reviewLimitAnswer, 'Returns from review: ' + rounds + '. The review round limit is ' + limit +
+    '. While still assigned, ask the owner a question with reviewLimit: true that lists the findings. One answer allows one more return.', 409);
+}
+
+function endReviewLimit(story) {
+  delete story.reviewLimitAnswer;
+  for (const question of story.questions.filter(openQuestion)) delete question.reviewLimit;
 }
 
 function validHead(head) {
@@ -383,7 +403,7 @@ function keepTurn(story, input) {
 const jarvisTurnEvents = ['jarvis-woken', 'jarvis-turn-started', 'jarvis-turn-ended'];
 const jarvisNotice = input => input.type === 'question' && typeof input.question === 'string' && input.question.startsWith('action-jarvis-');
 
-function apply(story, input, now) {
+function apply(story, input, now, reviewRoundLimit) {
   requireThat(story.harness || ['select-harness', 'release-worker'].includes(input.type), 'Select the story harness first.', 409);
   requireThat(!story.blocked || jarvisNotice(input) || ['resume', 'answer', 'replan', 'assign-worktree', 'release-worker', 'select-harness', 'merged', 'turn-started', 'turn-ended', 'worker-session', ...jarvisTurnEvents].includes(input.type),
     story.retro?.mergedAt ? 'Resume the blocked story first.' : 'Resume or replan the blocked story first.', 409);
@@ -613,6 +633,7 @@ function apply(story, input, now) {
       }
       requireThat(transitions[story.phase], 'The story is in ' + story.phase + ', which has no handoff.' + expects(story.phase), 409);
       if (['red', 'building', 'gates', 'mutation'].includes(story.phase)) string(input.command, 'verification command');
+      if (story.phase === 'review') endReviewLimit(story);
       story.phase = story.phase === 'review' && story.comparisonRequested !== undefined ? (story.comparisonRequested ? 'comparison' : 'publishing') : transitions[story.phase];
       return string(input.detail, 'handoff evidence');
     case 'lesson-pr': {
@@ -657,7 +678,11 @@ function apply(story, input, now) {
       }
       if (story.phase === 'pr-review' && story.prObservation?.merge === 'conflicting') delete story.prObservation;
       delete story.conflictFresh;
-      if (story.phase === 'review') story.reviewRounds = (story.reviewRounds ?? 0) + 1;
+      if (story.phase === 'review') {
+        if (reviewRoundLimit) requireRoundLeft(story, reviewRoundLimit);
+        story.reviewRounds = (story.reviewRounds ?? 0) + 1;
+        endReviewLimit(story);
+      }
       if (story.phase === 'pr-review') markSeen(story, input.seen);
       story.phase = 'building';
       return string(input.detail, 'review finding');
@@ -786,7 +811,7 @@ function apply(story, input, now) {
   }
 }
 
-export function openStore(path) {
+export function openStore(path, { reviewRoundLimit } = {}) {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA busy_timeout = 5000;
@@ -1014,7 +1039,7 @@ export function openStore(path) {
               keepTurn(story, input);
               delete story.worker;
             } else {
-              detail = apply(story, input, now);
+              detail = apply(story, input, now, reviewRoundLimit);
               if (input.type === 'turn-ended') wake = (releasedEnd ? Boolean(input.signal) || (Number.isSafeInteger(input.code) && input.code !== 0) : input.wake === true) && !input.by;
             }
           }

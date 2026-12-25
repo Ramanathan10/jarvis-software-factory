@@ -1343,3 +1343,70 @@ for (const pair of [['ABC.1', 'ABC_1'], ['ABC_1', 'ABC.1'], ['ABC-1', 'abc-1'], 
     assert.deepEqual(service.listAttachments(second), [two]);
   });
 }
+
+function reviewing(t, profile) {
+  const directory = mkdtempSync(join(tmpdir(), 'ai-sdlc-limit-'));
+  const home = join(directory, 'home');
+  mkdirSync(home);
+  const path = join(home, 'profile.json');
+  const setProfile = text => writeFileSync(path, text);
+  if (profile !== undefined) setProfile(profile);
+  const service = createConsoleService({ dbPath: join(directory, 'stories.db'), home });
+  t.after(() => {
+    service.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const story = () => find(service, 'tl-1');
+  const record = (type, input = {}) => service.recordEvent({ story: 'tl-1', type, ...input });
+  const done = { detail: 'Done.', command: 'node --test' };
+  service.createStory(base);
+  record('handoff', done);
+  record('plan', { comparison: false, detail: 'Plan.' });
+  record('approve');
+  const review = () => {
+    while (story().phase !== 'review') record('handoff', done);
+  };
+  review();
+  const sendBack = () => {
+    record('return-to-build', { detail: 'A finding.' });
+    review();
+  };
+  const refusedReturn = pattern => {
+    const before = story();
+    assert.throws(() => record('return-to-build', { detail: 'A finding.' }), { status: 409, message: pattern });
+    assert.deepEqual(story(), before);
+  };
+  return { path, setProfile, story, record, sendBack, refusedReturn };
+}
+
+for (const [name, profile] of [['no profile', undefined], ['a profile without the field', '{}']]) {
+  test('the service allows three returns from review with ' + name, t => {
+    const review = reviewing(t, profile);
+    for (let round = 0; round < 3; round += 1) review.sendBack();
+    review.refusedReturn(/The review round limit is 3\./);
+  });
+}
+
+test('the service applies the limit in its own home, and a changed limit applies to the next return', t => {
+  const review = reviewing(t, '{"reviewRoundLimit":1}');
+  review.sendBack();
+  review.refusedReturn(/The review round limit is 1\./);
+  review.setProfile('{"reviewRoundLimit":2}');
+  review.sendBack();
+  review.refusedReturn(/The review round limit is 2\./);
+});
+
+for (const profile of ['{', '{"reviewRoundLimit":null}', '{"reviewRoundLimit":"3"}', '{"reviewRoundLimit":0}', '{"reviewRoundLimit":6}', '{"reviewRoundLimit":2.5}']) {
+  test('the service refuses a return from review under the profile ' + profile + ', naming its path', t => {
+    const review = reviewing(t, profile);
+    assert.throws(() => review.record('return-to-build', { detail: 'A finding.' }), error => error.status === 409 && error.message.includes(review.path));
+    assert.equal(review.story().phase, 'review');
+  });
+}
+
+test('the service keeps an activity and a review handoff under a broken profile', t => {
+  const review = reviewing(t, '{');
+  review.record('activity', { detail: 'Reviewing.' });
+  review.record('handoff', { detail: 'Clean.' });
+  assert.equal(review.story().phase, 'publishing');
+});
