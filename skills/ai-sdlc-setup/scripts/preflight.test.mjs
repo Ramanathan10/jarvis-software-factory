@@ -539,6 +539,18 @@ test('answers reports a repository section that is not an object instead of thro
   }
 });
 
+test('answers names a machine profile that is not an object', t => {
+  for (const content of ['broken', 7, ['x'], null]) {
+    const { repo, env } = workspace(t);
+    const path = join(env.AI_SDLC_HOME, 'profile.json');
+    writeFileSync(path, JSON.stringify(content));
+    const result = run('answers', repo, env);
+    assert.equal(result.status, 1, JSON.stringify(content));
+    assert.deepEqual(result.json.machine, [], JSON.stringify(content));
+    assert.deepEqual(result.json.problems, [`Machine profile at ${path} is not an object. Run the ai-sdlc-setup skill.`], JSON.stringify(content));
+  }
+});
+
 test('answers with a complete profile reports no problems', t => {
   const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: completeRepo });
   assert.deepEqual(run('answers', repo, env).json.problems, []);
@@ -1106,6 +1118,14 @@ test('PROFQ-1 criterion 1: the machine questions are 1 to 7 and Missing componen
   ]);
   assert.deepEqual(rowOf(json.repository, 'sharedResources'), { question: 12, name: 'Shared resources', field: 'sharedResources', answered: true, value: [] });
   assert.deepEqual(rowOf(json.repository, 'defaultVerificationEnvironment'), { question: 13, name: 'Verification environment', field: 'defaultVerificationEnvironment', answered: true, value: 'localhost' });
+});
+
+test('PROFQ-1 criterion 1: answers names the cross-model sharing, before and after and architecture diagram rows', t => {
+  const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: completeRepo });
+  const { machine: rows } = run('answers', repo, env).json;
+  assert.deepEqual(
+    ['crossModelReviewAuthorized', 'beforeAndAfter', 'architectureDiagram'].map(field => rowOf(rows, field).name),
+    ['Cross-model sharing', 'Before and after', 'Architecture diagram']);
 });
 
 test('PROFQ-1 criterion 2: a repository without the moved fields is asked repository questions 12 and 13 and still passes', t => {
