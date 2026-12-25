@@ -242,7 +242,7 @@ export function unanswered(machine, repoProfile) {
 
 const unansweredWarning = ({ scope, question, name, field }, machine) =>
   `The profile has no answer for the ${name} question (${field}). Ask ai-sdlc-setup ${scope} question ${question}.`
-  + (scope === 'repository' && machine?.[field]?.length ? ` The profile's old machine-wide answer was ${JSON.stringify(machine[field])}; offer it.` : '');
+  + (machine[field]?.length ?` The profile's old machine-wide answer was ${JSON.stringify(machine[field])}; offer it.` : '');
 
 const permissionsOf = machine => machine && (machine.workerPermissions === undefined || machine.workerPermissions === 'unrestricted') ? 'unrestricted' : 'restricted';
 
