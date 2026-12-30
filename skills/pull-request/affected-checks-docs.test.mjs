@@ -104,6 +104,8 @@ test('E2ENAR-1 criteria 1 and 2: Publishing step 4 chooses what each local final
 
 test('E2ENAR-1 criterion 9: Publishing step 4 does not rerun on origin/main a part the story adds', () => {
   assert.match(step(4), /exists (there|on (unchanged )?`origin\/main`)|the story adds|an added (one|part)/i);
+  const routes = step(4).split(/(?<=\.) /).filter(sentence => sentence.includes('`return-to-build`'));
+  assert.ok(routes.some(sentence => /the story add(s|ed)|an added (one|part)/i.test(sentence)), 'an added failing part has no route back to build');
 });
 
 test('E2ENAR-1 criterion 6: Publishing step 7 puts the detail the rule asks for on pr-opened', () => {
