@@ -22,7 +22,7 @@ Read the story's handover when your turn starts. The daemon records your assignm
 
 Once the plan is approved, it sets the story's scope. When the kickoff and the approved plan disagree on scope, follow the plan and name the difference in your handoff. A change of scope is a `question` to the owner.
 
-The owner approves the plan as Full, the default, or as Quick. Under the console the choice is `story.rigor`: `quick` means Quick, and no value means Full; outside it, the owner says Quick when approving. Quick skips mutation testing in phase 4 and publishing, and skips phase 5. Every other phase and gate runs as written. A return to phase 1 clears the choice, and the owner makes it again. Never choose Quick for the owner or suggest it on a change to security, money, stored data or a published contract.
+Only the owner, approving the plan, makes a story Quick (`story.rigor` is `quick` under the console); otherwise it is Full. Quick skips mutation testing, in phase 4 and publishing, and phase 5; a return to phase 1 clears it. Never suggest Quick for a change to security, money, stored data or a published contract.
 
 The owner's approval of the plan is the last planned stop. After it, run through phase 8 without asking new questions unless a phase uncovers a decision the plan did not settle; then return to phase 1 for that decision.
 
@@ -191,7 +191,6 @@ Report the lessons recorded and where, or that there were none.
 - Implementation waits for a valid failing test written by a subagent; a test-authoring or environment blocker is reported, not bypassed silently.
 - The final gate runs in publishing, after review: the local final checks, then each required pipeline on the pull request. The pipelines always run in full; a local check is narrowed to what the story changes only when the profile lists required pipelines, otherwise the spec names its full command.
 - Model review waits for every required gate to pass and for killed or explained mutants on changed lines.
-- Only the owner's plan approval makes a story Quick; a Quick story still runs every other gate.
 - Private code is not sent to an additional model provider unless the profile authorizes it.
 - Before-and-after and the architecture diagram run only when the spec says so, and both finish before the pull request opens; the store refuses `pr-opened` while a planned diagram is undrawn.
 - The owner accepts the before-and-after comparison before the pull request opens, and its screenshots and recordings are never committed.

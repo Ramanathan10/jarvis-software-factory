@@ -30,7 +30,7 @@ export function abstract(story) {
   if (story.worker) state.worker = story.worker.session === undefined ? { id: WORKER, sessionless: true } : { id: WORKER, ...(story.worker.turn ? { turn: { pid: story.worker.turn.pid } } : {}) };
   if (story.releasedWorker) state.releasedWorker = true;
   if (story.blocked) state.blocked = true;
-  if (story.rigor && story.phase !== 'closed') state.rigor = story.rigor;
+  if (story.rigor && !story.pr && story.phase !== 'closed') state.rigor = story.rigor;
   if (story.cleanup) state.cleanup = true;
   if (story.pr) state.pr = story.pr;
   else if (story.comparisonRequested !== undefined && !story.diagram) state.comparisonRequested = story.comparisonRequested;
