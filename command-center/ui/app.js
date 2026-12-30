@@ -235,7 +235,7 @@ function deliverySummary(metrics) {
   const cost = reported !== null ? '$' + reported.toFixed(2) + ' reported'
     : estimate !== null ? '$' + estimate.toFixed(2) + ' estimated' : 'Cost unavailable';
   return [el('p', { class: 'hint', title: 'Through merge. Estimates use completed worker turns only. Rework counts plan feedback, replans and returns to build or testing.' },
-    [cost, duration(completedMs) + ' worker time', completed + '/' + started + ' turns measured',
+    [cost, ...(started ? [duration(completedMs) + ' worker time', completed + '/' + started + ' turns measured'] : ['Worker time not measured']),
       failures + ' failed or lost', plural(rework, 'rework event', 'rework events')].join(' · '))];
 }
 
