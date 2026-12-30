@@ -35,7 +35,7 @@ The "final gate" bullet keeps "The pipelines always run in full" and points to t
 
 ### `skills/pull-request/SKILL.md`
 
-- Step 4: choose what each local final check runs as `ai-sdlc` Gates, Affected final checks, says. The spec, or the profile when the spec names none, still says which checks. A failed part that exists on `origin/main` is rerun there; an added one is not.
+- Step 4: choose what each local final check runs as `ai-sdlc` Gates, Affected final checks, says. The spec, or the profile when the spec names none, still says which checks. A failure reruns on `origin/main` only the failed parts, or the failed command when the failure names no part, leaving out any part the story adds.
 - Step 7: `pr-opened` carries the `detail` that subsection asks for.
 
 ### `skills/ai-sdlc/references/plan-template.md`

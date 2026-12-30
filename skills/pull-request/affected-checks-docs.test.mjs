@@ -108,6 +108,18 @@ test('E2ENAR-1 criterion 9: Publishing step 4 does not rerun on origin/main a pa
   assert.ok(routes.some(sentence => /the story add(s|ed)|an added (one|part)/i.test(sentence)), 'an added failing part has no route back to build');
 });
 
+test('E2ENAR-1: Publishing step 4 reruns the failed command when the failure names no part', () => {
+  assert.ok(step(4).includes('rerun it on unchanged `origin/main`: only the failed parts, or, when the failure names no part, the command that failed.'));
+});
+
+test('E2ENAR-1 criterion 9: Publishing step 4 leaves the parts the story adds out of the rerun', () => {
+  assert.ok(step(4).includes('Leave out of the rerun any part the story adds.'));
+});
+
+test('E2ENAR-1 criterion 9: Publishing step 4 returns to build when the rerun passes or only parts the story adds failed or would run', () => {
+  assert.ok(step(4).includes("If it passes there, or only parts the story adds failed or would run, the failure is the story's: record `release-worker`, then `return-to-build` with the output, and end the turn."));
+});
+
 test('E2ENAR-1 criterion 6: Publishing step 7 puts the detail the rule asks for on pr-opened', () => {
   const seven = step(7);
   assert.ok(seven.includes(name), 'step 7 does not name the subsection');
