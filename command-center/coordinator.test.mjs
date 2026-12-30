@@ -1835,7 +1835,6 @@ function toHeldRetro(rig, { withdraw, notice }) {
   if (notice) write('question', { question: notice, by: 'jarvis', prompt: 'Action for you: check the worker.', options: ['Done', 'Hold'], recommended: 0 });
   if (withdraw) write('merged', { detail: 'Merged.' });
   else write('handoff', { detail: 'Back to CI.' });
-  rig.ackAll();
 }
 
 test('a held retro whose only unanswered question was withdrawn by the merge is staffed through a no-news wake', async t => {
@@ -2297,4 +2296,28 @@ test('a story whose Jarvis session never recorded an end starts a new session, a
   assert.equal(launched[0].prompt, 'kickoff');
   assert.deepEqual(resumes, [{ resumed: false }]);
   assert.equal(wokenEvents(rig).length, 1);
+});
+
+test('a handoff recorded while the stories are being read does not wake Jarvis on the release alone', async t => {
+  const quietMs = 500;
+  const rig = coordinated(t);
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'assign-worker', session: 'scout-1' });
+  const scout = rig.story().worker.id;
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'turn-started', assignment: scout, pid: process.pid, log: join(rig.directory, 'scout.log') });
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'release-worker', assignment: scout, detail: 'Scout finished.' });
+  rig.ackAll();
+  await pause(quietMs + 100);
+  let reads = 0;
+  let handoff;
+  const service = { ...rig.recorder, snapshot: () => {
+    const stories = rig.recorder.snapshot();
+    reads += 1;
+    if (reads === 2) handoff = rig.recorder.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+    return stories;
+  } };
+  const coordinator = createCoordinator({ service, adapters: new Map(), kickoff: () => 'news', quietMs, bootedAt: 0,
+    launch: async () => ({}) });
+  coordinator.check();
+  assert.ok(handoff, 'the handoff landed during the check');
+  assert.deepEqual(wokenEvents(rig), []);
 });

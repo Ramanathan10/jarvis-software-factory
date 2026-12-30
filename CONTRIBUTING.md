@@ -45,7 +45,7 @@ An imported skill stays self-contained in its own folder. Vet an exact upstream 
 
 ## Pull requests
 
-Push your branch with `git push -u origin my-change` and open a pull request against `main` in the upstream repository. CI runs the full test suite and end-to-end scenarios on Windows, macOS and Linux.
+Push your branch with `git push -u origin my-change` and open a pull request against `main` in the upstream repository. CI runs the full test suite and end-to-end scenarios on Windows and Linux.
 
 - One change per pull request, with tests for new behavior.
 - Say what changed and why, and how you checked it. Add a screenshot for a visible change to the dashboard.
