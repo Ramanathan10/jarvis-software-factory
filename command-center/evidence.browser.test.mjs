@@ -513,7 +513,7 @@ const cardButton = story => `(() => {
 test('a comparison question card shows View before and after only when a capture with a side exists, and it opens the section', { skip }, async () => {
   await open(center.url);
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
-  await evaluate(`document.querySelector('#decisions h2 button.link').click()`);
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
   await until(`document.querySelector('.decision[data-story="CMP-1"]') && document.querySelector('.decision[data-story="REV-1"]')`, 'the question cards');
   assert.equal((await evaluate(cardButton('CMP-1'))).present, false, 'no capture yet');
   assert.equal((await evaluate(cardButton('CMP-2'))).present, true, 'an image capture');
@@ -582,7 +582,7 @@ const release = `(() => { window.__gate.held = false; window.__gate.queue.splice
 const openInbox = async () => {
   await open(center.url);
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
-  await evaluate(`document.querySelector('#decisions h2 button.link').click()`);
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
 };
 
 const noErrors = async () => assert.deepEqual(await evaluate(`window.__errors`), []);
@@ -1010,7 +1010,7 @@ const rewriteArtifacts = async (story, list) => {
 test('the inbox cards are not redrawn when a story outside the comparison phase loses a capture, and are when a comparison story does', { skip }, async () => {
   await showView('track');
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
-  await evaluate(`document.querySelector('#decisions h2 button.link').click()`);
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
   await until(`document.querySelector('.decision[data-story="REV-1"]') && document.querySelector('.decision[data-story="CMP-5"]')`, 'the cards');
   await evaluate(`(() => {
     for (const card of document.querySelectorAll('.decision')) card.dataset.keep = 'yes';

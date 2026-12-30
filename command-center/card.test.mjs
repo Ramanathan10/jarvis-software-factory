@@ -53,7 +53,7 @@ Object.assign(globalThis, {
     querySelector: () => null,
     addEventListener() {},
   },
-  localStorage: { getItem: () => null, setItem(key, value) { stored.push([key, value]); }, removeItem() {} },
+  localStorage: { getItem: key => key === 'aisdlc-view' ? 'lanes' : null, setItem(key, value) { stored.push([key, value]); }, removeItem() {} },
   focus() { windowFocuses.push(true); },
   fetch: async () => ({ ok: true, json: async () => meta }),
   EventSource: class { constructor() { this.listeners = {}; sources.push(this); } addEventListener(type, listener) { this.listeners[type] = listener; } close() {} },

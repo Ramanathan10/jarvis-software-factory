@@ -119,6 +119,8 @@ async function board(seed, { width = 1400, height = 900 } = {}) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await send('Page.navigate', { url: center.url });
+  await until(`document.querySelector('#decisions.focus .decision')`, 'the initial decision queue');
+  await evaluate(`document.querySelector('#decisions h2 button.link').click()`);
   await until(`document.querySelector('#decisions h2 button.link')?.textContent === 'Open inbox'`, 'the Open inbox button');
 }
 
@@ -532,4 +534,13 @@ test('the Track steps row shows the planned and skipped choice, keeps its height
       assert.deepEqual(row.steps.filter(step => !step.inside).map(step => step.text), [], id + ' has steps outside its row at ' + width);
     }
   }
+});
+
+test('a saved layout wins over the initial decision queue', { skip }, async () => {
+  await scene(() => { create('WEB-1'); ask('WEB-1'); });
+  await evaluate(`document.querySelector('.views [data-view="track"]').click()`);
+  await until(`!document.querySelector('#board').hidden && document.querySelector('article.track')`, 'Track from the inbox');
+  await send('Page.reload');
+  await until(`document.querySelector('.view-track article.track') && document.querySelector('.pending-row')`, 'restored layout');
+  assert.equal(await evaluate(`document.querySelector('#board').hidden`), false);
 });
