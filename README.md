@@ -42,7 +42,7 @@ Start at the owner. The owner talks to Jarvis in the harness chat and makes ever
 
 ### Story lifecycle
 
-Each story moves through the `ai-sdlc` phases in order. The ten phases are grouped into five here; the phase numbers on each box match the `ai-sdlc` skill. When you approve the plan you pick Full, the default, or Quick, which skips mutation testing and the review panel.
+Each story moves through the `ai-sdlc` phases in order. The ten phases are grouped into five here; the phase numbers on each box match the `ai-sdlc` skill.
 
 ![Story lifecycle: plan, test-first, implement, verify and pull request, with rework loops and the owner's decisions](docs/lifecycle.png)
 

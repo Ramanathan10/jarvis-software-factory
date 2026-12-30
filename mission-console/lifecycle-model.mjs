@@ -11,7 +11,7 @@ const PR = 'https://github.com/acme/widgets/pull/1';
 const LESSONS = ['https://github.com/acme/widgets/pull/2', 'https://github.com/acme/widgets/pull/3'];
 const HEADS = ['a'.repeat(40), 'b'.repeat(40)];
 
-export const guarded = ['phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'rigor', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
+export const guarded = ['phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
 export const unguarded = ['id', 'title', 'brief', 'worktree', 'revision', 'createdAt', 'updatedAt', 'activity', 'draftPlan', 'plan', 'planSeq',
   'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh'];
 
@@ -30,7 +30,6 @@ export function abstract(story) {
   if (story.worker) state.worker = story.worker.session === undefined ? { id: WORKER, sessionless: true } : { id: WORKER, ...(story.worker.turn ? { turn: { pid: story.worker.turn.pid } } : {}) };
   if (story.releasedWorker) state.releasedWorker = true;
   if (story.blocked) state.blocked = true;
-  if (story.rigor && !story.pr && story.phase !== 'closed') state.rigor = story.rigor;
   if (story.cleanup) state.cleanup = true;
   if (story.pr) state.pr = story.pr;
   else if (story.comparisonRequested !== undefined && !story.diagram) state.comparisonRequested = story.comparisonRequested;
@@ -95,7 +94,6 @@ export function eventInputs(evidence) {
     ['plan', { detail: 'Plan.', comparison: false }],
     ['plan', { detail: 'Plan.', comparison: true, diagram: 'Scope.' }],
     ['approve', {}],
-    ['approve', { rigor: 'quick' }],
     ['plan-feedback', { note: 'Change it.' }],
     ['activity', { ...worker, ...detail }],
     ['activity', detail],

@@ -4,7 +4,7 @@ export const STAGES = [
   { id: 'testing', phases: ['testing', 'red'] },
   { id: 'building', phases: ['building'] },
   { id: 'gates', label: 'Gates', phases: ['gates', 'mutation'] },
-  { id: 'review', phases: ['review'], passed: 'Passed', planned: story => story.rigor !== 'quick' },
+  { id: 'review', phases: ['review'], passed: 'Passed' },
   { id: 'comparison', label: 'Before and after', phases: ['comparison-choice', 'comparison'], planned: story => story.comparisonRequested },
   { id: 'diagram', label: 'Architecture diagram', phases: ['diagram'], planned: story => story.diagramRequested || story.diagram },
   { id: 'publishing', label: 'Pull request', phases: ['publishing', 'ci', 'merge'] },
@@ -72,11 +72,11 @@ export function returnsOf(spans, events, stage) {
 
 export function gateResult(own) {
   const ordered = oldestFirst(own).filter(event => event.type === 'handoff');
-  const last = { tests: ordered.findLast(event => event.phase !== 'review'), mutants: ordered.findLast(event => event.phase === 'review') };
+  const last = { tests: ordered.findLast(event => event.phase === 'mutation'), mutants: ordered.findLast(event => event.phase !== 'mutation') };
   const of = (event, kind) => {
     if (event?.notRun) return { kind, notRun: event.notRun };
     if (event?.counts) return { kind, counts: event.counts };
-    const earlier = ordered.findLast(item => item.counts && (item.phase !== 'review') === (kind === 'tests'));
+    const earlier = ordered.findLast(item => item.counts && (item.phase === 'mutation') === (kind === 'tests'));
     return earlier && { kind, counts: earlier.counts, earlier: true };
   };
   return [of(last.tests, 'tests'), of(last.mutants, 'mutants')].filter(Boolean);

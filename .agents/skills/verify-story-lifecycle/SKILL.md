@@ -66,7 +66,6 @@ Never weaken a property to make a change pass. If the change is meant to alter t
 - `artifact` with one valid evidence file. File validation is covered by `store.test.mjs`.
 - The dashboards' lane lists in `command-center/ui/app.js` and `mission-console/console.mjs`.
 - Events after `complete-cleanup`: a deleted story refuses everything.
-- A Quick story once it has a pull request: `abstract` forgets `rigor` there, or the search nearly doubles. A Full story reaches the same states through mutation and review, and `store.test.mjs` covers a return to build on a Quick story.
 - Refusing a gates `handoff` that counts failed tests: the model sends no `counts`, and `store.test.mjs` covers it.
 - The final gate runs in publishing and the pull request is a draft until `pr-ready`: neither adds a phase, an event or a store field, so the model does not change. A story with no required pipelines opens ready, and one the host reports no checks for waits in `ci` on the store's existing `no-checks` refusal. Hawkeye counts a skipped check as completed, so the store can accept `pr-ready` over a skipped required run; the skills tell the CI worker to report it and ask the owner, and the store does not change.
 

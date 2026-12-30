@@ -134,7 +134,6 @@ function openPlan(story) {
     await submit({ type: 'plan-feedback', comments: payload, note: note.value.trim() }, e.currentTarget);
   } }, 'Request changes', count);
   const approve = el('button', { type: 'button', class: 'primary', onclick: e => submit({ type: 'approve' }, e.currentTarget) }, 'Approve plan');
-  const quick = el('button', { type: 'button', title: quickSkips, onclick: e => submit({ type: 'approve', rigor: 'quick' }, e.currentTarget) }, 'Approve as Quick');
   $('plan-body').replaceChildren(
     el('small', {}, story.id + ' · plan approval'),
     el('h2', {}, story.title),
@@ -143,11 +142,10 @@ function openPlan(story) {
     previous && el('p', { class: 'hint' }, 'This plan changed. Review your unsent notes from the previous plan below.'),
     el('h3', {}, 'Overall feedback'),
     note);
-  $('plan-actions').replaceChildren(send, quick, approve);
+  $('plan-actions').replaceChildren(send, approve);
   showWindow(reader, title, restore);
 }
 
-const quickSkips = 'Skips mutation testing and the review panel';
 const initials = alias => (alias || '?').split(/\s+/).map(word => word[0]).join('').slice(0, 2).toUpperCase();
 const alias = role => role === 'approver' ? 'You' : meta.roles[role]?.alias ?? role;
 const avatar = (role, { small = false, moving = false, label } = {}) => {
@@ -837,7 +835,6 @@ function decisionCards(story, focus, inWindow) {
         md(story.plan ?? '', inWindow ? '' : 'scroll' + (focus ? ' tall' : '')),
         el('div', { class: 'send' },
           el('button', { type: 'button', class: 'primary', onclick: e => decide(story, { type: 'approve' }, e.currentTarget) }, 'Approve plan'),
-          el('button', { type: 'button', title: quickSkips, onclick: e => decide(story, { type: 'approve', rigor: 'quick' }, e.currentTarget) }, 'Approve as Quick'),
           el('button', { type: 'button', onclick: () => openPlan(story) }, 'Read, comment or request changes'))));
     }
     if (story.phase === 'comparison-choice' && !jarvisHold(story)) {

@@ -49,7 +49,7 @@ const envelope = ['story', 'key', 'type', 'revision', 'by', 'harness', 'assignme
 export const eventFields = {
   create: ['title', 'detail', 'branch', 'worktree', 'repo'],
   'select-harness': [],
-  approve: ['rigor'],
+  approve: [],
   'request-cleanup': [],
   question: ['question', 'prompt', 'options', 'recommended', 'comparison', 'reviewLimit'],
   answer: ['question', 'answer'],
@@ -346,7 +346,6 @@ const only = (item, keys) => Object.keys(item).every(key => item[key] === undefi
 const lineOf = item => item.line === undefined || (Number.isSafeInteger(item.line) && item.line > 0);
 const kept = item => Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
 
-export const rigors = ['full', 'quick'];
 export const findingKinds = ['bug', 'test-gap', 'security', 'instruction', 'docs', 'other'];
 export const threadOutcomes = ['fixed', 'replied', 'needs-owner', 'to-build'];
 
@@ -441,11 +440,8 @@ function apply(story, input, now, reviewRoundLimit) {
       return 'Planner submitted the plan for approval.';
     case 'approve':
       samePhase(story, 'approval');
-      requireThat(input.rigor === undefined || rigors.includes(input.rigor), 'Approve with rigor full or quick, or leave it out for full.');
-      if (input.rigor === 'quick') story.rigor = 'quick';
-      else delete story.rigor;
       story.phase = 'testing';
-      return story.rigor ? 'Plan approved as Quick: no mutation testing and no review panel.' : 'Plan approved.';
+      return 'Plan approved.';
     case 'plan-feedback': {
       samePhase(story, 'approval');
       const comments = input.comments ?? [];
@@ -640,10 +636,7 @@ function apply(story, input, now, reviewRoundLimit) {
         input.counts?.failed + ' failed on the quick gate. Fix the cause and hand off with none failed, or record return-to-build.', 409);
       if (['red', 'building', 'gates', 'mutation'].includes(story.phase)) string(input.command, 'verification command');
       if (story.phase === 'review') endReviewLimit(story);
-      {
-        const next = story.phase === 'gates' && story.rigor === 'quick' ? 'review' : story.phase;
-        story.phase = next === 'review' && story.comparisonRequested !== undefined ? (story.comparisonRequested ? 'comparison' : 'publishing') : transitions[next];
-      }
+      story.phase = story.phase === 'review' && story.comparisonRequested !== undefined ? (story.comparisonRequested ? 'comparison' : 'publishing') : transitions[story.phase];
       return string(input.detail, 'handoff evidence');
     case 'lesson-pr': {
       requireThat((story.phase === 'retro' && story.retro?.mergedAt) || story.phase === 'lessons', 'Record a lesson PR in a merged retro or while waiting on lesson PRs.', 409);
@@ -715,7 +708,6 @@ function apply(story, input, now, reviewRoundLimit) {
       delete story.prReview;
       delete story.comparisonRequested;
       delete story.diagramRequested;
-      delete story.rigor;
       return string(input.detail, 'unresolved decision');
     case 'assign-worktree': {
       requireThat(story.phase !== 'closed', 'The story is closed.', 409);

@@ -1949,7 +1949,7 @@ test('a decision in the story window has no Details link, and its plan is not cu
   await detailRows({ ...base, id: 'WINP-1', phase: 'approval', plan: 'The plan.' });
   const [card] = windowDecisions();
   assert.ok(!walk(card).some(node => node.tag === 'button' && node.textContent === 'Details'));
-  assert.deepEqual(walk(card).filter(node => node.tag === 'button').map(node => node.textContent), ['Approve plan', 'Approve as Quick', 'Read, comment or request changes']);
+  assert.deepEqual(walk(card).filter(node => node.tag === 'button').map(node => node.textContent), ['Approve plan', 'Read, comment or request changes']);
   const plans = walk(ids.get('detail-body')).filter(node => node.classes?.().includes('md'));
   assert.equal(plans.length, 1, 'the plan shows once');
   assert.ok(!plans[0].classes().includes('scroll'));
