@@ -1012,6 +1012,9 @@ test('the inbox cards are not redrawn when a story outside the comparison phase 
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
   await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
   await until(`document.querySelector('.decision[data-story="REV-1"]') && document.querySelector('.decision[data-story="CMP-5"]')`, 'the cards');
+  const context = id => evaluate(`document.querySelector('.decision[data-story="${id}"] .decision-context')?.textContent ?? ''`);
+  assert.match(await context('CMP-2'), /1 attachment/);
+  assert.doesNotMatch(await context('CMP-3'), /attachment/);
   await evaluate(`(() => {
     for (const card of document.querySelectorAll('.decision')) card.dataset.keep = 'yes';
     for (const row of document.querySelectorAll('article.track')) row.dataset.keep = 'yes';
