@@ -74,6 +74,7 @@ export function gateResult(own) {
   const ordered = oldestFirst(own).filter(event => event.type === 'handoff');
   const last = { tests: ordered.findLast(event => event.phase === 'mutation'), mutants: ordered.findLast(event => event.phase !== 'mutation') };
   const of = (event, kind) => {
+    if (event?.reusedPass) return { kind, reusedPass: event.reusedPass };
     if (event?.notRun) return { kind, notRun: event.notRun };
     if (event?.counts) return { kind, counts: event.counts };
     const earlier = ordered.findLast(item => item.counts && (item.phase === 'mutation') === (kind === 'tests'));

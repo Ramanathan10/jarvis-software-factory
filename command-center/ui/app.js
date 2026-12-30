@@ -1204,7 +1204,8 @@ const placeOf = item => item.path ? item.path + (item.line ? ':' + item.line : '
 const FINDING_KINDS = { bug: 'Bug', 'test-gap': 'Test gap', security: 'Security', instruction: 'Instruction', docs: 'Docs', other: 'Other' };
 const THREAD_OUTCOMES = { 'needs-owner': 'Needs you', 'to-build': 'Sent to build', fixed: 'Fixed', replied: 'Replied' };
 
-function countsText({ kind, counts, notRun, earlier }) {
+function countsText({ kind, counts, notRun, earlier, reusedPass }) {
+  if (reusedPass) return 'Mutation passed · unchanged since ' + reusedPass.slice(0, 12);
   const name = kind === 'tests' ? 'Tests' : 'Mutants';
   if (notRun) return name + ' · not run · ' + notRun;
   const survived = counts.total - counts.killed;

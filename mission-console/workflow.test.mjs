@@ -24,9 +24,17 @@ for (const mode of ['fast', 'standard', 'strict']) test(mode + ' persists throug
   hand();
   hand();
   assert.throws(() => hand({ counts: { passed: 2, failed: 1 } }), /zero failures/);
+  const reusedPass = 'a'.repeat(40);
+  assert.throws(() => hand({ reusedPass }), /mutation handoff/);
   hand({ counts: { passed: 2, failed: 0 } });
   assert.throws(() => hand({ counts: { killed: 0, total: 0 } }), /mutation counts/);
-  hand(mode === 'fast' ? { notRun: 'Only prose changed' } : { counts: { killed: 2, total: 2 } });
+  assert.throws(() => hand({ reusedPass: 'unknown' }), /commit/);
+  assert.throws(() => hand({ reusedPass, notRun: 'Skipped' }), /alone/);
+  assert.throws(() => hand({ reusedPass, counts: { killed: 1, total: 1 } }), /alone/);
+  if (mode === 'standard') {
+    hand({ reusedPass });
+    assert.equal(store.history('sample')[0].reusedPass, reusedPass);
+  } else hand(mode === 'fast' ? { notRun: 'Only prose changed' } : { counts: { killed: 2, total: 2 } });
   assert.equal(store.snapshot()[0].phase, 'review');
   assert.throws(() => hand(), /reviewMethod/);
   if (mode !== 'fast') assert.throws(() => hand({ reviewMethod: 'focused' }), /reviewMethod/);
@@ -58,4 +66,23 @@ for (const mode of ['fast', 'standard']) test(mode + ' can only tighten via repl
   send('approve');
   assert.equal(store.snapshot()[0].mode, 'strict');
   assert.equal(store.snapshot()[0].phase, 'testing');
+});
+
+test('an upgrade retains the feedback that caused it until the replacement plan', t => {
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  let revision;
+  const send = (type, fields) => {
+    revision = store.record({ type, key: 'k' + (revision ?? 0), story: 'feedback', revision, ...fields }).revision;
+  };
+  send('create', { title: 'Change', detail: 'Brief', branch: 'branch', worktree: '/work', harness: 'Codex', mode: 'fast' });
+  send('handoff', { detail: 'Scouted' });
+  send('plan', { detail: 'First plan', comparison: false });
+  send('plan-feedback', { note: 'Also change the behavior.' });
+  const before = store.handover('feedback').story.feedback;
+  assert.equal(before.note, 'Also change the behavior.');
+  send('replan', { mode: 'strict', detail: 'Scope expanded' });
+  assert.deepEqual(store.handover('feedback').story.feedback, before);
+  send('plan', { detail: 'Updated behavior', comparison: false });
+  assert.equal(store.handover('feedback').story.feedback, undefined);
 });

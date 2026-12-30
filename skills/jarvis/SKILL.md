@@ -64,6 +64,8 @@ Do not attach recurring schedules to workers or to the Jarvis chat. Hawkeye's PR
 
 ## 5. Check handoffs and keep the console current
 
+For a verified incremental mutation pass with no changes, the handoff carries the previous passing commit SHA as `reusedPass` instead of counts or notRun. Keep the command and both commit IDs in the evidence.
+
 When a worker ends its turn, read the console and check the evidence it recorded against the gate for that phase in `ai-sdlc` and the `pull-request` skill it hands phase 8 to before reporting to the owner. A clean worker turn that leaves its worker assigned with nothing waiting (no open question, blocker, cleanup or undelivered decision, and not in `ci`) wakes Jarvis once for that assignment; when Jarvis's turn leaves it that way, or the same assignment stalls again, the card asks the owner with Done and Hold. Before staffing a phase, read the previous handoff; when it says the phase's work is already done, tell the next worker to verify it and hand off. The table shows what each phase records.
 
 | `ai-sdlc` phase | Console phases | Events to record |

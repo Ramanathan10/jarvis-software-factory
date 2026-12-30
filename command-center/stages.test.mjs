@@ -106,3 +106,12 @@ test('settled questions are listed in the stage they were asked in, and open one
   assert.deepEqual(ids('testing'), ['q2']);
   assert.deepEqual(ids(), ['q1', 'q2', 'q3']);
 });
+
+test('an incremental pass supersedes older mutation counts without claiming a skip', () => {
+  const reusedPass = 'b'.repeat(40);
+  const events = [
+    { type: 'handoff', phase: 'review', seq: 1, counts: { killed: 2, total: 2 } },
+    { type: 'handoff', phase: 'review', seq: 2, reusedPass },
+  ];
+  assert.deepEqual(gateResult(events), [{ kind: 'mutants', reusedPass }]);
+});

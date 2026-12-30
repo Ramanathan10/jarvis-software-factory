@@ -767,3 +767,12 @@ async function idleBeforeCanvas({ chat, call, open }) {
 test('a chat that went idle before the canvas opened is woken when the canvas opens, without another idle', async t => {
   assert.equal(await run(t, idleBeforeCanvas, { env: idleSettings }), 1);
 });
+
+test('create_story offers the three workflows and forwards an explicit selection', async t => {
+  const result = await run(t, async ({ canvas, call }) => {
+    const schema = canvas.actions.find(action => action.name === 'create_story').inputSchema;
+    await call('create_story', { story: 'MODE-1', title: 'Verify scope', detail: 'Check the workflow.', branch: 'story/mode', worktree: 'mode', harness: 'GitHub Copilot app', mode: 'strict' });
+    return { options: schema.properties.mode?.enum, saved: (await call('get_snapshot', {}))[0].mode };
+  });
+  assert.deepEqual(result, { options: ['fast', 'standard', 'strict'], saved: 'strict' });
+});

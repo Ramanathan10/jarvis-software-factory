@@ -3596,7 +3596,7 @@ const ownFields = {
   'jarvis-woken': ['handled'],
   'jarvis-turn-started': ['session', 'pid', 'log'],
   'jarvis-turn-ended': ['outcome', 'code', 'detail'],
-  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod'],
+  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass'],
   'return-to-build': ['detail', 'seen', 'findings', 'threads'],
   'lesson-pr': ['url', 'worktree', 'branch'],
   'assign-worktree': ['branch', 'worktree'],
@@ -3632,7 +3632,7 @@ test('a gates handoff with results in fields the store does not know is refused,
   const events = store.history('one').length;
   assert.throws(() => record('handoff', {
     key: 'gates-results', detail: 'Gates.', command: 'node --test', result: 'passed', commands: [{ command: 'node --test', result: 'passed' }],
-  }), { status: 400, message: 'handoff does not take commands, result. It takes detail, command, seen, counts, notRun, threads, reviewMethod. Put each result in detail.' });
+  }), { status: 400, message: 'handoff does not take commands, result. It takes detail, command, seen, counts, notRun, threads, reviewMethod, reusedPass. Put each result in detail.' });
   assert.equal(only(store, 'one').phase, 'gates');
   assert.equal(only(store, 'one').revision, before.revision);
   assert.equal(store.history('one').length, events);

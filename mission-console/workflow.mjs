@@ -25,7 +25,7 @@ export function checkEvidence(mode, phase, input, ErrorType = Error) {
   if (phase === 'gates' && (input.counts?.failed || input.notRun || !input.counts?.passed)) {
     throw new ErrorType('Record passing gate counts with zero failures before moving on.');
   }
-  if (phase === 'mutation' && !input.counts?.total && !input.notRun) {
-    throw new ErrorType('Record mutation counts or explain why mutation did not run in notRun.');
+  if (phase === 'mutation' && !input.counts?.total && !input.notRun && !input.reusedPass) {
+    throw new ErrorType('Record mutation counts, supply reusedPass for an unchanged pass, or explain why mutation did not run in notRun.');
   }
 }

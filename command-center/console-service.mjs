@@ -189,11 +189,11 @@ export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.
       writeFileSync(path, bytes);
       return { name, path, url: '/attachments/' + folderFor(story) + '/' + name, size: bytes.length };
     },
-    createStory({ story, title, detail, branch, worktree, harness, repo } = {}) {
+    createStory({ story, title, detail, branch, worktree, harness, repo, mode } = {}) {
       for (const [name, value] of Object.entries({ story, title, harness })) {
         if (typeof value !== 'string' || !value.trim()) throw new InputError(name + ' is required.');
       }
-      return store.record({ story, type: 'create', key: randomUUID(), title, detail, branch, worktree, harness, repo });
+      return store.record({ story, type: 'create', key: randomUUID(), title, detail, branch, worktree, harness, repo, mode });
     },
     recordEvent(event) {
       const next = { ...event, key: event.key ?? randomUUID() };

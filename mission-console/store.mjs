@@ -68,7 +68,7 @@ export const eventFields = {
   'jarvis-woken': ['handled'],
   'jarvis-turn-started': ['session', 'pid', 'log'],
   'jarvis-turn-ended': ['outcome', 'code', 'detail'],
-  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod'],
+  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass'],
   'return-to-build': ['detail', 'seen', 'findings', 'threads'],
   'lesson-pr': ['url', 'worktree', 'branch'],
   'assign-worktree': ['branch', 'worktree'],
@@ -392,7 +392,12 @@ function threadsOf(story, input) {
 
 function stageData(story, input) {
   if (!['handoff', 'return-to-build'].includes(input.type)) return {};
-  const data = { counts: countsOf(story, input), notRun: notRunOf(story, input), findings: findingsOf(story, input), threads: threadsOf(story, input) };
+  if (input.reusedPass !== undefined) {
+    requireThat(input.type === 'handoff' && story.phase === 'mutation', 'Only a mutation handoff takes reusedPass.');
+    requireThat(validHead(input.reusedPass), 'Send the full commit SHA of the previous passing mutation check.');
+    requireThat(input.counts === undefined && input.notRun === undefined, 'Report reusedPass alone without counts or notRun.');
+  }
+  const data = { reusedPass: input.reusedPass, counts: countsOf(story, input), notRun: notRunOf(story, input), findings: findingsOf(story, input), threads: threadsOf(story, input) };
   return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
 }
 
@@ -698,7 +703,6 @@ function apply(story, input, now, reviewRoundLimit) {
         requireThat(!story.worker, assigned('replan'), 409);
         story.mode = 'strict';
         delete story.plan;
-        delete story.feedback;
       }
       requireThat((story.phase !== 'planning' || input.mode === 'strict') && story.phase !== 'closed',
         'This phase cannot reopen planning.', 409);
