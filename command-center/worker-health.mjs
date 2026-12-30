@@ -16,6 +16,7 @@ export function diagnose(story, history) {
       break;
     }
     if (stallOf(event, worker.id)) stalls++;
+    else if (event.type === 'turn-ended' && event.worker.lastTurn?.outcome === 'ended') break;
     else if (event.type === 'turn-ended' && ['failed', 'lost'].includes(event.worker.lastTurn?.outcome)) failures++;
   }
   if (worker.turn) {

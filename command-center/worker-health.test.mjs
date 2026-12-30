@@ -33,3 +33,9 @@ test('the newest events come first in store history', () => {
   assert.match(workerHealth(story, [failure, failure, assigned]), /2 turns/);
   assert.equal(workerHealth(story, [{ type: 'activity', worker }, failure, failure, assigned]), null);
 });
+
+test('a clean turn breaks a failure streak but an ended stall counts', () => {
+  const ended = { type: 'turn-ended', worker: { ...worker, lastTurn: { outcome: 'ended' } } };
+  assert.equal(workerHealth(story, [failure, ended, failure]), null);
+  assert.match(workerHealth(story, [failure, { ...ended, detail: stallPrefix }]), /2 turns/);
+});
