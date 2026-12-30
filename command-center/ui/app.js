@@ -229,7 +229,17 @@ const timeLegend = () => el('ul', { class: 'time-legend', 'aria-label': 'Kinds o
   el('li', {}, el('span', { class: 'tl-swatch', 'data-kind': kind, 'aria-hidden': 'true' }), name)));
 
 const timeTip = story => 'Started ' + new Date(story.createdAt).toLocaleString() + ' · updated ' + ago(story.updatedAt);
-const timeParts = story => [el('h3', {}, 'Where the time went'), timeBlock(story, timeTip(story)), timeLegend()];
+function deliverySummary(metrics) {
+  if (!metrics) return [];
+  const { completedMs, completed, started, failures, rework, reported, estimate } = metrics;
+  const cost = reported !== null ? '$' + reported.toFixed(2) + ' reported'
+    : estimate !== null ? '$' + estimate.toFixed(2) + ' estimated' : 'Cost unavailable';
+  return [el('p', { class: 'hint', title: 'Through merge. Estimates use completed worker turns only. Rework counts plan feedback, replans and returns to build or testing.' },
+    [cost, duration(completedMs) + ' worker time', completed + '/' + started + ' turns measured',
+      failures + ' failed or lost', plural(rework, 'rework event', 'rework events')].join(' · '))];
+}
+
+const timeParts = story => [el('h3', {}, 'Where the time went'), timeBlock(story, timeTip(story)), timeLegend(), ...deliverySummary(story.timeline?.metrics)];
 
 function noteFocus(inDetail) {
   const segment = document.activeElement?.closest?.('.tl-seg');

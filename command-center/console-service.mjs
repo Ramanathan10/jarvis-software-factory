@@ -9,7 +9,7 @@ import { storyDiff } from './diff.mjs';
 import { lanes, phases, roles } from '../mission-console/roles.mjs';
 import { InputError, openStore } from '../mission-console/store.mjs';
 import { createClearer } from './clear.mjs';
-import { timelineOf } from './timeline.mjs';
+import { measuredTimeline as timelineOf } from './delivery-metrics.mjs';
 
 const legacyDb = join(homedir(), '.copilot', 'ai-sdlc-console', 'jarvis-missions.sqlite');
 export const DEFAULT_DB_PATH = existsSync(legacyDb)
