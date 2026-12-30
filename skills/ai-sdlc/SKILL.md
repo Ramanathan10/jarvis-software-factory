@@ -128,7 +128,7 @@ A story returned from publishing, ci or merge with a merge conflict starts by ta
 
 ## 4. Required gates and mutation testing
 
-This is the quick gate. Run every gate the profile requires for the repository, and every quick check in `repo.checks.quick`, with the command the profile gives, before any model reviews the change. Run the quick checks, never the final checks, here: they run once, in publishing, after review. These checks give the same answer every time; model review does not replace them.
+This is the quick gate. A console handoff with failing tests is refused: fix them and hand off with none failed, or record `return-to-build`. Run every gate the profile requires for the repository, and every quick check in `repo.checks.quick`, with the command the profile gives, before any model reviews the change. Run the quick checks, never the final checks, here: they run once, in publishing, after review. These checks give the same answer every time; model review does not replace them.
 
 - Quick checks: each entry of `repo.checks.quick`, with its command as given.
 

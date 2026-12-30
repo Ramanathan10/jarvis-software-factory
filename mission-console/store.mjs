@@ -638,6 +638,8 @@ function apply(story, input, now, reviewRoundLimit) {
         return lessons;
       }
       requireThat(transitions[story.phase], 'The story is in ' + story.phase + ', which has no handoff.' + expects(story.phase), 409);
+      requireThat(story.phase !== 'gates' || !(input.counts?.failed > 0),
+        input.counts?.failed + ' failed on the quick gate. Fix the cause and hand off with none failed, or record return-to-build.', 409);
       if (['red', 'building', 'gates', 'mutation'].includes(story.phase)) string(input.command, 'verification command');
       if (story.phase === 'review') endReviewLimit(story);
       story.phase = story.phase === 'review' && story.comparisonRequested !== undefined ? (story.comparisonRequested ? 'comparison' : 'publishing') : transitions[story.phase];

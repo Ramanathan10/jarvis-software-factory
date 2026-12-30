@@ -4598,3 +4598,22 @@ test('a question without reviewLimit is recorded as before and its answer is not
   record('answer', { question: 'plain', answer: 0 });
   assert.equal(limitStory(store).reviewLimitAnswer, undefined);
 });
+
+test('a gates handoff with failed tests is refused, one with none moves on, and return-to-build takes the story back', t => {
+  const store = fixture(t)();
+  for (const id of ['red-gate', 'green-gate']) {
+    start(store, id);
+    const record = writer(store, id);
+    record('plan', { comparison: false, detail: 'Plan.' });
+    record('approve');
+    for (const detail of ['Tests.', 'Red.', 'Green.']) record('handoff', { detail, command: 'node --test' });
+  }
+  const phase = id => store.snapshot().find(story => story.id === id).phase;
+  const gates = (id, failed) => writer(store, id)('handoff', { detail: 'Gates.', command: 'node --test', counts: { passed: 4, failed } });
+  assert.throws(() => gates('red-gate', 2), /2 failed on the quick gate/);
+  assert.equal(phase('red-gate'), 'gates');
+  gates('green-gate', 0);
+  assert.equal(phase('green-gate'), 'mutation');
+  writer(store, 'red-gate')('return-to-build', { detail: 'Two tests fail.' });
+  assert.equal(phase('red-gate'), 'building');
+});
