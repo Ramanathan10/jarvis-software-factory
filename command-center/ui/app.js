@@ -344,6 +344,7 @@ function openInbox(story, kind) {
 }
 const openCard = story => openDetail(story.id);
 function setView(next) {
+  if (filterRole === 'approver') filterRole = null;
   view = next;
   localStorage.setItem('aisdlc-view', next);
   render();
@@ -804,6 +805,11 @@ function questionBlock(story, question, index, total) {
     comparison ? null : shotPicker(story, draft.shots, 'Screenshot'));
 }
 
+function captureCount(story) {
+  if (story.phase !== 'comparison') return 0;
+  return (story.artifacts ?? []).filter(item => ['before', 'after', 'recording'].includes(item.kind)).length;
+}
+
 function decisionCards(story, focus, inWindow) {
   const cards = [];
   {
@@ -847,6 +853,13 @@ function decisionCards(story, focus, inWindow) {
         el('div', { class: 'send' },
           el('button', { type: 'button', onclick: e => decide(story, { type: 'comparison-choice', run: true }, e.currentTarget) }, 'Capture it'),
           el('button', { type: 'button', onclick: e => decide(story, { type: 'comparison-choice', run: false }, e.currentTarget) }, 'Skip'))));
+    }
+  }
+  if (focus && !inWindow) {
+    const evidence = captureCount(story);
+    for (const card of cards) {
+      const context = [story.repo, story.branch, evidence ? plural(evidence, 'attachment', 'attachments') : null].filter(Boolean);
+      if (context.length) card.querySelector('.title').after(el('p', { class: 'decision-context' }, context.join(' · ')));
     }
   }
   return cards;
@@ -1642,7 +1655,7 @@ function render() {
   if (changed('crew', [stories, busyKey, filterRole])) renderCrew();
   if (filterRepo && !repos().includes(filterRepo)) filterRepo = '';
   if (changed('toolbar', [view, filterRole, filterRepo, repos(), stories.length, visible().length])) renderToolbar();
-  const decisionKey = [filterRole === 'approver', stories.map(story => [story.id, story.phase, openQuestions(story).map(question => question.id), story.plan, story.planSeq, story.draftPlan?.text, waitingOnYou(story), story.phase === 'comparison-choice' && !jarvisHold(story), story.phase === 'comparison' && hasSidedCapture(story)])];
+  const decisionKey = [filterRole === 'approver', stories.map(story => [story.id, story.repo, story.branch, captureCount(story), story.phase, openQuestions(story).map(question => question.id), story.plan, story.planSeq, story.draftPlan?.text, waitingOnYou(story), story.phase === 'comparison-choice' && !jarvisHold(story), story.phase === 'comparison' && hasSidedCapture(story)])];
   if (changed('decisions', decisionKey)) renderDecisions();
   if (changed('board', [stories, busyKey, stories.map(stalled), view, filterRole, filterRepo, [...clearing]])) renderBoard();
   if (changed('feed', [lastFrameAt > 0, stories.map(story => story.events?.[0]?.seq), filterRole, filterRepo, feedKeyword, feedStory])) renderFeed();
@@ -1689,6 +1702,7 @@ function connect() {
   source.addEventListener('stories', message => {
     const frame = JSON.parse(message.data);
     stories = frame.stories;
+    if (!lastFrameAt && !localStorage.getItem('aisdlc-view') && stories.some(waitingOnYou)) filterRole = 'approver';
     lastFrameAt = Date.now();
     render();
     syncDetail();

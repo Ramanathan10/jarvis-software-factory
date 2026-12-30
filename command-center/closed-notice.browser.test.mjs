@@ -145,7 +145,7 @@ const shown = async () => {
   await send('Page.navigate', { url: center.url });
   await until(`document.querySelector('#decisions') && document.getElementById('stat-active')?.textContent !== '' && document.getElementById('stat-waiting')?.textContent !== '0'`, 'the dashboard to load a waiting story');
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
-  await evaluate(`document.querySelector('#decisions h2 button.link').click()`);
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
   await until(`document.querySelector('#decisions .decision[data-story="OPEN-1"] .question')`, 'the open story card');
   return evaluate(`(() => {
     const card = id => document.querySelector('#decisions .decision[data-story="' + id + '"]');

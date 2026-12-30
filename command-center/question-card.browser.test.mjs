@@ -152,7 +152,7 @@ after(async () => {
 const centerQuestion = async () => {
   await open(center.url);
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
-  await evaluate(`document.querySelector('#decisions h2 button.link').click()`);
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
   await until(`document.querySelector('.decision.grooming .question')`, 'the question card');
   return evaluate(readPrompt.replaceAll('GROUP', '.decision.grooming .question'));
 };
