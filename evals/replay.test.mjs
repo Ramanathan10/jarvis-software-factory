@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
@@ -34,4 +34,22 @@ test('missing evidence must fail even after a valid approval', () => {
     { request: { ...handoff, revision: 6, key: 'tests' }, expect: { phase: 'red' } },
     { request: { ...handoff, revision: 7, key: 'red' }, expect: { reject: 'verification command is required and must fit within 4000 characters.' } }];
   assert.deepEqual(replay(steps).failures, []);
+});
+
+test('a context pack can be captured and replayed after the source disappears', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pack-'));
+  const db = join(dir, 'story.sqlite');
+  const store = openStore(db);
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  store.record(recording[0].request);
+  const path = join(dir, 'context.md');
+  writeFileSync(path, 'Private source contents');
+  store.record({ story: 'example', key: 'pack', type: 'artifact', kind: 'document', path, detail: 'Context', revision: 1 });
+  unlinkSync(path);
+  const steps = capture(db, 'example');
+  assert.equal(steps[1].request.kind, 'document');
+  assert.doesNotMatch(JSON.stringify(steps), /Private source contents/);
+  assert.equal(replay(steps).passed, 2);
+  steps[1].request.path = 'C:\\Example\\context.md';
+  assert.equal(replay(steps).passed, 2);
 });

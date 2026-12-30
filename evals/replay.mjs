@@ -1,10 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, win32 } from 'node:path';
+import { documentTypes, mediaTypes } from '../mission-console/media.mjs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { isMain } from '../mission-console/is-main.mjs';
 import { openStore } from '../mission-console/store.mjs';
 
 function safe(request) {
-  if (['artifact', 'complete-cleanup'].includes(request.type)) throw new Error('File-dependent or erased events cannot be replayed.');
+  if (request.type === 'complete-cleanup') throw new Error('Erased events cannot be replayed.');
   return request;
 }
 
@@ -27,10 +30,24 @@ export function replay(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error('Supply recorded interactions.');
   const store = openStore(':memory:');
   const failures = [];
+  const files = new Map();
+  let folder;
+  function local(request) {
+    if (request.type !== 'artifact') return safe(request);
+    const ext = win32.extname(request.path).toLowerCase();
+    if (!Object.hasOwn(request.kind === 'document' ? documentTypes : mediaTypes, ext)) throw new Error('Unsupported evidence type.');
+    if (!files.has(request.path)) {
+      folder ??= mkdtempSync(join(tmpdir(), 'story-replay-'));
+      const file = join(folder, String(files.size) + ext);
+      writeFileSync(file, 'Replay placeholder', { flag: 'wx', mode: 0o600 });
+      files.set(request.path, file);
+    }
+    return { ...request, path: files.get(request.path) };
+  }
   try {
     for (const [index, { request, expect }] of steps.entries()) {
       try {
-        const result = store.record(safe(request));
+        const result = store.record(local(request));
         const story = store.handover(request.story).story;
         const actual = { phase: story.phase, revision: story.revision, type: story.events[0].type,
           pending: store.pendingFor(request.story).map(event => event.type), replayed: !!result.replayed };
@@ -44,16 +61,20 @@ export function replay(steps) {
     return { total: steps.length, passed: steps.length - failures.length, failures };
   } finally {
     store.close();
+    if (folder) rmSync(folder, { recursive: true, force: true });
   }
 }
 
 if (isMain(import.meta.url)) {
   const [action, path, story, output] = process.argv.slice(2);
-  if (action === 'capture' && output) {
+  if (action === 'capture' && output && process.argv.length === 6) {
     writeFileSync(output, JSON.stringify(capture(path, story), null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-  } else if (action === 'run' && path) {
+  } else if (action === 'run' && path && process.argv.length === 4) {
     const score = replay(JSON.parse(readFileSync(path, 'utf8')));
     console.log(JSON.stringify(score, null, 2));
     if (score.failures.length) process.exitCode = 1;
-  } else throw new Error('Use capture DATABASE STORY OUTPUT or run RECORDING.');
+  } else {
+    console.error('Usage: node evals/replay.mjs capture DATABASE STORY OUTPUT or run RECORDING');
+    process.exitCode = 1;
+  }
 }
