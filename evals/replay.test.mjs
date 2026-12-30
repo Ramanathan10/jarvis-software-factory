@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { test } from 'node:test';
+import { openStore } from '../mission-console/store.mjs';
+import { capture, replay } from './replay.mjs';
+import recording from './revision.json' with { type: 'json' };
+
+test('replay catches drift in captured plan revisions', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'recording-'));
+  const path = join(dir, 'stories.sqlite');
+  const store = openStore(path);
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  for (const { request } of recording) store.record(request);
+  const steps = capture(path, 'example');
+  assert.deepEqual(steps, recording);
+  assert.deepEqual(replay(steps).failures, []);
+  steps[3].expect.phase = 'testing';
+  assert.deepEqual(replay(steps).failures.map(item => item.step), [4]);
+});
+
+test('two stories isolate their answers and ignore duplicate delivery', () => {
+  const other = JSON.parse(JSON.stringify(recording).replaceAll('example', 'second'));
+  const steps = recording.flatMap((item, i) => [item, other[i]]);
+  steps.push({ request: recording.at(-1).request, expect: { phase: 'testing', replayed: true } });
+  assert.deepEqual(replay(steps).failures, []);
+  assert.equal(replay([{ request: { type: 'artifact' }, expect: {} }]).passed, 0);
+});
+
+test('missing evidence must fail even after a valid approval', () => {
+  const handoff = { type: 'handoff', story: 'example', detail: 'Test ready' };
+  const steps = [...recording,
+    { request: { ...handoff, revision: 6, key: 'tests' }, expect: { phase: 'red' } },
+    { request: { ...handoff, revision: 7, key: 'red' }, expect: { reject: 'verification command is required and must fit within 4000 characters.' } }];
+  assert.deepEqual(replay(steps).failures, []);
+});
+
+test('a context pack can be captured and replayed after the source disappears', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'pack-'));
+  const db = join(dir, 'story.sqlite');
+  const store = openStore(db);
+  t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  store.record(recording[0].request);
+  const path = join(dir, 'context.md');
+  writeFileSync(path, 'Private source contents');
+  store.record({ story: 'example', key: 'pack', type: 'artifact', kind: 'document', path, detail: 'Context', revision: 1 });
+  unlinkSync(path);
+  const steps = capture(db, 'example');
+  assert.equal(steps[1].request.kind, 'document');
+  assert.doesNotMatch(JSON.stringify(steps), /Private source contents/);
+  assert.equal(replay(steps).passed, 2);
+  steps[1].request.path = 'C:\\Example\\context.md';
+  assert.equal(replay(steps).passed, 2);
+});
+
+test('a duplicate scores the original event even after approval', () => {
+  const steps = [...recording, { ...recording[2], expect: { ...recording[2].expect, replayed: true } }];
+  assert.deepEqual(replay(steps).failures, []);
+});
+
+function throughReview() {
+  const steps = [...recording];
+  const add = (type, fields, expect) => {
+    const revision = steps.length;
+    steps.push({ request: { story: 'example', key: 'step-' + revision, revision, type, ...fields }, expect });
+  };
+  const hand = phase => add('handoff', { command: 'node --test', detail: 'Checked' }, { phase });
+  for (const phase of ['red', 'building', 'gates', 'mutation', 'review']) hand(phase);
+  return { steps, add, hand };
+}
+
+test('the fourth review return needs owner authorization under the default policy', () => {
+  const { steps, add, hand } = throughReview();
+  for (let i = 0; i < 3; i++) {
+    add('return-to-build', { detail: 'Finding' }, { phase: 'building' });
+    for (const phase of ['gates', 'mutation', 'review']) hand(phase);
+  }
+  add('return-to-build', { detail: 'Fourth finding' }, { reject: 'Returns from review: 3. The review round limit is 3. While still assigned, ask the owner a question with reviewLimit: true that lists the findings. One answer allows one more return.' });
+  assert.deepEqual(replay(steps).failures, []);
+});
+
+test('an unchanged observation cannot claim the preceding event', () => {
+  const { steps, add, hand } = throughReview();
+  hand('publishing');
+  const url = 'https://github.com/example/widgets/pull/1';
+  add('pr-opened', { url }, { phase: 'ci' });
+  const fields = { url, observation: { head: 'a'.repeat(40), status: 'passed', failedCount: 0, failures: [] } };
+  add('pr-observed', fields, { phase: 'ci', type: 'pr-observed' });
+  add('pr-observed', fields, { unchanged: true });
+  assert.deepEqual(replay(steps).failures, []);
+  steps.at(-1).expect = { phase: 'ci', type: 'pr-observed' };
+  assert.equal(replay(steps).failures.length, 1);
+});
