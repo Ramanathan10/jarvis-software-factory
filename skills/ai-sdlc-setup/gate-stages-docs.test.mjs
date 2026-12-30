@@ -82,8 +82,8 @@ test('GSTAGE-1 criterion 10: both plan-template skeletons name the local final c
   }
 });
 
-test('GSTAGE-1 criterion 7: a spec that names no local final checks leaves the publisher to run every final check in full', () => {
-  assert.match(raw('skills/pull-request/SKILL.md').replace(/\s+/g, ' '), /names? no local final checks[^.]*every final check in the profile in full/i);
+test('GSTAGE-1 criterion 7: a spec that names no local final checks leaves the publisher every final check in the profile', () => {
+  assert.match(raw('skills/pull-request/SKILL.md').replace(/\s+/g, ' '), /names? no local final checks[^.]*every final check in the profile/i);
 });
 
 test('GSTAGE-1 criterion 6: the change-the-answer table has no separate Required pipelines row, the Final gate row carries it', () => {

@@ -31,7 +31,7 @@ test('GSTAGE-1 criterion 7: Publishing step 4 runs the quick gate, then the loca
   assert.match(four, /quick gate/i);
   assert.match(four, /local final checks?/i);
   assert.ok(four.search(/quick gate/i) < four.search(/local final checks?/i), 'the quick gate comes first');
-  assert.match(four, /every final check in the profile in full/);
+  assert.match(four, /every final check in the profile/);
   assert.match(four, /stage and head/);
   assert.match(four, /`return-to-build`/);
   assert.match(four, /unchanged `origin\/main`/);
@@ -235,18 +235,16 @@ test('GSTAGE-1: Jarvis row 8, the runbook pipeline bullet and the background bri
   }
 });
 
-test('GSTAGE-1: both plan skeletons narrow a local final check only when the profile lists required pipelines, and the skill bullets agree', () => {
+test('GSTAGE-1: both plan skeletons name each local final check in full, and the final gate keeps the pipelines in full', () => {
   const template = flat('skills/ai-sdlc/references/plan-template.md');
   const skeletons = template.split(/(?=each local final check)/).slice(1);
   assert.equal(skeletons.length, 2, 'the feature and the bug skeleton each name the local final checks');
   for (const skeleton of skeletons) {
-    assert.match(skeleton, /as its exact command[^.]*narrowed[^.]*only when the profile lists required pipelines; otherwise the full command/);
+    assert.match(skeleton, /as its exact command, in full[^.]*Affected final checks/);
   }
   const gate = flat('skills/ai-sdlc/SKILL.md').match(/The final gate runs in publishing[^\n]*?(?=- Model review)/)?.[0] ?? '';
   assert.match(gate, /pipelines always run in full/);
-  assert.match(gate, /a local check is narrowed to what the story changes only when the profile lists required pipelines/);
-  const four = step(4, '### Publishing');
-  assert.match(four, /the spec names each local final check as the full command when the profile lists no final-gate pipeline, so running it as given runs it in full/);
+  assert.match(gate, /Affected final checks/);
 });
 
 test('GSTAGE-1: the background brief keeps the skipped required run sentence on the line before any pr-ready, not the refused pr-ready bullet', () => {

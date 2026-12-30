@@ -21,6 +21,16 @@ A harness whose workers run inside its app, the GitHub Copilot app today, cannot
 
 Each scenario gets its own throwaway folder under the system's temporary directory: a git worktree, a profile, a story database, the playbooks and the worker logs. Nothing touches the owner's AI SDLC home. The rig removes every folder holding a `claude` or `codex` program from the Command Center's PATH and refuses to open if one is still reachable, so nothing can spend model usage. If that leaves no folder holding `node`, it links the running node into a folder of its own. Workers find a `gh` stand-in that records pull requests in the folder's `github` subfolder, and the real GitHub CLI is left signed out. The run prints one line per step and exits 0 only when every scenario passed. Its last line is `PASSED:` with how many scenarios each harness ran and the step count, or `FAILED:` naming each failed scenario. Naming only scenarios that none of the chosen harnesses runs exits 2 before anything starts. A full run takes about 16 minutes on Windows (920 to 967 seconds across four stories in December 2026), longer than a 10-minute command limit, so start it detached and wait for it to exit rather than giving it a shorter timeout; the Tests workflow runs it on Windows, macOS and Ubuntu after `node --test`.
 
+## Which scenarios a story affects
+
+Publishing uses this to choose what to run under `ai-sdlc` Gates, Affected final checks.
+
+- The parts are the files in `e2e/scenarios/` and `in-app-story-to-merge`. `node e2e/run.mjs --list` gives each scenario file's title, which says what it covers. The Scenarios table below adds detail but does not list them all; the paragraph under Run it covers `in-app-story-to-merge`.
+- A change to `e2e/run.mjs`, `rig.mjs`, `daemon.mjs`, `scripted.mjs` or `gh-stand-in.mjs` affects every scenario.
+- A change to `e2e/in-app.mjs` affects `in-app-story-to-merge`.
+- `draft-until-pipelines-pass` imports `story-to-pull-request`.
+- Run the chosen ones with `node e2e/run.mjs <scenario ...>`.
+
 ## How the scripts stand in for the model
 
 The rig starts `e2e/daemon.mjs` instead of `command-center/serve.mjs`. It runs the same Command Center with a 2 s settle, a 2 s Jarvis quiet period and a 250 ms poll, and starts `e2e/scripted.mjs` wherever the real code would start `claude` or `codex`, with the same arguments, working directory, environment and prompt. A Codex start prints a `thread_id` line first, as `codex exec --json` does. Every start appends a line to `scripted-calls.jsonl` in the rig's home, which also carries the prompt, and after each scenario the runner checks those calls against the turns and Jarvis wakes the console recorded.

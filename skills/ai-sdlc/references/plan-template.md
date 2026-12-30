@@ -41,7 +41,7 @@ Numbered and observable. Name any doc that restates changed behaviour, with its 
 
 ## Test level
 
-The level chosen and why, the tests to write first, the focused and full commands, and each local final check the profile lists to run in publishing (end-to-end or functional checks that run on this machine) as its exact command, narrowed to what the story changes where the tool allows, but only when the profile lists required pipelines; otherwise the full command. A story that changes only text, such as skills or docs, still gets a red test on the text it adds.
+The level chosen and why, the tests to write first, the focused and full commands, and each local final check the profile lists to run in publishing (end-to-end or functional checks that run on this machine) as its exact command, in full; publishing narrows it under Affected final checks. A story that changes only text, such as skills or docs, still gets a red test on the text it adds.
 
 ## Run decisions
 
@@ -93,7 +93,7 @@ Numbered and observable. The first says the reproduction no longer fails.
 
 ## Test level
 
-The failing test that reproduces the bug, the focused and full commands, and each local final check the profile lists to run in publishing as its exact command, narrowed where the tool allows, but only when the profile lists required pipelines; otherwise the full command. A bug fixed only in text still gets a red test on the text it adds.
+The failing test that reproduces the bug, the focused and full commands, and each local final check the profile lists to run in publishing as its exact command, in full; publishing narrows it under Affected final checks. A bug fixed only in text still gets a red test on the text it adds.
 
 ## Run decisions
 
