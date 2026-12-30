@@ -457,6 +457,7 @@ function storyCard(story) {
       idle ? el('span', { class: 'avatar sm', title: label, 'aria-label': label, role: 'img' }, '··') : avatar(role, { small: true, moving: busy, label })),
     el('h3', {}, story.title),
     last && (waiting || story.blocked) && el('p', { class: 'last' }, last.detail),
+    story.workerHealth && el('p', { class: 'last failure', role: 'status' }, story.workerHealth),
     failure && el('p', { class: 'last failure' }, failure.line ?? failure.head),
     mergedInRetro(story) && el('p', { class: 'last' }, phaseLabel(story)),
     story.phase === 'lessons' && el('p', { class: 'last' }, phaseLabel(story)),
@@ -1546,7 +1547,7 @@ function refreshWindowDecisions() {
   const story = stories.find(item => item.id === detailFor);
   if (host && story) host.replaceChildren(...decisionCards(story, false, true));
 }
-const decisionKey = story => JSON.stringify([story.phase, story.planSeq ?? null, openQuestions(story).map(question => question.id), story.blocked ?? null]);
+const decisionKey = story => JSON.stringify([story.workerHealth, story.phase, story.planSeq ?? null, openQuestions(story).map(question => question.id), story.blocked ?? null]);
 function syncDetail() {
   const story = stories.find(item => item.id === detailFor);
   if (!story || !$('detail').open || decisionKey(story) === detailKey) return;
@@ -1597,6 +1598,7 @@ function openDetail(id, toEvidence, stage) {
     el('small', {}, story.id + ' · ' + (phaseLabel(story))),
     el('h2', {}, story.title),
     el('p', {}, story.brief),
+    story.workerHealth && el('p', { class: 'failure', role: 'status' }, story.workerHealth),
     story.timeline && el('section', { class: 'time-section' }, ...timeParts(story)),
     el('div', { class: 'stages' }, stageRail(story, view, pick), el('div', { class: 'stage-pane' }, ...pane.flat(Infinity).filter(Boolean))),
     el('details', { class: 'session', open: Boolean(story.blocked || failureOf(story)) }, el('summary', {}, 'Session, repository and pull request'), el('dl', {},
