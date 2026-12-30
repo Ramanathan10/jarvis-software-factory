@@ -31,3 +31,14 @@ test('unknown cost stays unknown and different workers cannot share a turn', () 
   assert.equal(measuredTimeline([], '5'), null);
   assert.equal(measuredTimeline([event(1, 'turn-started'), event(2, 'turn-ended')], '-2').metrics.estimate, null);
 });
+
+test('discovery of a lost worker after downtime adds a failure without billable time', () => {
+  const lost = event(720, 'turn-ended');
+  lost.worker.lastTurn.outcome = 'lost';
+  const history = [event(0, 'turn-started'), lost];
+  assert.deepEqual(measuredTimeline(history, '10').metrics, {
+    started: 1, completed: 0, completedMs: 0, failures: 1, rework: 0, reported: null, estimate: null,
+  });
+  history.push(event(730, 'turn-started'), event(736, 'turn-ended'));
+  assert.equal(measuredTimeline(history, '10').metrics.estimate, 1);
+});

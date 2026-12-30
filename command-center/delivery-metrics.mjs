@@ -29,7 +29,7 @@ export function measuredTimeline(events, rate = process.env.SF_WORKER_USD_PER_HO
     if (event.type === 'turn-ended') {
       if (['failed', 'lost'].includes(event.worker.lastTurn?.outcome)) failures++;
       const elapsed = Date.parse(event.at) - active.get(id);
-      if (Number.isFinite(elapsed) && elapsed >= 0) {
+      if (event.worker.lastTurn?.outcome !== 'lost' && Number.isFinite(elapsed) && elapsed >= 0) {
         completedMs += elapsed;
         completed++;
       }
