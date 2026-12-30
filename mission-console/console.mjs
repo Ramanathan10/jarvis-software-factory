@@ -251,7 +251,7 @@ function renderStory(story) {
     const comparisonRequested = story.comparisonRequested ?? (comparisonChoice
       ? comparisonChoice.detail === 'Before-and-after requested.' : undefined);
     const isComparison = phases.includes('comparison');
-    const skipped = isComparison && comparisonRequested === false;
+    const skipped = (isComparison && comparisonRequested === false) || (phases.includes('review') && story.rigor === 'quick');
     const reached = index < phaseIndex || story.phase === 'closed';
     const unknown = isComparison && reached && comparisonRequested === undefined;
     const done = phases.includes('diagram') ? Boolean(story.diagram?.completedAt) : reached && !skipped && !unknown;
@@ -529,6 +529,7 @@ ui('harness-filter').addEventListener('change', () => {
   render();
 });
 ui('approve').addEventListener('click', event => decide(selected, { type: 'approve' }, event.currentTarget));
+ui('approve-quick').addEventListener('click', event => decide(selected, { type: 'approve', rigor: 'quick' }, event.currentTarget));
 ui('compare').addEventListener('click', event => decide(selected, { type: 'comparison-choice', run: true }, event.currentTarget));
 ui('skip').addEventListener('click', event => decide(selected, { type: 'comparison-choice', run: false }, event.currentTarget));
 ui('confirm-cleanup').addEventListener('click', event => decide(selected, { type: 'request-cleanup' }, event.currentTarget));

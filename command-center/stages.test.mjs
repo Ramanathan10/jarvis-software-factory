@@ -106,3 +106,8 @@ test('settled questions are listed in the stage they were asked in, and open one
   assert.deepEqual(ids('testing'), ['q2']);
   assert.deepEqual(ids(), ['q1', 'q2', 'q3']);
 });
+
+test('a quick gates handoff counts as tests, with no mutant result', () => {
+  const own = [{ type: 'handoff', seq: 1, phase: 'publishing', counts: { passed: 4, failed: 0 } }];
+  assert.deepEqual(gateResult(own), [{ kind: 'tests', counts: { passed: 4, failed: 0 } }]);
+});

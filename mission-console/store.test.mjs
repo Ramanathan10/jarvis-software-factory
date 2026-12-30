@@ -3578,7 +3578,7 @@ test('the pr-observed detail is exact with and without the rebase text', t => {
 const ownFields = {
   create: ['title', 'detail', 'branch', 'worktree', 'repo'],
   'select-harness': [],
-  approve: [],
+  approve: ['rigor'],
   'request-cleanup': [],
   question: ['question', 'prompt', 'options', 'recommended', 'comparison', 'reviewLimit'],
   answer: ['question', 'answer'],
@@ -3664,8 +3664,8 @@ test('a type with no fields of its own says so in its whole refusal', t => {
   const store = fixture(t)();
   start(store, 'one');
   const record = writer(store, 'one');
-  assert.throws(() => record('approve', { actor: 'someone' }),
-    { status: 400, message: 'approve does not take actor. It takes no fields of its own.' });
+  assert.throws(() => record('select-harness', { actor: 'someone' }),
+    { status: 400, message: 'select-harness does not take actor. It takes no fields of its own.' });
 });
 
 test('every event type lets the envelope and its own fields past the field check', t => {
@@ -4596,4 +4596,51 @@ test('a question without reviewLimit is recorded as before and its answer is not
   assert.deepEqual(limitStory(store).questions, [{ id: 'plain', prompt: 'Findings remain. Go on?', options: ['Fix them', 'Accept them'], recommended: 0 }]);
   record('answer', { question: 'plain', answer: 0 });
   assert.equal(limitStory(store).reviewLimitAnswer, undefined);
+});
+
+function approved(store, id, rigor) {
+  start(store, id);
+  const record = writer(store, id);
+  record('plan', { comparison: false, detail: 'Plan.' });
+  record('approve', rigor === undefined ? {} : { rigor });
+  for (const detail of ['Tests.', 'Red.', 'Green.']) record('handoff', { detail, command: 'node --test' });
+  return record;
+}
+
+test('a gates handoff with failed tests is refused, and return-to-build still takes the story back', t => {
+  const store = fixture(t)();
+  const record = approved(store, 'red-gate');
+  assert.throws(() => record('handoff', { detail: 'Gates.', command: 'node --test', counts: { passed: 4, failed: 2 } }), /2 failed on the quick gate/);
+  assert.equal(store.snapshot()[0].phase, 'gates');
+  record('return-to-build', { detail: 'Two tests fail.' });
+  assert.equal(store.snapshot()[0].phase, 'building');
+});
+
+test('a full story goes from gates to mutation, and a quick one skips mutation and review', t => {
+  const store = fixture(t)();
+  for (const [id, rigor, next] of [['unsaid', undefined, 'mutation'], ['full', 'full', 'mutation'], ['quick', 'quick', 'publishing']]) {
+    const record = approved(store, id, rigor);
+    record('handoff', { detail: 'Gates.', command: 'node --test', counts: { passed: 4, failed: 0 } });
+    assert.equal(store.snapshot().find(story => story.id === id).phase, next, id);
+  }
+});
+
+test('a quick story stays quick after a return to build, and replan clears the choice', t => {
+  const store = fixture(t)();
+  const record = approved(store, 'again', 'quick');
+  record('return-to-build', { detail: 'A failure.' });
+  record('handoff', { detail: 'Green.', command: 'node --test' });
+  record('handoff', { detail: 'Gates.', command: 'node --test' });
+  assert.equal(store.snapshot()[0].phase, 'publishing');
+  record('replan', { detail: 'Scope changed.' });
+  assert.equal(store.snapshot()[0].rigor, undefined);
+});
+
+test('approval refuses a rigor other than full or quick', t => {
+  const store = fixture(t)();
+  start(store, 'odd');
+  const record = writer(store, 'odd');
+  record('plan', { comparison: false, detail: 'Plan.' });
+  assert.throws(() => record('approve', { rigor: 'fast' }), /full or quick/);
+  assert.equal(store.snapshot()[0].phase, 'approval');
 });
