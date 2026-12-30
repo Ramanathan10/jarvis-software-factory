@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 import { watchOnce } from '../mission-console/watcher.mjs';
 import { createInAppWatch, inApp } from './in-app.mjs';
 

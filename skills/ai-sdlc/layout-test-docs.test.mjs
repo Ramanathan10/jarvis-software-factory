@@ -21,7 +21,8 @@ test("ai-sdlc phase 1 asks for every not-set form of an absent value, each with 
   says("../ai-sdlc/SKILL.md", "fixtures that always pair them pass a fix that reads the wrong field. When a criterion depends on a value being absent, list every form it takes when not set, such as a missing field, null, empty, or a default such as an all-zero GUID or 0, and give each an expected result.");
 });
 
-test("ai-sdlc and the runbook have the scout register the context pack as a document artifact", () => {
-  says("../ai-sdlc/SKILL.md", "Under the Command Center, the scout writes the whole context pack to a file and registers it as a `document` artifact");
-  says("../jarvis/RUNBOOK.md", "The scout registers the whole context pack as a `document` artifact, records its summary in its handoff and ends its turn;");
+test("ai-sdlc and the runbook have the context pack registered as a document artifact", () => {
+  assert.match(flat("../ai-sdlc/SKILL.md"), /under the Command Center,? the (context )?pack is written to a file and registered[^.]*/i);
+  says("../ai-sdlc/SKILL.md", "`document` artifact whose detail starts with the story ID and \"context pack\"");
+  assert.match(flat("../jarvis/RUNBOOK.md"), /context pack as a `document` artifact/);
 });

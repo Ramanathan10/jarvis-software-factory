@@ -84,6 +84,15 @@ test('optional stages show only when planned, reached or current', () => {
   assert.ok(ids(history(['create', 'ci'], ['pr-review-start', 'pr-review'], ['handoff', 'ci'])).includes('pr-review'));
 });
 
+test('the scout stage shows only for a story that is in scout or has been', () => {
+  const ids = events => { const view = viewOf(events); return shownStages(view.story, view.spans).map(stage => stage.id); };
+  assert.ok(ids(history(['create', 'scout'])).includes('scout'));
+  assert.ok(ids(history(['create', 'scout'], ['handoff', 'planning'], ['plan', 'approval'])).includes('scout'));
+  assert.equal(ids(history(['create', 'planning']))[0], 'planning');
+  assert.ok(!ids(history(['create', 'planning'], ['plan', 'approval'], ['approve', 'testing'])).includes('scout'));
+  assert.ok(!ids(history(['create', 'planning'], ['merged', 'closed'])).includes('scout'));
+});
+
 test('a stage a closed story never entered is skipped, and one an open story has not reached is not started', () => {
   assert.equal(outcome(viewOf(history(['create', 'building'], ['merged', 'closed'])), 'review').label, 'Skipped');
   assert.equal(outcome(viewOf(history(['create', 'building'])), 'review').label, 'Not started');

@@ -176,8 +176,8 @@ export async function runInApp({ entry, tally, keep = false }) {
       expect(said(/has recorded nothing/).length === 1, 'The quiet worker was reported ' + said(/has recorded nothing/).length + ' times.');
     });
     await step('the story reaches ci with a pull request Hawkeye cannot read yet, and the console is given the warning', async () => {
-      record('release-worker', { assignment: now().worker.id, detail: 'E2E scout done.' });
-      record('handoff', { detail: 'E2E context.' });
+      record('release-worker', { assignment: now().worker.id, detail: 'E2E worker done.' });
+      if (now().phase === 'scout') record('handoff', { detail: 'E2E context.' });
       record('plan', { comparison: false, detail: 'E2E plan.' });
       record('approve');
       record('handoff', { detail: 'E2E tests ready.' });

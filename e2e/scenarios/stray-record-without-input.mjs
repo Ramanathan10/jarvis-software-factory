@@ -5,7 +5,7 @@ export const title = 'A scout runs record with no input, which fails at once ins
 const story = 'E2E-STRAY-RECORD';
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, { next: 'You are the planner for story ' + story + '.', turns: [
     { role: 'scout', phase: 'scout', turn: 'first', steps: [
       { stray: 'record' },

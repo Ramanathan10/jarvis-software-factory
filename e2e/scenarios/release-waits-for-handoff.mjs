@@ -7,7 +7,7 @@ const story = 'E2E-RELEASE-HOLD';
 const handledBy = woken => Number(/event ([0-9]+)/.exec(woken.detail)?.[1]);
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, { next: 'You are the planner for story ' + story + '.', turns: [
     { role: 'scout', phase: 'scout', turn: 'first', steps: [
       { record: { type: 'release-worker', detail: 'Scout finished.' } },

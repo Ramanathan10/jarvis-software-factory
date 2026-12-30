@@ -63,7 +63,7 @@ export async function run(rig) {
   });
 
   await rig.step('a story in publishing starts a publisher whose start arguments allow the check tool', async () => {
-    rig.create(story, { scouted: false, branch, worktree: repo.worktree, repo: slug });
+    rig.create(story, { scout: true, branch, worktree: repo.worktree, repo: slug });
     rig.record(story, 'handoff', { detail: 'E2E context pack.' });
     rig.record(story, 'plan', { comparison: false, detail: 'E2E plan.' });
     rig.record(story, 'approve');

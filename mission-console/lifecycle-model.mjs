@@ -174,9 +174,12 @@ export function explore({ open = openStore, limit = 600000, mode, inputs: choose
   try {
     store.record({ story: ID, key: 'k' + key++, type: 'create', mode, title: 'Story', detail: 'Brief.', branch: 'story', worktree: '/worktrees/story', harness: 'Codex' });
     const first = abstract(JSON.parse(get.get(ID).state));
-    const firstId = JSON.stringify(first);
-    const states = new Map([[firstId, { id: firstId, state: first, path: [], edges: [] }]]);
-    const queue = [firstId];
+    const states = new Map();
+    for (const [state, path] of [[first, []], [{ ...first, phase: 'scout' }, ['create-in-scout']]]) {
+      const id = JSON.stringify(state);
+      if (!states.has(id)) states.set(id, { id, state, path, edges: [] });
+    }
+    const queue = [...states.keys()];
     for (let at = 0; at < queue.length; at += 1) {
       const id = queue[at];
       const node = states.get(id);

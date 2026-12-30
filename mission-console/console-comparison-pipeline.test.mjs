@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openStore } from './store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
+import { openStore as openPlainStore } from './store.mjs';
 
 const loose = new Proxy(function () {}, {
   get: (target, key) => key === Symbol.iterator ? [][Symbol.iterator].bind([]) : key === Symbol.toPrimitive ? () => '' : loose,
@@ -68,6 +69,29 @@ function storyAt(id, comparison, climb) {
     store.close();
   }
 }
+
+function createdBy(open, id, climb) {
+  const store = open(':memory:');
+  try {
+    store.record({ story: id, key: id + '-create', type: 'create', title: 'Story ' + id, detail: 'Brief.', branch: id, worktree: '/w/' + id, harness: 'Claude Code' });
+    climb?.(store);
+    return store.snapshot().find(item => item.id === id);
+  } finally {
+    store.close();
+  }
+}
+
+test('the legacy page shows no Scout step for a story that started in planning', async () => {
+  await show(createdBy(openPlainStore, 'NEW-1'));
+  assert.ok(!pipeline().some(step => step.includes('Scout')), JSON.stringify(pipeline()));
+});
+
+test('the legacy page keeps the Scout step for a story in scout or from before stories started in planning', async () => {
+  await show(createdBy(openStore, 'OLD-1'));
+  assert.ok(pipeline().some(step => step.includes('Scout')), JSON.stringify(pipeline()));
+  await show(createdBy(openStore, 'OLD-2', store => store.record({ story: 'OLD-2', key: 'h', type: 'handoff', revision: 1, detail: 'Pack.' })));
+  assert.ok(pipeline().some(step => step.includes('Scout')), JSON.stringify(pipeline()));
+});
 
 test('the legacy page shows Before & after as skipped for a story planned without it, once review has handed off', async () => {
   const story = storyAt('SKIP-1', false);

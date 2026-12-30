@@ -5,7 +5,7 @@ export const title = 'A scout runs handover with its arguments swapped, which is
 const story = 'E2E-SWAPPED-HANDOVER';
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, { next: 'You are the planner for story ' + story + '.', turns: [
     { role: 'scout', phase: 'scout', turn: 'first', steps: [
       { stray: 'handover' },

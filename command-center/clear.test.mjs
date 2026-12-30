@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { startWorker } from '../adapters/harnesses.mjs';
 import { createClearer } from './clear.mjs';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 
 const slash = path => path.replace(/\\/g, '/');
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

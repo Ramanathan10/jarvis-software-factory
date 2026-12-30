@@ -31,8 +31,8 @@ test('two stories isolate their answers and ignore duplicate delivery', () => {
 test('missing evidence must fail even after a valid approval', () => {
   const handoff = { type: 'handoff', story: 'example', detail: 'Test ready' };
   const steps = [...recording,
-    { request: { ...handoff, revision: 6, key: 'tests' }, expect: { phase: 'red' } },
-    { request: { ...handoff, revision: 7, key: 'red' }, expect: { reject: 'verification command is required and must fit within 4000 characters.' } }];
+    { request: { ...handoff, revision: 5, key: 'tests' }, expect: { phase: 'red' } },
+    { request: { ...handoff, revision: 6, key: 'red' }, expect: { reject: 'verification command is required and must fit within 4000 characters.' } }];
   assert.deepEqual(replay(steps).failures, []);
 });
 

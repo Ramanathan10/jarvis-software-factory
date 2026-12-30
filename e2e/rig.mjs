@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { harnesses, launchProblem } from '../adapters/harnesses.mjs';
 import { isAlive } from '../command-center/supervisor.mjs';
 import { openStore } from '../mission-console/store.mjs';
+import { seedScout } from './scout-story.mjs';
 
 const claudeNote = 'When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent\'s result. This turn runs headless, and Claude Code stops a background subagent when the turn ends.';
 const run = promisify(execFile);
@@ -161,9 +162,10 @@ export async function openRig({ entry, turnMs, tally, profile: overrides = {} })
     daemonSaid: pattern => pattern.test(daemonOutput),
     processEnded: ended,
     expectFailedTurns: (story, count) => failedAllowed.set(story, count),
-    create(story, { scouted = true, ...fields } = {}) {
+    create(story, { scout = false, ...fields } = {}) {
       const created = store.record({ story, key: story + '-create', type: 'create', title: 'End-to-end check ' + story, detail: 'Exercise the factory with scripted workers.', branch: 'e2e', worktree, harness: entry.name, ...fields });
-      if (scouted) store.record({ story, key: story + '-scout', type: 'handoff', revision: created.revision, detail: 'Context pack ready.' });
+      if (scout) seedScout(db, story);
+      else if (rig.snapshot(story).phase === 'scout') store.record({ story, key: story + '-scout', type: 'handoff', revision: created.revision, detail: 'Context pack ready.' });
     },
     record: (story, type, fields = {}) => store.record({ story, type, revision: rig.snapshot(story).revision, key: story + '-' + type + '-' + Date.now() + '-' + Math.random().toString(36).slice(2), ...fields }),
     start: (story, kickoff) => launch('start', story, kickoff),

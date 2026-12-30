@@ -12,8 +12,8 @@ const lanes = {
 const board = list => Object.fromEntries(list.map(story => [story.id, lanes[story.phase] ?? story.phase]));
 const afterReview = ['building', 'gates', 'mutation', 'review', 'comparison', 'publishing', 'ci', 'merge', 'retro', 'lessons', 'closed'];
 const tests = ['testing', 'red', 'building', 'gates', 'mutation', 'review'];
-const firstPass = ['scout', 'planning', 'approval', ...tests, ...afterReview];
-const sentBack = ['scout', 'planning', 'approval', 'planning', 'approval', ...tests, ...afterReview];
+const firstPass = ['planning', 'approval', ...tests, ...afterReview];
+const sentBack = ['planning', 'approval', 'planning', 'approval', ...tests, ...afterReview];
 const lessonUrl = 'https://lumen-notes.example/lumen-notes-demo/factory-skills/pull/31';
 const pageBreak = 'A long note breaks between lines, never through one.';
 const tableComment = 'Also cover a note that is one long table.';
@@ -136,9 +136,9 @@ async function lumen13(demo) {
   assert.match(plan, /accent/i);
   assert.match(plan, /regression test/i);
   const history = await demo.history('LUMEN-13');
-  assert.ok(history.some(event => /Searching 'cafe' misses a note titled 'Café'/.test(event.detail ?? '')), 'the scout recorded no reproduction');
-  assert.ok(history.some(event => /without folding accents/i.test(event.detail ?? '')), 'the scout recorded no root cause');
-  assert.deepEqual(phases(history), ['scout', 'planning', 'approval']);
+  assert.ok(history.some(event => /Searching 'cafe' misses a note titled 'Café'/.test(event.detail ?? '')), 'the planner recorded no reproduction');
+  assert.ok(history.some(event => /without folding accents/i.test(event.detail ?? '')), 'the planner recorded no root cause');
+  assert.deepEqual(phases(history), ['planning', 'approval']);
   const created = history.filter(event => event.type === 'create');
   assert.equal(created.length, 1);
   const main = await demo.history('LUMEN-12');
@@ -192,7 +192,7 @@ async function toComparison(demo, home, { approvePlan }) {
   return { compared, approved, asked };
 }
 
-test('the whole demo runs from scout to closed through a plan send-back, stopping only at the owner\'s cards', { timeout: 420000 }, async t => {
+test('the whole demo runs from planning to closed through a plan send-back, stopping only at the owner\'s cards', { timeout: 420000 }, async t => {
   const box = sandbox(t);
   const home = join(box.root, 'demo-home');
   const demo = box.launch([String(await freePort()), '--home', home, '--pace', '0', '--no-open']);

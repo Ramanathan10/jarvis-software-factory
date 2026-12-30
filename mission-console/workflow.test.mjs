@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openStore } from './store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { workflow } from './workflow.mjs';
 
 for (const mode of ['fast', 'standard', 'strict']) test(mode + ' persists through approval and needs verification evidence', t => {

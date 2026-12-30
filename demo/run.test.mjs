@@ -7,7 +7,7 @@ import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { requestStart } from '../command-center/serve.mjs';
-import { openStore } from '../mission-console/store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { alive, freePort, runner, sandbox, sleep } from './test-demo.mjs';
 
 const pathKey = env => Object.keys(env).find(key => key.toUpperCase() === 'PATH') ?? 'PATH';

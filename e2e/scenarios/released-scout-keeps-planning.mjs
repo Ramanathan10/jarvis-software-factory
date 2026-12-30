@@ -5,7 +5,7 @@ export const title = 'A scout that releases, hands off and keeps planning leaves
 const story = 'E2E-IDLE-SCOUT';
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, { next: 'You are the planner for story ' + story + '.',
     jarvis: [
       { wake: 1, steps: [{ ack: ['release-worker', 'handoff', 'question'] }] },

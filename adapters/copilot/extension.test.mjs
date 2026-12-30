@@ -62,7 +62,7 @@ export function resolve(specifier, context, next) {
 }
 `;
 
-async function driver(scenario, { stubUrl, hooksUrl, extensionUrl }) {
+async function driver(scenario, { stubUrl, hooksUrl, extensionUrl, seedUrl }) {
   const { register } = await import('node:module');
   register(hooksUrl, { data: stubUrl });
   const { chat, CanvasError } = await import(stubUrl);
@@ -70,7 +70,12 @@ async function driver(scenario, { stubUrl, hooksUrl, extensionUrl }) {
   const canvases = chat.options.canvases;
   const canvas = canvases[0];
   const instances = new Set();
-  const call = (name, input) => canvas.actions.find(action => action.name === name).handler({ input });
+  const { seedScout } = await import(seedUrl);
+  const call = async (name, input) => {
+    const result = await canvas.actions.find(action => action.name === name).handler({ input });
+    if (name === 'create_story') seedScout(process.env.AI_SDLC_CONSOLE_DB, input.story);
+    return result;
+  };
   const open = async instanceId => {
     instances.add(instanceId);
     return canvas.open({ instanceId });
@@ -129,6 +134,7 @@ async function run(t, scenario, { installed = false, env = {} } = {}) {
     stubUrl: pathToFileURL(join(root, 'stub.mjs')).href,
     hooksUrl: pathToFileURL(join(root, 'hooks.mjs')).href,
     extensionUrl: pathToFileURL(extension).href,
+    seedUrl: new URL('../../e2e/scout-story.mjs', import.meta.url).href,
   };
   writeFileSync(join(root, 'driver.mjs'), `${driver}\nawait driver(${scenario}, ${JSON.stringify(urls)});\n`);
   const childEnv = { ...process.env, AI_SDLC_CONSOLE_DB: join(root, 'console', 'missions.sqlite'), AI_SDLC_HOME: join(root, 'ai-sdlc'), ...env };

@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { workerPhases } from '../../mission-console/store.mjs';
 import { expect } from '../rig.mjs';
 
-export const title = 'With no CI to wait for, a feature story runs from scout to an open pull request, with scripted workers doing every phase\'s git work and the owner deciding only in the console';
+export const title = 'With no CI to wait for, a feature story runs from planning to an open pull request, with scripted workers doing every phase\'s git work and the owner deciding only in the console';
 
 const exec = promisify(execFile);
 const slashes = path => path.replaceAll('\\', '/');
@@ -28,7 +28,7 @@ const workItem = [
   '- node --test passes, with a test for farewell.',
   'Out of scope: other languages, and names that are not strings.',
 ].join('\n');
-const lifecycle = ['scout', 'planning', 'approval', 'testing', 'red', 'building', 'gates', 'mutation', 'review', 'publishing', 'ci'];
+const lifecycle = ['planning', 'approval', 'testing', 'red', 'building', 'gates', 'mutation', 'review', 'publishing', 'ci'];
 
 const files = {
   'package.json': JSON.stringify({ name: 'greetings', private: true, type: 'module', scripts: { test: 'node --test' } }, null, 2) + '\n',
@@ -100,7 +100,6 @@ function playbook(rig) {
     { record: { type: 'handoff', detail, ...(command ? { command } : {}) } },
   ];
   rig.playbook(story, { next: kickoff, turns: [
-    { role: 'scout', phase: 'scout', turn: 'first', steps: handoff('E2E context pack: greet.mjs exports greet; tests run with node --test.') },
     { role: 'planner', phase: 'planning', turn: 'first', steps: [
       { record: { type: 'question', question: 'wording', prompt: 'How should the farewell read?', options: ['Goodbye, <name>!', 'Bye, <name>.'], recommended: 0 } },
     ] },
@@ -201,12 +200,12 @@ export async function run(rig) {
     expect(checked.ok, 'Preflight reported: ' + checked.problems.join(' '));
     expect(checked.repo.slug === slug, 'Preflight named the repository ' + checked.repo.slug + '.');
   });
-  rig.create(story, { scouted: false, title: heading, detail: workItem, branch, worktree: repo.worktree, repo: slug });
-  await rig.step(rig.harness + ' starts the story worker in scout', async () => {
+  rig.create(story, { title: heading, detail: workItem, branch, worktree: repo.worktree, repo: slug });
+  await rig.step(rig.harness + ' starts the story worker in planning', async () => {
     await rig.start(story, kickoff);
   });
-  await rig.step('the worker scouts and plans, and the owner answers every question with its recommendation and approves the plan', () =>
-    drive(rig, current => !['scout', 'planning', 'approval'].includes(current.phase), limit, tally));
+  await rig.step('the planner plans, and the owner answers every question with its recommendation and approves the plan', () =>
+    drive(rig, current => !['planning', 'approval'].includes(current.phase), limit, tally));
   await rig.step('the story runs from tests to an open pull request', () => drive(rig, current => Boolean(current.pr), limit, tally));
   await rig.step('the worker and any background Jarvis turn end after the pull request opens', () => rig.until('the worker and Jarvis to end their turns', () => {
     const current = rig.snapshot(story);
@@ -216,6 +215,7 @@ export async function run(rig) {
   await rig.step('the console records every lifecycle phase in order, and every owner decision was acknowledged', () => {
     const visited = [];
     for (const item of rig.history(story)) if (visited.at(-1) !== item.phase) visited.push(item.phase);
+    expect(visited[0] === 'planning', 'A new story started in ' + visited[0] + ', not planning.');
     const missing = lifecycle.filter(phase => !visited.includes(phase));
     expect(!missing.length, 'The story never reached ' + missing.join(', ') + '. It went ' + visited.join(' > ') + '.');
     const firsts = lifecycle.map(phase => visited.indexOf(phase));

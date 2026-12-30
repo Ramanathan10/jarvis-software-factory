@@ -8,7 +8,7 @@ const holds = ms => ({ run: ['node', '-e', 'setTimeout(() => {}, ' + ms + ')'] }
 
 export async function run(rig) {
   const heldFor = rig.quietMs * 12;
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, { next: 'You are the planner for story ' + story + '.',
     jarvis: [{ wake: 1, steps: [{ ack: ['release-worker', 'handoff', 'question'] }] }],
     turns: [

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as harnesses from '../adapters/harnesses.mjs';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
+import { createConsoleService as createUnseededService } from './console-service.mjs';
 import { createCoordinator } from './coordinator.mjs';
 import { requestDelivery, requestStart, start } from './serve.mjs';
 
@@ -38,10 +39,10 @@ function turnControl() {
 
 const checkouts = new WeakMap();
 
-function coordinated(t, { harness = 'Codex', quietMs = QUIET_MS, wrap, openDelayMs = 0 } = {}) {
+function coordinated(t, { harness = 'Codex', quietMs = QUIET_MS, wrap, openDelayMs = 0, service = createConsoleService } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'factory-coordinator-'));
   const dbPath = join(directory, 'stories.sqlite');
-  const recorder = createConsoleService({ dbPath });
+  const recorder = service({ dbPath });
   const jarvis = [];
   const workers = [];
   const messages = [];
@@ -1099,6 +1100,18 @@ for (const [late, openDelayMs] of openings) test('a freshly created scout story 
   assert.ok(wokenEvents(rig).length === 1);
   assert.ok(Date.parse(wokenEvents(rig)[0].at) - anchor >= quietMs * 12, 'woken before the grace ended');
   assert.equal(rig.jarvisTurns(), 1);
+});
+
+for (const [late, openDelayMs] of openings) test('a new story in planning that nobody has staffed wakes Jarvis only after the intake wait' + late, async t => {
+  const quietMs = 100;
+  const rig = coordinated(t, { quietMs, openDelayMs, service: createUnseededService });
+  assert.equal(rig.story().phase, 'planning');
+  const anchor = Date.parse(rig.story().updatedAt);
+  await rig.open();
+  await pause(quietMs * 3);
+  if (Date.now() - anchor < quietMs * 12) assert.equal(rig.jarvisTurns(), 0, 'no wake while the owner may still be starting the worker');
+  await until('a background Jarvis turn after the wait', () => rig.jarvis.length, 4000);
+  assert.ok(Date.parse(wokenEvents(rig)[0].at) - anchor >= quietMs * 12, 'woken before the intake wait ended');
 });
 
 test('a scout story whose worker was released keeps the plain quiet period', async t => {
