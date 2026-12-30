@@ -1,0 +1,90 @@
+[
+  {
+    "request": {
+      "story": "example",
+      "type": "create",
+      "key": "example-0",
+      "detail": "Correct a label",
+      "title": "Edit label",
+      "branch": "example",
+      "worktree": "/example",
+      "harness": "Codex"
+    },
+    "expect": {
+      "phase": "scout",
+      "revision": 1,
+      "type": "create"
+    }
+  },
+  {
+    "request": {
+      "story": "example",
+      "type": "handoff",
+      "key": "example-1",
+      "revision": 1,
+      "detail": "Found label"
+    },
+    "expect": {
+      "phase": "planning",
+      "revision": 2,
+      "type": "handoff"
+    }
+  },
+  {
+    "request": {
+      "story": "example",
+      "type": "plan",
+      "key": "example-2",
+      "revision": 2,
+      "detail": "Use Save",
+      "comparison": false
+    },
+    "expect": {
+      "phase": "approval",
+      "revision": 3,
+      "type": "plan"
+    }
+  },
+  {
+    "request": {
+      "story": "example",
+      "type": "plan-feedback",
+      "key": "example-3",
+      "revision": 3,
+      "note": "Include changes"
+    },
+    "expect": {
+      "phase": "planning",
+      "revision": 4,
+      "type": "plan-feedback"
+    }
+  },
+  {
+    "request": {
+      "story": "example",
+      "type": "plan",
+      "key": "example-4",
+      "revision": 4,
+      "detail": "Use Save changes",
+      "comparison": false
+    },
+    "expect": {
+      "phase": "approval",
+      "revision": 5,
+      "type": "plan"
+    }
+  },
+  {
+    "request": {
+      "story": "example",
+      "type": "approve",
+      "key": "example-5",
+      "revision": 5
+    },
+    "expect": {
+      "phase": "testing",
+      "revision": 6,
+      "type": "approve"
+    }
+  }
+]

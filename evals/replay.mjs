@@ -1,0 +1,59 @@
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { isMain } from '../mission-console/is-main.mjs';
+import { openStore } from '../mission-console/store.mjs';
+
+function safe(request) {
+  if (['artifact', 'complete-cleanup'].includes(request.type)) throw new Error('File-dependent or erased events cannot be replayed.');
+  return request;
+}
+
+export function capture(path, story) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    const rows = db.prepare('SELECT request, event FROM events WHERE story = ? ORDER BY seq').all(story);
+    if (!rows.length) throw new Error('No recorded story.');
+    return rows.map(({ request, event }) => {
+      const { phase, revision, type } = JSON.parse(event);
+      if (!phase) throw new Error('Erased history cannot be replayed.');
+      return { request: safe(JSON.parse(request)), expect: { phase, revision, type } };
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export function replay(steps) {
+  if (!Array.isArray(steps) || !steps.length) throw new Error('Supply recorded interactions.');
+  const store = openStore(':memory:');
+  const failures = [];
+  try {
+    for (const [index, { request, expect }] of steps.entries()) {
+      try {
+        const result = store.record(safe(request));
+        const story = store.handover(request.story).story;
+        const actual = { phase: story.phase, revision: story.revision, type: story.events[0].type,
+          pending: store.pendingFor(request.story).map(event => event.type), replayed: !!result.replayed };
+        if (!expect?.phase || !Object.entries(expect).every(([key, value]) => Object.hasOwn(actual, key) && JSON.stringify(actual[key]) === JSON.stringify(value))) {
+          failures.push({ step: index + 1, expect, actual });
+        }
+      } catch (error) {
+        if (!expect?.reject || expect.reject !== error.message) failures.push({ step: index + 1, error: error.message });
+      }
+    }
+    return { total: steps.length, passed: steps.length - failures.length, failures };
+  } finally {
+    store.close();
+  }
+}
+
+if (isMain(import.meta.url)) {
+  const [action, path, story, output] = process.argv.slice(2);
+  if (action === 'capture' && output) {
+    writeFileSync(output, JSON.stringify(capture(path, story), null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  } else if (action === 'run' && path) {
+    const score = replay(JSON.parse(readFileSync(path, 'utf8')));
+    console.log(JSON.stringify(score, null, 2));
+    if (score.failures.length) process.exitCode = 1;
+  } else throw new Error('Use capture DATABASE STORY OUTPUT or run RECORDING.');
+}
