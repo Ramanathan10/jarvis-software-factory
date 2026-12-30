@@ -278,3 +278,7 @@ When the owner asks to reset the console:
 2. Back up the store with `VACUUM INTO` to a `backup-<timestamp>` folder beside the database.
 3. Delete rows from `events` and `stories`. The Command Center holds the file open, so do not replace the file.
 4. Confirm the snapshot is empty.
+
+## Recording story spend
+
+When a provider or the owner supplies a verified cumulative USD total for the whole story, have the assigned worker record an activity before merge with detail exactly `Story cost USD 1.25`, replacing 1.25 with that total in decimal dollars. A later total replaces the previous one. Never enter a single turn charge, estimate or placeholder. Omit the report when the total is unknown.

@@ -1004,3 +1004,13 @@ test('a blocked story shows the blocker in its stage and opens the session detai
     await frame(everyStory);
   }
 });
+
+test('an in-app story without turn records has no measured worker time', async () => {
+  await show('track');
+  const metrics = { completedMs: 0, completed: 0, started: 0, failures: 0, rework: 0, reported: null, estimate: null };
+  frame(everyStory.map(story => story === running ? { ...story, timeline: { ...story.timeline, metrics } } : story));
+  await click(rowOf('RUN-1'));
+  assert.match(sectionIn(detail()).textContent, /Worker time not measured/);
+  assert.doesNotMatch(sectionIn(detail()).textContent, /0\/0 turns/);
+  frame(everyStory);
+});
