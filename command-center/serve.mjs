@@ -1,3 +1,4 @@
+import { workflow } from '../mission-console/workflow.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -68,7 +69,7 @@ export async function startStoryWorker({ story: id, prompt, expectedPhase, carri
     return story;
   };
   let story = startable();
-  if (row(story.harness).workers !== 'command-line') return launch({ harness: story.harness, worktree: story.worktree, prompt });
+  if (row(story.harness).workers !== 'command-line') return launch({ harness: story.harness, worktree: story.worktree, prompt: story.mode ? prompt + '\n\n' + workflow(story.mode) : prompt });
   const behind = supervisor.waitingOn?.(id);
   const queued = behind !== undefined;
   if (queued) queue?.begin(behind);
@@ -94,6 +95,7 @@ export async function startStoryWorker({ story: id, prompt, expectedPhase, carri
     story = startable();
     if (!existsSync(story.worktree)) throw new InputError('The worktree ' + story.worktree + ' does not exist. Create it, then record it on the story.', 409);
     if (prepare) prompt = prepare(story, prompt);
+    if (story.mode) prompt += '\n\n' + workflow(story.mode);
   } catch (error) {
     throw queued ? refuse(error) : error;
   }
@@ -165,8 +167,10 @@ function testingKickoff(story, seqs, dbPath) {
     'Repository: ' + (story.repo ?? '(read the worktree remote)') + '\nWorktree: ' + story.worktree + '\nBranch: ' + story.branch,
     'Record progress immediately. Preserve existing story work. If missing, record and commit the approved spec only where section 2 of the skill says.',
     'Honor any approved before capture before production changes; reuse verified existing evidence rather than recapturing unnecessarily.',
-    'Write tests and necessary fixtures only. No production implementation, PR, deployment, database mutation or unrelated edits. Run the focused tests against unchanged production behavior and record valid red, not an environment/import failure.',
-    'You are a separate session from the planner. Do not implement production code in this test-author session. After authoring and verifying red, release your assignment when no longer writing, THEN record the test handoff with evidence; the store requires release before a phase transition. End the turn for Jarvis to staff the next phase.',
+    story.mode === 'fast'
+      ? 'For approved prose-only work with no applicable automated check, use editorial evidence. Run a read-only inspection command against the original text, record the command, actual text and expected wording. Hand off that evidence in testing and verify the mismatch in red. Do not edit the target text. Keep required repository checks. If a check applies, write only tests and fixtures and verify red. Stop for Strict replanning if behavior changes.'
+      : 'Write tests and necessary fixtures only. No production implementation, PR, deployment, database mutation or unrelated edits. Run the focused tests against unchanged production behavior and record valid red, not an environment/import failure.',
+    'You are a separate session from the planner. Do not implement production code in this test-author session. After ' + (story.mode === 'fast' ? 'documenting the original mismatch or verifying red' : 'authoring and verifying red') + ', release your assignment when no longer writing, THEN record the test handoff with evidence; the store requires release before a phase transition. End the turn for Jarvis to staff the next phase.',
     'Acknowledge only handled events. Ask any newly required owner decision through a console question and end the turn; do not infer approval or ask in chat.',
     'Brief:\n' + story.brief,
     'Approved plan (use only if the spec file is missing):\n' + story.plan,

@@ -11,7 +11,7 @@ const PR = 'https://github.com/acme/widgets/pull/1';
 const LESSONS = ['https://github.com/acme/widgets/pull/2', 'https://github.com/acme/widgets/pull/3'];
 const HEADS = ['a'.repeat(40), 'b'.repeat(40)];
 
-export const guarded = ['phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
+export const guarded = ['mode', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
 export const unguarded = ['id', 'title', 'brief', 'worktree', 'revision', 'createdAt', 'updatedAt', 'activity', 'draftPlan', 'plan', 'planSeq',
   'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh'];
 
@@ -24,7 +24,7 @@ function review(blocked) {
 
 export function abstract(story) {
   if (story.deleted) return { deleted: true };
-  const state = { phase: story.phase, harness: story.harness, branch: story.branch,
+  const state = { ...(story.mode ? { mode: story.mode } : {}), phase: story.phase, harness: story.harness, branch: story.branch,
     questions: story.questions.map(question => ({ id: question.id, ...(question.answer || question.withdrawn ? { answer: 'Settled.' } : {}) })) };
   if (story.comparisonDecision) state.comparisonDecision = story.comparisonDecision;
   if (story.worker) state.worker = story.worker.session === undefined ? { id: WORKER, sessionless: true } : { id: WORKER, ...(story.worker.turn ? { turn: { pid: story.worker.turn.pid } } : {}) };
@@ -160,7 +160,7 @@ export function jarvisInputs(evidence) {
   ];
 }
 
-export function explore({ open = openStore, limit = 600000, inputs: choose = eventInputs, progress, every = 25000 } = {}) {
+export function explore({ open = openStore, limit = 600000, mode, inputs: choose = eventInputs, progress, every = 25000 } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'lifecycle-model-'));
   const evidence = join(folder, 'after.png');
   writeFileSync(evidence, 'png');
@@ -172,7 +172,7 @@ export function explore({ open = openStore, limit = 600000, inputs: choose = eve
   const inputs = choose(evidence);
   let key = 0;
   try {
-    store.record({ story: ID, key: 'k' + key++, type: 'create', title: 'Story', detail: 'Brief.', branch: 'story', worktree: '/worktrees/story', harness: 'Codex' });
+    store.record({ story: ID, key: 'k' + key++, type: 'create', mode, title: 'Story', detail: 'Brief.', branch: 'story', worktree: '/worktrees/story', harness: 'Codex' });
     const first = abstract(JSON.parse(get.get(ID).state));
     const firstId = JSON.stringify(first);
     const states = new Map([[firstId, { id: firstId, state: first, path: [], edges: [] }]]);

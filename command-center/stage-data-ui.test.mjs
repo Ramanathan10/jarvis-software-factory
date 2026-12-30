@@ -507,3 +507,11 @@ test('a change too large to show lists its files and says so when one is opened'
     assert.match(viewer.textContent, /The change is too large to show here\.$/);
   });
 });
+
+test('a reused mutation pass identifies its original commit instead of showing old counts', async () => {
+  const history = full.map(item => item.detail === 'Nothing changed.' ? { ...item, reusedPass: 'b'.repeat(40) } : item);
+  await open(story, history, 'Gates', () => {
+    assert.equal(inPane('stage-counts')[1].textContent, 'Mutation passed · unchanged since bbbbbbbbbbbb');
+    assert.ok(!railRow('Gates').classes().includes('not-run'));
+  });
+});

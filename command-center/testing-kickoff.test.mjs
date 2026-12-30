@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { createConsoleService } from './console-service.mjs';
 import { requestDelivery, start } from './serve.mjs';
 
-async function kickoffFor(t) {
+async function kickoffFor(t, mode) {
   const directory = mkdtempSync(join(tmpdir(), 'factory-kickoff-'));
   const dbPath = join(directory, 'stories.sqlite');
   const recorder = createConsoleService({ dbPath });
@@ -16,7 +16,7 @@ async function kickoffFor(t) {
     recorder.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  recorder.createStory({ story: 'tk-1', title: 'Add export', detail: 'Export selected rows.', branch: 'tk-1', harness: 'Codex', worktree: directory, repo: 'owner/repo' });
+  recorder.createStory({ mode, story: 'tk-1', title: 'Add export', detail: 'Export selected rows.', branch: 'tk-1', harness: 'Codex', worktree: directory, repo: 'owner/repo' });
   recorder.recordEvent({ story: 'tk-1', type: 'handoff', detail: 'Context pack ready.' });
   recorder.recordEvent({ story: 'tk-1', type: 'plan', detail: 'Export selected rows; keep unselected rows private.', comparison: false });
   const launched = [];
@@ -52,4 +52,11 @@ test('the test-author kickoff keeps the phrases the existing kickoff tests rely 
   assert.match(kickoff, /If missing, record and commit the approved spec/);
   assert.match(kickoff, /Approved plan \(use only if the spec file is missing\):\n.*Export selected rows; keep unselected rows private/);
   assert.doesNotMatch(kickoff, /registered context pack/i);
+});
+
+test('Fast permits editorial evidence only when an automated check does not apply', async t => {
+  const prompt = await kickoffFor(t, 'fast');
+  assert.match(prompt, /editorial evidence/);
+  assert.match(prompt, /inspection command/);
+  assert.doesNotMatch(prompt, /Write tests and necessary fixtures only/);
 });

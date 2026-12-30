@@ -86,6 +86,7 @@ session = await joinSession({
                             worktree: { type: "string" },
                             harness: { type: "string", minLength: 1 },
                             repo: { type: "string", minLength: 1 },
+                            mode: { type: "string", enum: ["fast", "standard", "strict"] },
                         },
                         ["story", "title", "harness"],
                     ),
