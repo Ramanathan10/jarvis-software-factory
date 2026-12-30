@@ -53,3 +53,42 @@ test('a context pack can be captured and replayed after the source disappears', 
   steps[1].request.path = 'C:\\Example\\context.md';
   assert.equal(replay(steps).passed, 2);
 });
+
+test('a duplicate scores the original event even after approval', () => {
+  const steps = [...recording, { ...recording[2], expect: { ...recording[2].expect, replayed: true } }];
+  assert.deepEqual(replay(steps).failures, []);
+});
+
+function throughReview() {
+  const steps = [...recording];
+  const add = (type, fields, expect) => {
+    const revision = steps.length;
+    steps.push({ request: { story: 'example', key: 'step-' + revision, revision, type, ...fields }, expect });
+  };
+  const hand = phase => add('handoff', { command: 'node --test', detail: 'Checked' }, { phase });
+  for (const phase of ['red', 'building', 'gates', 'mutation', 'review']) hand(phase);
+  return { steps, add, hand };
+}
+
+test('the fourth review return needs owner authorization under the default policy', () => {
+  const { steps, add, hand } = throughReview();
+  for (let i = 0; i < 3; i++) {
+    add('return-to-build', { detail: 'Finding' }, { phase: 'building' });
+    for (const phase of ['gates', 'mutation', 'review']) hand(phase);
+  }
+  add('return-to-build', { detail: 'Fourth finding' }, { reject: 'Returns from review: 3. The review round limit is 3. While still assigned, ask the owner a question with reviewLimit: true that lists the findings. One answer allows one more return.' });
+  assert.deepEqual(replay(steps).failures, []);
+});
+
+test('an unchanged observation cannot claim the preceding event', () => {
+  const { steps, add, hand } = throughReview();
+  hand('publishing');
+  const url = 'https://github.com/example/widgets/pull/1';
+  add('pr-opened', { url }, { phase: 'ci' });
+  const fields = { url, observation: { head: 'a'.repeat(40), status: 'passed', failedCount: 0, failures: [] } };
+  add('pr-observed', fields, { phase: 'ci', type: 'pr-observed' });
+  add('pr-observed', fields, { unchanged: true });
+  assert.deepEqual(replay(steps).failures, []);
+  steps.at(-1).expect = { phase: 'ci', type: 'pr-observed' };
+  assert.equal(replay(steps).failures.length, 1);
+});

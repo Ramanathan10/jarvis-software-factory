@@ -28,8 +28,9 @@ export function capture(path, story) {
 
 export function replay(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error('Supply recorded interactions.');
-  const store = openStore(':memory:');
+  const store = openStore(':memory:', { reviewRoundLimit: () => 3 });
   const failures = [];
+  const recorded = new Map();
   const files = new Map();
   let folder;
   function local(request) {
@@ -48,8 +49,18 @@ export function replay(steps) {
     for (const [index, { request, expect }] of steps.entries()) {
       try {
         const result = store.record(local(request));
-        const story = store.handover(request.story).story;
-        const actual = { phase: story.phase, revision: story.revision, type: story.events[0].type,
+        if (result.unchanged) {
+          if (expect?.unchanged !== true || Object.keys(expect).length !== 1) {
+            failures.push({ step: index + 1, expect, actual: { unchanged: true } });
+          }
+          continue;
+        }
+        if (!result.replayed) {
+          const event = store.handover(request.story).story.events.find(item => item.seq === result.seq);
+          if (!event) throw new Error('Missing recorded event.');
+          recorded.set(result.seq, { phase: event.phase, revision: event.revision, type: event.type });
+        }
+        const actual = { ...recorded.get(result.seq),
           pending: store.pendingFor(request.story).map(event => event.type), replayed: !!result.replayed };
         if (!expect?.phase || !Object.entries(expect).every(([key, value]) => Object.hasOwn(actual, key) && JSON.stringify(actual[key]) === JSON.stringify(value))) {
           failures.push({ step: index + 1, expect, actual });
