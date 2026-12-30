@@ -1410,3 +1410,31 @@ test('the service keeps an activity and a review handoff under a broken profile'
   review.record('handoff', { detail: 'Clean.' });
   assert.equal(review.story().phase, 'publishing');
 });
+
+test('acknowledgement without a revision change reveals a quiet worker', async t => {
+  const service = fixture(t);
+  service.createStory(base);
+  const record = (type, fields) => service.recordEvent({ story: base.story, type, ...fields });
+  record('handoff', { detail: 'Scouted' });
+  record('question', { question: 'scope', prompt: 'Scope?', options: ['One', 'All'], recommended: 0 });
+  const answer = record('answer', { question: 'scope', answer: 0 });
+  record('assign-worker', { session: 'planner' });
+  record('turn-started', { assignment: service.snapshot()[0].worker.id, pid: 4242, log: 'demo.log' });
+  const snapshot = service.store.snapshot;
+  service.store.snapshot = () => snapshot().map(story => {
+    story.worker.turn.at = new Date(0).toISOString();
+    return story;
+  });
+  const { url, close } = await service.startServer();
+  try {
+    const [before] = await stories(url);
+    assert.equal(before.pendingDecision.seq, answer.seq);
+    assert.equal(before.workerHealth, null);
+    service.ack(answer.seq);
+    const [after] = await stories(url);
+    assert.equal(after.revision, before.revision);
+    assert.match(after.workerHealth, /15 minutes/);
+  } finally {
+    await close();
+  }
+});

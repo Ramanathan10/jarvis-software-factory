@@ -1,3 +1,4 @@
+import { diagnose, healthMessage } from './worker-health.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -215,19 +216,27 @@ export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.
       let last = '';
       const timelines = new Map();
       const timelineFor = story => {
-        if (timelines.get(story.id)?.revision !== story.revision) {
+        const cached = timelines.get(story.id);
+        const pending = Boolean(story.pendingDecision);
+        if (cached?.revision !== story.revision || cached?.pending !== pending) {
           let timeline = null;
-          try { timeline = timelineOf(store.history(story.id)); } catch {}
-          timelines.set(story.id, { revision: story.revision, timeline });
+          let health = null;
+          try {
+            const history = store.history(story.id);
+            timeline = timelineOf(history);
+            health = diagnose(story, history);
+          } catch {}
+          timelines.set(story.id, { revision: story.revision, pending, timeline, health });
         }
-        return timelines.get(story.id).timeline;
+        const { timeline, health } = timelines.get(story.id);
+        return { timeline, workerHealth: healthMessage(health) };
       };
       const shown = () => {
         const list = store.snapshot();
         for (const id of timelines.keys()) if (!list.some(story => story.id === id)) timelines.delete(id);
         return list.map(story => {
           const ran = story.worker && workerRan?.(story);
-          return { ...(ran ? { ...story, worker: { ...story.worker, ran } } : story), ...annotate?.(story), timeline: timelineFor(story) };
+          return { ...(ran ? { ...story, worker: { ...story.worker, ran } } : story), ...annotate?.(story), ...timelineFor(story) };
         });
       };
       const frame = () => JSON.stringify({ at: new Date().toISOString(), stories: shown() });
