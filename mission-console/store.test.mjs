@@ -3603,8 +3603,9 @@ const ownFields = {
   'comparison-choice': ['run'],
   'pr-opened': ['url', 'requiredPipelines'],
   'pr-ready': ['detail', 'head'],
+  replan: ['detail', 'mode'],
   'pr-observed': ['url', 'observation'],
-  ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'return-to-testing', 'replan', 'blocked',
+  ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'return-to-testing', 'blocked',
     'resume', 'pr-recheck', 'merged', 'cleanup-blocked', 'complete-cleanup'].map(type => [type, ['detail']])),
 };
 

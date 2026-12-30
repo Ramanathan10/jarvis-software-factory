@@ -1977,3 +1977,9 @@ test('an open story window follows the story to its next stage and drops the ans
   assert.deepEqual(windowDecisions(), []);
   assert.equal(document.getElementById('detail').querySelector('.win-title').textContent, 'WINF-1 · ' + meta.phases.testing[1]);
 });
+
+test('the workflow is visible on the story and approval cards', () => {
+  show([{ ...base, id: 'FLOW-1', phase: 'approval', plan: 'Change', mode: 'strict' }]);
+  assert.match(ids.get('board').textContent, /FLOW-1 · Strict/);
+  inFocus(() => assert.match(ids.get('decisions').textContent, /plan approval · Strict/));
+});

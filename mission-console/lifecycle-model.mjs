@@ -160,7 +160,7 @@ export function jarvisInputs(evidence) {
   ];
 }
 
-export function explore({ open = openStore, limit = 600000, inputs: choose = eventInputs, progress, every = 25000 } = {}) {
+export function explore({ open = openStore, limit = 600000, mode, inputs: choose = eventInputs, progress, every = 25000 } = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'lifecycle-model-'));
   const evidence = join(folder, 'after.png');
   writeFileSync(evidence, 'png');
@@ -172,7 +172,7 @@ export function explore({ open = openStore, limit = 600000, inputs: choose = eve
   const inputs = choose(evidence);
   let key = 0;
   try {
-    store.record({ story: ID, key: 'k' + key++, type: 'create', title: 'Story', detail: 'Brief.', branch: 'story', worktree: '/worktrees/story', harness: 'Codex' });
+    store.record({ story: ID, key: 'k' + key++, type: 'create', mode, title: 'Story', detail: 'Brief.', branch: 'story', worktree: '/worktrees/story', harness: 'Codex' });
     const first = abstract(JSON.parse(get.get(ID).state));
     const firstId = JSON.stringify(first);
     const states = new Map([[firstId, { id: firstId, state: first, path: [], edges: [] }]]);

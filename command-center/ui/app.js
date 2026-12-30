@@ -135,7 +135,7 @@ function openPlan(story) {
   } }, 'Request changes', count);
   const approve = el('button', { type: 'button', class: 'primary', onclick: e => submit({ type: 'approve' }, e.currentTarget) }, 'Approve plan');
   $('plan-body').replaceChildren(
-    el('small', {}, story.id + ' · plan approval'),
+    el('small', {}, story.id + ' · plan approval' + workflowLabel(story)),
     el('h2', {}, story.title),
     el('p', { class: 'hint' }, 'Click any heading, paragraph, bullet or table row to comment on it.'),
     body,
@@ -434,6 +434,8 @@ const lessonState = item => {
 const lessonList = story => story.retro?.lessonPrs?.length > 0 && el('ul', { class: 'lessons' }, ...(story.retro?.lessonPrs ?? []).map(item =>
   el('li', {}, Object.assign(el('a', { target: '_blank', rel: 'noopener', onclick: event => event.stopPropagation() }, '#' + item.url.match(/(\d+)\/?$/)?.[1]), { href: item.url }), ' · ' + lessonState(item))));
 
+const workflowLabel = story => story.mode ? ' · ' + story.mode[0].toUpperCase() + story.mode.slice(1) : '';
+
 function storyCard(story) {
   const role = ownerOf(story);
   const busy = isBusy(story);
@@ -453,7 +455,7 @@ function storyCard(story) {
     onkeydown: event => event.key === 'Enter' && openCard(story),
   },
     el('header', {},
-      el('span', { class: 'id' }, story.id),
+      el('span', { class: 'id' }, story.id + workflowLabel(story)),
       idle ? el('span', { class: 'avatar sm', title: label, 'aria-label': label, role: 'img' }, '··') : avatar(role, { small: true, moving: busy, label })),
     el('h3', {}, story.title),
     last && (waiting || story.blocked) && el('p', { class: 'last' }, last.detail),
@@ -567,7 +569,7 @@ function renderArchive() {
       onkeydown: event => event.key === 'Enter' && openDetail(story.id),
     },
       el('div', { class: 'archive-info' },
-        el('header', {}, el('span', { class: 'id' }, story.id), story.repo && el('span', { class: 'repo' }, story.repo),
+        el('header', {}, el('span', { class: 'id' }, story.id + workflowLabel(story)), story.repo && el('span', { class: 'repo' }, story.repo),
           el('time', { datetime: mergedAt(story), title: 'Merged ' + new Date(mergedAt(story)).toLocaleString() }, new Date(mergedAt(story)).toLocaleDateString())),
         el('h3', {}, story.title),
         timeBlock(story),
@@ -830,7 +832,7 @@ function decisionCards(story, focus, inWindow) {
     }
     if (story.phase === 'approval') {
       cards.push(el('div', { class: 'decision', 'data-story': story.id, 'data-kind': 'plan' },
-        el('header', {}, el('small', {}, story.id + ' · plan approval'), !inWindow && el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id) }, 'Details')),
+        el('header', {}, el('small', {}, story.id + ' · plan approval' + workflowLabel(story)), !inWindow && el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id) }, 'Details')),
         el('p', { class: 'title' }, story.title),
         md(story.plan ?? '', inWindow ? '' : 'scroll' + (focus ? ' tall' : '')),
         el('div', { class: 'send' },

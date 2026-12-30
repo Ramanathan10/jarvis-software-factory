@@ -553,3 +553,35 @@ test('the explorer forgets the recorded choice once a story has a pull request o
   const kept = past.filter(([, { state }]) => state.comparisonRequested !== undefined);
   assert.deepEqual(kept.slice(0, 5).map(([, node]) => story(node)), [], kept.length + ' states with a pull request or a diagram carry comparisonRequested');
 });
+
+for (const mode of ['fast', 'standard', 'strict']) run('workflow graph for ' + mode + ' enforces handoffs and one-way upgrades', () => {
+  const detail = { detail: 'Checked', command: 'node --test' };
+  const graph = explore({ mode, limit: 100, inputs: () => [
+    ['plan', { detail: 'Plan', comparison: false }], ['approve', {}],
+    ['replan', { detail: 'Scope changed', mode: 'strict' }],
+    ['replan', { detail: 'Lower', mode: 'fast' }],
+    ['handoff', detail],
+    ['handoff', { ...detail, counts: { passed: 1, failed: 0 } }],
+    ['handoff', { ...detail, counts: { passed: 0, failed: 1 } }],
+    ['handoff', { ...detail, counts: { killed: 1, total: 1 } }],
+    ...['focused', 'independent', 'adversarial'].map(reviewMethod => ['handoff', { ...detail, reviewMethod }]),
+  ] });
+  const nodes = [...graph.values()];
+  for (const target of new Set([mode, 'strict'])) {
+    assert.ok(nodes.some(node => node.state.mode === target && node.state.phase === 'publishing'));
+  }
+  for (const { state, edges } of nodes) {
+    const accepted = edges.filter(edge => edge.type === 'handoff').map(edge => edge.input);
+    if (state.phase === 'gates') assert.deepEqual(accepted.map(input => input.counts), [{ passed: 1, failed: 0 }]);
+    if (state.phase === 'mutation') assert.deepEqual(accepted.map(input => input.counts), [{ killed: 1, total: 1 }]);
+    if (state.phase === 'review') {
+      const methods = ['focused', 'independent', 'adversarial'].slice(['fast', 'standard', 'strict'].indexOf(state.mode));
+      assert.deepEqual(accepted.map(input => input.reviewMethod), methods);
+    }
+    for (const edge of edges.filter(edge => edge.type === 'replan')) {
+      assert.notEqual(state.mode, 'strict');
+      assert.equal(graph.get(edge.to).state.mode, 'strict');
+      assert.equal(graph.get(edge.to).state.phase, 'planning');
+    }
+  }
+});

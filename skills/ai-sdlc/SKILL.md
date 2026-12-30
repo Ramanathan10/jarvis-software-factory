@@ -204,7 +204,7 @@ Report the lessons recorded and where, or that there were none.
 
 Use the story's saved mode at every handoff. An omitted mode keeps the full existing procedure. Explicit modes change the depth of work inside the same phases. Keep the owner's approval, repository instructions, required profile checks, PR monitoring and evidence requests in every mode.
 
-- Fast is for low-risk prose and formatting only. Use a short plan, proof of the original issue, focused checks, a focused self-review in place of optional review passes, and a one-line retro. If executable behavior or policy is involved, apply Strict and surface the change to the owner.
+- Fast is for low-risk prose and formatting only. Use a short plan, proof of the original issue, focused checks, a focused self-review in place of optional review passes, and a one-line retro. If executable behavior or policy is involved, stop and release the assignment. Have Jarvis record replan with mode strict and the reason. Obtain fresh approval before continuing.
 - Standard uses test-first development and independent review. Document risk in the plan. Run optional mutation checks for state, concurrency, permissions, data changes and uncertain risk. Explain any omission.
 - Strict follows the full procedure, including independent adversarial review, applicable mutation checks and the retro.
 

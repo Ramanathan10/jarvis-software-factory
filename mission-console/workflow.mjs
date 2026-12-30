@@ -1,5 +1,5 @@
 const policies = {
-  fast: 'For low-risk editorial changes only. Use a short plan, targeted checks, a focused self-review and a one-line retro. For behavior changes use Strict instead and tell the owner before proceeding.',
+  fast: 'For low-risk editorial changes only. Use a short plan, targeted checks, a focused self-review and a one-line retro. If scope expands beyond editorial work, stop and release the worker. Have Jarvis record replan with mode strict and the reason. Wait for fresh plan approval.',
   standard: 'Write failing tests first. Assess risk in the approved plan. Run optional mutation checks for risky changes (including state, permissions, concurrency or persistence), otherwise record why they do not apply. Get an independent review of changed behavior.',
   strict: 'Use the full AI SDLC. Write failing tests first, run applicable mutation checks, get independent adversarial review, and record a retrospective with lessons.'
 };

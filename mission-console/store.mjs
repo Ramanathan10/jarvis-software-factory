@@ -80,7 +80,7 @@ export const eventFields = {
   'retro-start': ['detail'],
   'pr-review-start': ['detail'],
   'return-to-testing': ['detail'],
-  replan: ['detail'],
+  replan: ['detail', 'mode'],
   blocked: ['detail'],
   resume: ['detail'],
   'pr-recheck': ['detail'],
@@ -692,7 +692,15 @@ function apply(story, input, now, reviewRoundLimit) {
       story.phase = 'testing';
       return string(input.detail, 'test finding');
     case 'replan':
-      requireThat(story.phase !== 'planning' && story.phase !== 'closed',
+      if (input.mode !== undefined) {
+        requireThat(input.mode === 'strict' && ['fast', 'standard'].includes(story.mode),
+          'Only Fast or Standard can upgrade to Strict.', 409);
+        requireThat(!story.worker, assigned('replan'), 409);
+        story.mode = 'strict';
+        delete story.plan;
+        delete story.feedback;
+      }
+      requireThat((story.phase !== 'planning' || input.mode === 'strict') && story.phase !== 'closed',
         'This phase cannot reopen planning.', 409);
       requireThat(!story.retro?.mergedAt, 'The pull request has merged; finish the retro.', 409);
       if (['ci', 'merge'].includes(story.phase) && story.conflictFresh) story.prSeen = (story.prSeen ?? []).filter(key => !story.conflictFresh.includes(key));
@@ -1069,6 +1077,7 @@ export function openStore(path, { reviewRoundLimit } = {}) {
         if (releasedEnd) event.worker = releasedEnd;
         else if (story.worker || worker) event.worker = story.worker ?? worker;
         if (input.type === 'pr-ready' && story.readyHead) event.head = story.readyHead;
+        if (input.mode) event.mode = input.mode;
         if (input.reviewMethod) event.reviewMethod = input.reviewMethod;
         if (input.command) event.command = input.command;
         if (input.type === 'answer') event.question = input.question;

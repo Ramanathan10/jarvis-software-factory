@@ -35,3 +35,27 @@ for (const mode of ['fast', 'standard', 'strict']) test(mode + ' persists throug
   assert.equal(store.snapshot()[0].phase, 'publishing');
   assert.equal(store.history('sample')[0].reviewMethod !== undefined, true);
 });
+
+for (const mode of ['fast', 'standard']) test(mode + ' can only tighten via replan and requires fresh approval', t => {
+  const store = openStore(':memory:');
+  t.after(() => store.close());
+  let revision;
+  const send = (type, fields = {}) => {
+    revision = store.record({ type, key: 'k' + (revision ?? 0), story: 'scope', revision, ...fields }).revision;
+  };
+  send('create', { title: 'Change', detail: 'Short brief', branch: 'branch', worktree: '/work', harness: 'Codex', mode });
+  send('handoff', { detail: 'Scouted' });
+  const plan = { detail: 'First plan', comparison: false };
+  send('plan', plan);
+  send('approve');
+  const upgrade = { mode: 'strict', detail: 'Behavior changed' };
+  send('replan', upgrade);
+  assert.equal(store.history('scope')[0].mode, 'strict');
+  assert.equal(store.snapshot()[0].plan, undefined);
+  assert.throws(() => send('approve'));
+  assert.throws(() => send('replan', { ...upgrade, mode: 'fast' }), /Only Fast/);
+  send('plan', { ...plan, detail: 'New scope' });
+  send('approve');
+  assert.equal(store.snapshot()[0].mode, 'strict');
+  assert.equal(store.snapshot()[0].phase, 'testing');
+});
