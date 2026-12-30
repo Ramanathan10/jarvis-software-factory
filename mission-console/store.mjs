@@ -1,3 +1,4 @@
+import { workflow, checkEvidence } from './workflow.mjs';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { realpathSync, statSync } from 'node:fs';
@@ -47,7 +48,7 @@ export const wakes = new Set([
 
 const envelope = ['story', 'key', 'type', 'revision', 'by', 'harness', 'assignment', 'detail'];
 export const eventFields = {
-  create: ['title', 'detail', 'branch', 'worktree', 'repo'],
+  create: ['title', 'detail', 'branch', 'worktree', 'repo', 'mode'],
   'select-harness': [],
   approve: [],
   'request-cleanup': [],
@@ -67,7 +68,7 @@ export const eventFields = {
   'jarvis-woken': ['handled'],
   'jarvis-turn-started': ['session', 'pid', 'log'],
   'jarvis-turn-ended': ['outcome', 'code', 'detail'],
-  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads'],
+  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod'],
   'return-to-build': ['detail', 'seen', 'findings', 'threads'],
   'lesson-pr': ['url', 'worktree', 'branch'],
   'assign-worktree': ['branch', 'worktree'],
@@ -984,9 +985,10 @@ export function openStore(path, { reviewRoundLimit } = {}) {
         if (input.type === 'create') {
           requireThat(!current, 'Story already exists.', 409);
           checkFields(input);
+          if (input.mode !== undefined) workflow(input.mode, InputError);
           const title = string(input.title, 'title', 200);
           story = {
-            id, title, brief: string(input.detail, 'initial brief', 16000),
+            id, title, ...(input.mode === undefined ? {} : { mode: input.mode }), brief: string(input.detail, 'initial brief', 16000),
             branch: string(input.branch, 'branch', 200), worktree: string(input.worktree, 'worktree', 1000),
             harness: string(input.harness, 'harness', 100),
             ...(input.repo === undefined ? {} : { repo: string(input.repo, 'repository', 2048) }),
@@ -1002,6 +1004,7 @@ export function openStore(path, { reviewRoundLimit } = {}) {
             'Use the harness selected for this story.', 409);
           note = checkFields(input);
           extra = stageData(story, input);
+          checkEvidence(story.mode, story.phase, input, InputError);
           const from = story.phase;
           worker = story.worker;
           if (input.type === 'turn-ended' && story.releasedWorker?.id === input.assignment) releasedEnd = story.releasedWorker;
@@ -1066,6 +1069,7 @@ export function openStore(path, { reviewRoundLimit } = {}) {
         if (releasedEnd) event.worker = releasedEnd;
         else if (story.worker || worker) event.worker = story.worker ?? worker;
         if (input.type === 'pr-ready' && story.readyHead) event.head = story.readyHead;
+        if (input.reviewMethod) event.reviewMethod = input.reviewMethod;
         if (input.command) event.command = input.command;
         if (input.type === 'answer') event.question = input.question;
         if (input.by) event.by = input.by;

@@ -1,0 +1,31 @@
+const policies = {
+  fast: 'For low-risk editorial changes only. Use a short plan, targeted checks, a focused self-review and a one-line retro. For behavior changes use Strict instead and tell the owner before proceeding.',
+  standard: 'Write failing tests first. Assess risk in the approved plan. Run optional mutation checks for risky changes (including state, permissions, concurrency or persistence), otherwise record why they do not apply. Get an independent review of changed behavior.',
+  strict: 'Use the full AI SDLC. Write failing tests first, run applicable mutation checks, get independent adversarial review, and record a retrospective with lessons.'
+};
+
+const reviews = {
+  fast: ['focused', 'independent', 'adversarial'],
+  standard: ['independent', 'adversarial'],
+  strict: ['adversarial']
+};
+
+export function workflow(mode, ErrorType = Error) {
+  if (typeof mode !== 'string' || !Object.hasOwn(policies, mode)) throw new ErrorType('Choose fast, standard or strict for mode.');
+  return 'Workflow: ' + mode + '. ' + policies[mode] + ' On the review handoff supply reviewMethod (' + reviews[mode].join(' or ') + ') and explain the result. Keep owner approval, phase order, required profile gates, PR monitoring and requested evidence. Never claim a skipped check passed.';
+}
+
+export function checkEvidence(mode, phase, input, ErrorType = Error) {
+  if (input.type !== 'handoff') return;
+  if (input.reviewMethod !== undefined && (!mode || phase !== 'review')) throw new ErrorType('Only a review handoff with an explicit mode takes reviewMethod.');
+  if (!mode) return;
+  if (phase === 'review' && !reviews[mode].includes(input.reviewMethod)) {
+    throw new ErrorType('Report reviewMethod for ' + mode + ' as ' + reviews[mode].join(' or ') + '.');
+  }
+  if (phase === 'gates' && (input.counts?.failed || input.notRun || !input.counts?.passed)) {
+    throw new ErrorType('Record passing gate counts with zero failures before moving on.');
+  }
+  if (phase === 'mutation' && !input.counts?.total && !input.notRun) {
+    throw new ErrorType('Record mutation counts or explain why mutation did not run in notRun.');
+  }
+}

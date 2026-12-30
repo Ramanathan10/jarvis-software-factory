@@ -1,3 +1,4 @@
+import { workflow } from '../mission-console/workflow.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -68,7 +69,7 @@ export async function startStoryWorker({ story: id, prompt, expectedPhase, carri
     return story;
   };
   let story = startable();
-  if (row(story.harness).workers !== 'command-line') return launch({ harness: story.harness, worktree: story.worktree, prompt });
+  if (row(story.harness).workers !== 'command-line') return launch({ harness: story.harness, worktree: story.worktree, prompt: story.mode ? prompt + '\n\n' + workflow(story.mode) : prompt });
   const behind = supervisor.waitingOn?.(id);
   const queued = behind !== undefined;
   if (queued) queue?.begin(behind);
@@ -94,6 +95,7 @@ export async function startStoryWorker({ story: id, prompt, expectedPhase, carri
     story = startable();
     if (!existsSync(story.worktree)) throw new InputError('The worktree ' + story.worktree + ' does not exist. Create it, then record it on the story.', 409);
     if (prepare) prompt = prepare(story, prompt);
+    if (story.mode) prompt += '\n\n' + workflow(story.mode);
   } catch (error) {
     throw queued ? refuse(error) : error;
   }
