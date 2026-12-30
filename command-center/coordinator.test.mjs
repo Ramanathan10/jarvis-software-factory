@@ -1835,6 +1835,7 @@ function toHeldRetro(rig, { withdraw, notice }) {
   if (notice) write('question', { question: notice, by: 'jarvis', prompt: 'Action for you: check the worker.', options: ['Done', 'Hold'], recommended: 0 });
   if (withdraw) write('merged', { detail: 'Merged.' });
   else write('handoff', { detail: 'Back to CI.' });
+  rig.ackAll();
 }
 
 test('a held retro whose only unanswered question was withdrawn by the merge is staffed through a no-news wake', async t => {
@@ -2305,7 +2306,6 @@ test('a handoff recorded while the stories are being read does not wake Jarvis o
   const scout = rig.story().worker.id;
   rig.recorder.recordEvent({ story: 'tl-1', type: 'turn-started', assignment: scout, pid: process.pid, log: join(rig.directory, 'scout.log') });
   rig.recorder.recordEvent({ story: 'tl-1', type: 'release-worker', assignment: scout, detail: 'Scout finished.' });
-  rig.ackAll();
   await pause(quietMs + 100);
   let reads = 0;
   let handoff;

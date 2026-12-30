@@ -66,3 +66,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0060](0060-the-ai-sdlc-skill-stays-one-file.md) | The `ai-sdlc` skill stays one file, and each kickoff names the sections to read |
 | [0061](0061-the-store-holds-the-review-round-limit.md) | The store holds the review round limit |
 | [0062](0062-workers-have-full-control-by-default-and-setup-asks-less.md) | Workers have full control by default, and setup asks less |
+| [0064](0064-the-tests-workflow-runs-on-windows-and-linux.md) | The Tests workflow runs on Windows and Linux |
