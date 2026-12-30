@@ -39,3 +39,19 @@ test('a clean turn breaks a failure streak but an ended stall counts', () => {
   assert.equal(workerHealth(story, [failure, ended, failure]), null);
   assert.match(workerHealth(story, [failure, { ...ended, detail: stallPrefix }]), /2 turns/);
 });
+
+test('a productive turn with a stall prefix breaks the streak', () => {
+  const start = { type: 'turn-started', worker };
+  for (const type of ['activity', 'artifact']) {
+    assert.equal(workerHealth(story, [stall, start, stall, { type, worker }, start, failure]), null);
+    assert.match(workerHealth(story, [stall, start, stall, start, { type, worker }]), /2 turns/);
+  }
+});
+
+test('a retry keeps the streak until progress, even when it also goes quiet', () => {
+  const running = { ...story, worker: { ...worker, turn: { at } } };
+  const history = [{ type: 'turn-started', worker }, failure, failure];
+  assert.match(workerHealth(running, history, 100), /2 turns/);
+  assert.match(workerHealth(running, history, 900000), /2 turns.*15 minutes/);
+  assert.equal(workerHealth(running, [{ type: 'activity', worker, at }, ...history], 100), null);
+});

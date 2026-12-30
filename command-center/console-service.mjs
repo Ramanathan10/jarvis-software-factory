@@ -216,7 +216,9 @@ export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.
       let last = '';
       const timelines = new Map();
       const timelineFor = story => {
-        if (timelines.get(story.id)?.revision !== story.revision) {
+        const cached = timelines.get(story.id);
+        const pending = Boolean(story.pendingDecision);
+        if (cached?.revision !== story.revision || cached?.pending !== pending) {
           let timeline = null;
           let health = null;
           try {
@@ -224,7 +226,7 @@ export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.
             timeline = timelineOf(history);
             health = diagnose(story, history);
           } catch {}
-          timelines.set(story.id, { revision: story.revision, timeline, health });
+          timelines.set(story.id, { revision: story.revision, pending, timeline, health });
         }
         const { timeline, health } = timelines.get(story.id);
         return { timeline, workerHealth: healthMessage(health) };
