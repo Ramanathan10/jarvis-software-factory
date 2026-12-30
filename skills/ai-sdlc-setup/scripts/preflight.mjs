@@ -9,7 +9,7 @@ const assets = fileURLToPath(new URL('../assets/', import.meta.url));
 const schema = name => JSON.parse(readFileSync(join(assets, name), 'utf8'));
 
 export const phaseTiers = {
-  scout: 'deep', planning: 'deep', testing: 'standard', red: 'standard', building: 'standard', gates: 'standard',
+  scout: 'standard', planning: 'deep', testing: 'standard', red: 'standard', building: 'standard', gates: 'standard',
   mutation: 'standard', review: 'deep', comparison: 'standard', diagram: 'standard', publishing: 'standard',
   ci: 'standard', retro: 'standard', lessons: 'standard', 'pr-review': 'standard', coordinator: 'standard',
 };

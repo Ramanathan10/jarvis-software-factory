@@ -69,3 +69,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0063](0063-the-store-refuses-a-gates-handoff-with-failed-tests.md) | The store refuses a gates handoff with failed tests |
 | [0064](0064-the-tests-workflow-runs-on-windows-and-linux.md) | The Tests workflow runs on Windows and Linux |
 | [0065](0065-publishing-runs-the-affected-final-checks.md) | Publishing runs the affected final checks |
+| [0066](0066-scouting-is-the-first-step-of-planning.md) | Scouting is the first step of planning, in the planner's session |

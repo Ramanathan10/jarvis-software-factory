@@ -1006,7 +1006,7 @@ export function openStore(path, { reviewRoundLimit } = {}) {
             branch: string(input.branch, 'branch', 200), worktree: string(input.worktree, 'worktree', 1000),
             harness: string(input.harness, 'harness', 100),
             ...(input.repo === undefined ? {} : { repo: string(input.repo, 'repository', 2048) }),
-            phase: 'scout', revision: 0, questions: [], files: [], createdAt: now
+            phase: 'planning', startPhase: 'planning', revision: 0, questions: [], files: [], createdAt: now
           };
           detail = title;
         } else {

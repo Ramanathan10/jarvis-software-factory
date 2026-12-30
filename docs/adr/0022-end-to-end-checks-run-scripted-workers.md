@@ -19,7 +19,7 @@ Date: 2026-11-24
 
 ## Consequences
 - Nothing checks that an installed `claude` or `codex` still accepts the flags `adapters/harnesses.mjs` passes, that Codex's real `--json` output carries `thread_id` in the shape `sessionFrom` reads, that `explain` recognises real failure text, or that the skills carry a model through a story. Unit tests cover argument construction and `explain` on sample text; a live story is the first place a CLI change shows.
-- `story-to-pull-request` checks the store, daemon and lifecycle from scout to an open pull request, with real git and the `gh` stand-in, but not the skills.
+- `story-to-pull-request` checks the store, daemon and lifecycle from planning to an open pull request, with real git and the `gh` stand-in, but not the skills.
 - Short clocks can hide a race that shows only at the real 10 s values; the delivery model (ADR 0015) still checks every interleaving.
 - `serve.mjs`'s own wiring of `start()` is not exercised by the suite; unit tests cover it.
 

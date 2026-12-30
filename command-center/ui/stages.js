@@ -1,5 +1,5 @@
 export const STAGES = [
-  { id: 'scout', phases: ['scout'] },
+  { id: 'scout', phases: ['scout'], planned: () => false },
   { id: 'planning', label: 'Plan', phases: ['planning', 'approval'], passed: 'Approved', passedBy: 'approve' },
   { id: 'testing', phases: ['testing', 'red'] },
   { id: 'building', phases: ['building'] },
