@@ -64,7 +64,7 @@ Plan in this order.
 6. Check each finding against the code and fix what is real.
 7. Submit the plan with the mode at the top, on its `Mode:` line.
 
-The mode question offers Fast, Standard and Strict, the recommended one first, with a one-line reason from what the scout found. Under the Command Center it is a `question` with `modeChoice: true`, those three options and `recommended: 0`, and the owner's choice of an option sets the story's mode. Send `mode` on `plan` when the owner typed an answer or asked for a change in plan feedback. After approval the only change is the upgrade to Strict.
+The mode question offers Fast, Standard and Strict, the one `Story workflow` recommends first, with a one-line reason from the scout. Under the Command Center it is a `question` with `modeChoice: true`, those three options and `recommended: 0`, and the owner's choice of an option sets the story's mode. Send `mode` on `plan` when the owner typed an answer or asked for a change in plan feedback. After approval the only change is the upgrade to Strict.
 
 When plan feedback changes the mode, or feedback or a replan makes a Standard plan risky, adjust the plan and, if the mode now needs a critique the plan has not had, run it before submitting again.
 
@@ -212,7 +212,7 @@ Report the lessons recorded and where, or that there were none.
 - Implementation waits for the owner's approval of the plan and the recorded spec.
 - Implementation waits for a valid failing test written by a subagent; a test-authoring or environment blocker is reported, not bypassed silently.
 - The final gate runs in publishing, after review: the local final checks, then each required pipeline on the pull request. The pipelines always run in full; Affected final checks, below, says what each local check runs.
-- Model review waits for every required gate to pass and for killed or explained mutants on changed lines.
+- Model review waits for every required gate to pass and for killed or explained mutants on changed lines, except what `Checks by mode` skips.
 - Private code is not sent to an additional model provider unless the profile authorizes it.
 - Before-and-after and the architecture diagram run only when the spec says so, and both finish before the pull request opens; the store refuses `pr-opened` while a planned diagram is undrawn.
 - The owner accepts the before-and-after comparison before the pull request opens, and its screenshots and recordings are never committed.

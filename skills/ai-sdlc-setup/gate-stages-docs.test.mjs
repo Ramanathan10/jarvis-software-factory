@@ -68,7 +68,7 @@ test('GSTAGE-1 criterion 10: the Gates list says the final gate runs in publishi
   assert.match(gates, /The final gate runs in publishing, after review/);
   for (const pinned of [
     'The pull request is reported ready only after its required pipelines succeed on the current head.',
-    'Model review waits for every required gate to pass and for killed or explained mutants on changed lines.',
+    'Model review waits for every required gate to pass and for killed or explained mutants on changed lines, except what `Checks by mode` skips.',
   ]) assert.ok(gates.includes(pinned), pinned);
 });
 

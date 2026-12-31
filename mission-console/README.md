@@ -191,7 +191,7 @@ Once a plan exists, the story page shows a **Plan** tab beside **Overview**. It 
 
 ## Choosing a workflow
 
-Ask Jarvis to run a story in Fast, Standard or Strict mode. When you name none, the planner asks in its first round of questions. The create event takes an optional `mode` field. For example, add `"mode":"standard"` to the normal create request. The selection travels with the story and its worker prompts. Omitting it preserves the full legacy flow and event format.
+Ask Jarvis to run a story in Fast, Standard or Strict mode. When you name none, the planner asks in its first round of questions. The create event takes an optional `mode` field. For example, add `"mode":"standard"` to the normal create request. The selection travels with the story and its worker prompts.
 
 Fast is for a low-risk change that touches no risky code, Standard decides its checks by risk, and Strict follows the full lifecycle. `Checks by mode` in `skills/ai-sdlc/SKILL.md` says which checks each mode runs. The mode guides worker effort. The store enforces owner approval and phase order for all three. With a mode selected, it also checks gate counts and mutation reporting. It cannot verify the truth of a worker's report.
 

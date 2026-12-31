@@ -61,6 +61,12 @@ test('Fast permits editorial evidence only when an automated check does not appl
   assert.doesNotMatch(prompt, /Write tests and necessary fixtures only/);
 });
 
+test('a Fast test author is told not to mutate a database', async t => {
+  const prompt = await kickoffFor(t, 'fast');
+  const own = prompt.slice(0, prompt.indexOf('\n\nWorkflow: fast.'));
+  assert.match(own, /\bno\b[^.]*database mutation/i);
+});
+
 test('a Fast test author writes failing tests for behavior changes and replans Strict only for risky code', async t => {
   const prompt = await kickoffFor(t, 'fast');
   const own = prompt.slice(0, prompt.indexOf('\n\nWorkflow: fast.'));

@@ -144,6 +144,7 @@ test('a mode question needs exactly the three modes, the recommended one first, 
     { options: ['Fast', 'Standard'] },
     { options: ['Fast', 'Standard', 'Other'] },
     { options: ['fast', 'standard', 'strict'] },
+    { options: ['Fast,Standard', 'Strict'] },
     { recommended: 1 },
     { modeChoice: false },
     { modeChoice: 'yes' },
@@ -211,30 +212,41 @@ test('after approval a plan may name the mode the story already has', t => {
   }
 });
 
+function approvedBeforeTheMarker(t) {
+  const folder = mkdtempSync(join(tmpdir(), 'factory-mode-'));
+  let store;
+  t.after(() => {
+    store?.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  const path = join(folder, 'stories.sqlite');
+  const made = planning(t, 'standard', path);
+  store = made.store;
+  const { send, current } = made;
+  send('plan', planned());
+  send('approve');
+  send('replan', { detail: 'Scope changed' });
+  const raw = new DatabaseSync(path);
+  const state = JSON.parse(raw.prepare('SELECT state FROM stories WHERE id = ?').get('mode').state);
+  delete state.approved;
+  raw.prepare('UPDATE stories SET state = ? WHERE id = ?').run(JSON.stringify(state), 'mode');
+  raw.close();
+  assert.equal(current().approved, undefined);
+  return made;
+}
+
+test('a write that names no mode leaves a story approved before the marker unmarked', t => {
+  const { send, current } = approvedBeforeTheMarker(t);
+  send('activity', { detail: 'Reading the plan.' });
+  assert.equal(current().approved, undefined);
+});
+
 test('a story approved before the store marked approval stays locked from its first write', t => {
   for (const [name, write] of [
     ['a plan that lowers the mode', send => send('plan', planned({ mode: 'fast' }))],
     ['a mode question', send => send('question', modeQuestion())],
   ]) {
-    const folder = mkdtempSync(join(tmpdir(), 'factory-mode-'));
-    let store;
-    t.after(() => {
-      store?.close();
-      rmSync(folder, { recursive: true, force: true });
-    });
-    const path = join(folder, 'stories.sqlite');
-    const made = planning(t, 'standard', path);
-    store = made.store;
-    const { send, current } = made;
-    send('plan', planned());
-    send('approve');
-    send('replan', { detail: 'Scope changed' });
-    const raw = new DatabaseSync(path);
-    const state = JSON.parse(raw.prepare('SELECT state FROM stories WHERE id = ?').get('mode').state);
-    delete state.approved;
-    raw.prepare('UPDATE stories SET state = ? WHERE id = ?').run(JSON.stringify(state), 'mode');
-    raw.close();
-    assert.equal(current().approved, undefined, name);
+    const { send, current } = approvedBeforeTheMarker(t);
     refusedOnItsMerits(() => write(send), current, locked);
     send('plan', planned({ mode: 'strict' }));
     assert.equal(current().mode, 'strict', name);

@@ -79,6 +79,10 @@ test('Planning sequence states the order, the mode question and the rechecks', (
   assert.doesNotMatch(skill.replace(text, ''), /mode question/i);
 });
 
+test('Planning sequence bases the recommendation on the Story workflow bullets', () => {
+  assert.match(section('### Planning sequence'), /recommend[^.]*`Story workflow`|`Story workflow`[^.]*recommend/i);
+});
+
 test('code review and the other phases follow the mode', () => {
   has(section('## 5. Adversarial code review'), [/only for prose and formatting/, /behaviou?r or policy/i, /`independent`/, /[Ee]levated risk/]);
   assert.doesNotMatch(section('## 5. Adversarial code review'), /critique/i);
@@ -113,6 +117,10 @@ test('Jarvis names a mode only when the owner did and points to Story workflow',
   assert.ok(jarvis.includes('Include lowercase `mode` on `create` only when the owner named one; otherwise the planner asks.'));
   const intake = jarvis.split('\n## 3. Intake\n')[1].split('\n## ')[0];
   has(intake.split('\n').find(line => line.startsWith('4. ')), [/`?Story workflow`?/]);
+});
+
+test('the console reference no longer says an omitted mode keeps the full legacy flow', () => {
+  assert.doesNotMatch(readme, /Omitting it preserves the full legacy flow/);
 });
 
 test('the console reference names the new fields and says the planner asks', () => {
