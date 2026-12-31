@@ -87,7 +87,6 @@ export function eventInputs(evidence) {
     ['select-harness', { harness: 'Codex' }],
     ['question', { question: 'q1', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 }],
     ['question', { question: 'q1', comparison: true, prompt: 'Accept?', options: ['Accept', 'Request changes'], recommended: 0 }],
-    ['question', { question: 'q1', modeChoice: true, prompt: 'Which mode?', options: ['Fast', 'Standard', 'Strict'], recommended: 0 }],
     ['answer', { question: 'q1', answer: 0 }],
     ['answer', { question: 'q1', answer: 1 }],
     ['withdraw-question', { question: 'q1', detail: 'Superseded.' }],
@@ -95,8 +94,6 @@ export function eventInputs(evidence) {
     ['plan', { detail: 'Plan.' }],
     ['plan', { detail: 'Plan.', comparison: false }],
     ['plan', { detail: 'Plan.', comparison: true, diagram: 'Scope.' }],
-    ['plan', { detail: 'Plan.', comparison: false, mode: 'fast' }],
-    ['plan', { detail: 'Plan.', comparison: false, mode: 'strict' }],
     ['approve', {}],
     ['plan-feedback', { note: 'Change it.' }],
     ['activity', { ...worker, ...detail }],
@@ -150,6 +147,24 @@ export function eventInputs(evidence) {
   ];
 }
 
+export function modeInputs(evidence) {
+  const around = new Set(['question', 'answer', 'withdraw-question', 'approve', 'plan-feedback', 'assign-worker', 'release-worker', 'blocked', 'resume',
+    'return-to-build', 'return-to-testing', 'replan', 'retro-start', 'pr-review-start', 'pr-opened', 'pr-ready', 'merged']);
+  const done = { detail: 'Evidence.', command: 'node --test' };
+  return [
+    ...eventInputs(evidence).filter(([type, input]) => around.has(type) && !input.comparison),
+    ['question', { question: 'q1', modeChoice: true, prompt: 'Which mode?', options: ['Fast', 'Standard', 'Strict'], recommended: 0 }],
+    ['answer', { question: 'q1', answer: 2 }],
+    ['plan', { detail: 'Plan.', comparison: false }],
+    ...['fast', 'standard', 'strict'].map(mode => ['plan', { detail: 'Plan.', comparison: false, mode }]),
+    ['replan', { detail: 'Evidence.', mode: 'strict' }],
+    ['handoff', done],
+    ['handoff', { ...done, reviewMethod: 'adversarial' }],
+    ['handoff', { ...done, counts: { passed: 1, failed: 0 } }],
+    ['handoff', { ...done, counts: { killed: 1, total: 1 } }],
+  ];
+}
+
 export const jarvisEvents = ['jarvis-woken', 'jarvis-turn-started', 'jarvis-turn-ended'];
 
 export function jarvisInputs(evidence) {
@@ -173,6 +188,7 @@ export function explore({ open = openStore, limit = 600000, mode, inputs: choose
   const store = open(path);
   const put = raw.prepare('INSERT INTO stories VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state');
   const get = raw.prepare('SELECT state FROM stories WHERE id = ?');
+  const forget = raw.prepare('DELETE FROM events WHERE story = ?');
   const inputs = choose(evidence);
   let key = 0;
   try {
@@ -191,6 +207,7 @@ export function explore({ open = openStore, limit = 600000, mode, inputs: choose
       if (node.state.deleted) continue;
       for (const [type, input] of inputs) {
         put.run(ID, JSON.stringify(concrete(node.state)));
+        forget.run(ID);
         try {
           store.record({ ...input, story: ID, type, key: 'k' + key++, revision: 1 });
         } catch (error) {

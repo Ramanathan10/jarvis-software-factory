@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test as run } from 'node:test';
-import { canReach, eventInputs, explore, follow, guarded, jarvisEvents, jarvisInputs, jarvisTable, unguarded } from './lifecycle-model.mjs';
+import { canReach, eventInputs, explore, follow, guarded, jarvisEvents, jarvisInputs, jarvisTable, modeInputs, unguarded } from './lifecycle-model.mjs';
 import { phases } from './roles.mjs';
 import * as storeModule from './store.mjs';
 import { openStore, workerPhases } from './store.mjs';
@@ -552,6 +552,27 @@ test('the explorer forgets the recorded choice once a story has a pull request o
   assert.ok(past.some(([, { state }]) => state.pr) && past.some(([, { state }]) => state.diagram), 'the explorer reaches both a pull request and a diagram');
   const kept = past.filter(([, { state }]) => state.comparisonRequested !== undefined);
   assert.deepEqual(kept.slice(0, 5).map(([, node]) => story(node)), [], kept.length + ' states with a pull request or a diagram carry comparisonRequested');
+});
+
+run('a story whose mode is set while planning can still reach closed, and after approval the mode only rises to strict', () => {
+  const graph = explore({ inputs: modeInputs, limit: 20000 });
+  const nodes = [...graph].filter(([, node]) => !node.state.deleted);
+  for (const mode of ['fast', 'standard', 'strict', undefined]) {
+    assert.ok(nodes.some(([, { state }]) => state.mode === mode && state.approved && state.phase === 'closed'), 'no ' + mode + ' story reaches closed');
+  }
+  assert.ok(nodes.some(([, { state }]) => state.mode === 'fast' && !state.approved && state.questions.some(question => question.modeChoice && open(question))),
+    'no unapproved story with a mode asks the mode question again');
+  const ships = canReach(graph, state => state.phase === 'closed');
+  assert.deepEqual(nodes.filter(([id]) => !ships.has(id)).slice(0, 5).map(([, node]) => story(node)), [], 'these stories can never reach closed');
+  const wrong = [];
+  for (const [, node] of nodes) {
+    for (const edge of node.edges) {
+      const next = graph.get(edge.to).state;
+      if (node.state.approved && next.mode !== node.state.mode && next.mode !== 'strict') wrong.push(edge.type + ' lowered or changed the mode after ' + story(node));
+      if (edge.type === 'replan' && edge.input.mode === 'strict' && next.questions.some(question => question.modeChoice && open(question))) wrong.push('replan to strict left the mode question open after ' + story(node));
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 5), []);
 });
 
 for (const mode of ['fast', 'standard', 'strict']) run('workflow graph for ' + mode + ' enforces handoffs and one-way upgrades', () => {
