@@ -1126,6 +1126,33 @@ test('a scout story whose worker was released keeps the plain quiet period', asy
   assert.equal(rig.jarvisTurns(), 1, 'woken well before twelve quiet periods');
 });
 
+test('a never staffed scout story with news for Jarvis keeps the plain quiet period', async t => {
+  const quietMs = 500;
+  const rig = coordinated(t, { quietMs });
+  rig.ackAll();
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'question', question: 'scope', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0, by: 'jarvis' });
+  const answer = rig.recorder.recordEvent({ story: 'tl-1', type: 'answer', question: 'scope', answer: 1 });
+  assert.equal(rig.story().phase, 'scout');
+  await rig.open();
+  await until('a background Jarvis turn', () => rig.jarvis.length);
+  const [woken] = wokenEvents(rig);
+  assert.equal(rig.story().jarvis.handled, answer.seq);
+  assert.ok(elapsed(rig, woken, answer) < quietMs * 12, 'news waited out the intake wait');
+});
+
+test('a never staffed story past scout and planning keeps the plain quiet period', async t => {
+  const quietMs = 500;
+  const rig = coordinated(t, { quietMs });
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'plan', comparison: false, detail: 'Export selected rows.' });
+  const approved = rig.recorder.recordEvent({ story: 'tl-1', type: 'approve' });
+  rig.ackAll();
+  assert.equal(rig.story().phase, 'testing');
+  await rig.open();
+  await until('a background Jarvis turn', () => rig.jarvis.length);
+  assert.ok(elapsed(rig, wokenEvents(rig)[0], approved) < quietMs * 12, 'a testing story waited out the intake wait');
+});
+
 test('Hold on the stuck question stops every wake and question until something new happens on the story', async t => {
   const rig = coordinated(t);
   stuck(rig);
