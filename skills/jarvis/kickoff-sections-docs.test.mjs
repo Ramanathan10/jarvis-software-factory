@@ -27,7 +27,7 @@ const exceptions = [
 
 const expectedRows = [
   ['Scout', '`scout`', 'Opening; `0. Preflight`; `Scout`; `Gates`'],
-  ['Planner', '`planning`', 'Opening; `0. Preflight`; `Scout`; `Feature lane`; `Bug lane`; `Settle the run decisions`; `Write and approve the spec`; `Plan critique`; `Gates`'],
+  ['Planner', '`planning`', 'Opening; `0. Preflight`; `Planning sequence`; `Scout`; `Feature lane`; `Bug lane`; `Settle the run decisions`; `Write and approve the spec`; `Plan critique`; `Gates`'],
   ['Test author', '`testing`, `red`', '`2. Test-first handoff`; `Gates`'],
   ['Implementer', '`building`', 'Opening; `3. Implement`; `Gates`'],
   ['Gates worker', '`gates`, `mutation`', 'Opening; `0. Preflight`; `4. Required gates and mutation testing`; `Gates`'],

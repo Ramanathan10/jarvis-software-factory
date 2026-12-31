@@ -11,7 +11,7 @@ const PR = 'https://github.com/acme/widgets/pull/1';
 const LESSONS = ['https://github.com/acme/widgets/pull/2', 'https://github.com/acme/widgets/pull/3'];
 const HEADS = ['a'.repeat(40), 'b'.repeat(40)];
 
-export const guarded = ['mode', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
+export const guarded = ['mode', 'approved', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
 export const unguarded = ['id', 'title', 'brief', 'worktree', 'revision', 'createdAt', 'updatedAt', 'activity', 'draftPlan', 'plan', 'planSeq',
   'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh'];
 
@@ -24,8 +24,9 @@ function review(blocked) {
 
 export function abstract(story) {
   if (story.deleted) return { deleted: true };
-  const state = { ...(story.mode ? { mode: story.mode } : {}), phase: story.phase, harness: story.harness, branch: story.branch,
-    questions: story.questions.map(question => ({ id: question.id, ...(question.answer || question.withdrawn ? { answer: 'Settled.' } : {}) })) };
+  const state = { ...(story.mode ? { mode: story.mode } : {}), ...(story.approved ? { approved: true } : {}), phase: story.phase, harness: story.harness, branch: story.branch,
+    questions: story.questions.map(question => ({ id: question.id, ...(question.modeChoice ? { modeChoice: true, options: question.options } : {}),
+      ...(question.answer || question.withdrawn ? { answer: 'Settled.' } : {}) })) };
   if (story.comparisonDecision) state.comparisonDecision = story.comparisonDecision;
   if (story.worker) state.worker = story.worker.session === undefined ? { id: WORKER, sessionless: true } : { id: WORKER, ...(story.worker.turn ? { turn: { pid: story.worker.turn.pid } } : {}) };
   if (story.releasedWorker) state.releasedWorker = true;
@@ -58,7 +59,7 @@ function concrete(state) {
   const { diagramDue, ...kept } = state;
   const story = { id: ID, title: 'Story', brief: 'Brief.', worktree: '/worktrees/story', revision: 1, files: [], ...kept,
     ...(diagramDue ? { diagramRequested: 'Scope.' } : {}),
-    questions: state.questions.map(question => ({ ...question, prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 })) };
+    questions: state.questions.map(question => ({ prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0, ...question })) };
   if (state.comparisonDecision) story.questions[0].options = ['Accept', 'Request changes'];
   if (state.worker) {
     const { sessionless, ...worker } = state.worker;
@@ -86,6 +87,7 @@ export function eventInputs(evidence) {
     ['select-harness', { harness: 'Codex' }],
     ['question', { question: 'q1', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 }],
     ['question', { question: 'q1', comparison: true, prompt: 'Accept?', options: ['Accept', 'Request changes'], recommended: 0 }],
+    ['question', { question: 'q1', modeChoice: true, prompt: 'Which mode?', options: ['Fast', 'Standard', 'Strict'], recommended: 0 }],
     ['answer', { question: 'q1', answer: 0 }],
     ['answer', { question: 'q1', answer: 1 }],
     ['withdraw-question', { question: 'q1', detail: 'Superseded.' }],
@@ -93,6 +95,8 @@ export function eventInputs(evidence) {
     ['plan', { detail: 'Plan.' }],
     ['plan', { detail: 'Plan.', comparison: false }],
     ['plan', { detail: 'Plan.', comparison: true, diagram: 'Scope.' }],
+    ['plan', { detail: 'Plan.', comparison: false, mode: 'fast' }],
+    ['plan', { detail: 'Plan.', comparison: false, mode: 'strict' }],
     ['approve', {}],
     ['plan-feedback', { note: 'Change it.' }],
     ['activity', { ...worker, ...detail }],
