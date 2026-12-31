@@ -105,9 +105,13 @@ function planning(t, mode, path = ':memory:') {
 const modeQuestion = (fields = {}) => ({ question: 'mode', prompt: 'Which mode?', options: ['Standard', 'Fast', 'Strict'], recommended: 0, modeChoice: true, ...fields });
 const planned = (fields = {}) => ({ detail: 'Plan', comparison: false, ...fields });
 
-function refusedOnItsMerits(write, current) {
+const locked = 'The owner approved this story; its mode can only change to strict.';
+const malformed = 'A mode question needs modeChoice: true, the options Fast, Standard and Strict, and recommended: 0.';
+
+function refusedOnItsMerits(write, current, message) {
   const before = current();
-  assert.throws(write, error => (error.status === 400 || error.status === 409) && !/does not take/.test(error.message));
+  assert.throws(write, error => (error.status === 400 || error.status === 409) && !/does not take/.test(error.message)
+    && (message === undefined || error.message === message));
   assert.deepEqual(current(), before);
 }
 
@@ -143,7 +147,7 @@ test('a mode question needs exactly the three modes, the recommended one first, 
     { recommended: 1 },
     { modeChoice: false },
     { modeChoice: 'yes' },
-  ]) refusedOnItsMerits(() => send('question', modeQuestion(wrong)), current);
+  ]) refusedOnItsMerits(() => send('question', modeQuestion(wrong)), current, malformed);
   send('question', modeQuestion());
   send('answer', { question: 'mode', answer: 0 });
   send('plan', planned());
@@ -177,9 +181,9 @@ test('after approval the mode may only change to strict, also after a replan', t
     send('approve');
     send('replan', { detail: 'Scope changed' });
     for (const lower of ['fast', 'standard'].filter(mode => mode !== named)) {
-      refusedOnItsMerits(() => send('plan', planned({ mode: lower })), current);
+      refusedOnItsMerits(() => send('plan', planned({ mode: lower })), current, locked);
     }
-    refusedOnItsMerits(() => send('question', modeQuestion()), current);
+    refusedOnItsMerits(() => send('question', modeQuestion()), current, locked);
     send('plan', planned({ mode: 'strict' }));
     assert.equal(current().mode, 'strict');
   }
@@ -196,29 +200,45 @@ test('after a replan to strict on an approved story the mode cannot be lowered o
   assert.equal(current().mode, 'strict');
 });
 
-test('a story approved before the store marked approval stays locked', t => {
-  const folder = mkdtempSync(join(tmpdir(), 'factory-mode-'));
-  let store;
-  t.after(() => {
-    store?.close();
-    rmSync(folder, { recursive: true, force: true });
-  });
-  const path = join(folder, 'stories.sqlite');
-  const made = planning(t, 'standard', path);
-  store = made.store;
-  const { send, current } = made;
-  send('plan', planned());
-  send('approve');
-  const raw = new DatabaseSync(path);
-  const state = JSON.parse(raw.prepare('SELECT state FROM stories WHERE id = ?').get('mode').state);
-  delete state.approved;
-  raw.prepare('UPDATE stories SET state = ? WHERE id = ?').run(JSON.stringify(state), 'mode');
-  raw.close();
-  send('replan', { detail: 'Scope changed' });
-  refusedOnItsMerits(() => send('plan', planned({ mode: 'fast' })), current);
-  refusedOnItsMerits(() => send('question', modeQuestion()), current);
-  send('plan', planned({ mode: 'strict' }));
-  assert.equal(current().mode, 'strict');
+test('after approval a plan may name the mode the story already has', t => {
+  for (const mode of ['fast', 'standard']) {
+    const { send, current } = planning(t, mode);
+    send('plan', planned());
+    send('approve');
+    send('replan', { detail: 'Scope changed' });
+    send('plan', planned({ mode }));
+    assert.deepEqual([current().mode, current().phase], [mode, 'approval']);
+  }
+});
+
+test('a story approved before the store marked approval stays locked from its first write', t => {
+  for (const [name, write] of [
+    ['a plan that lowers the mode', send => send('plan', planned({ mode: 'fast' }))],
+    ['a mode question', send => send('question', modeQuestion())],
+  ]) {
+    const folder = mkdtempSync(join(tmpdir(), 'factory-mode-'));
+    let store;
+    t.after(() => {
+      store?.close();
+      rmSync(folder, { recursive: true, force: true });
+    });
+    const path = join(folder, 'stories.sqlite');
+    const made = planning(t, 'standard', path);
+    store = made.store;
+    const { send, current } = made;
+    send('plan', planned());
+    send('approve');
+    send('replan', { detail: 'Scope changed' });
+    const raw = new DatabaseSync(path);
+    const state = JSON.parse(raw.prepare('SELECT state FROM stories WHERE id = ?').get('mode').state);
+    delete state.approved;
+    raw.prepare('UPDATE stories SET state = ? WHERE id = ?').run(JSON.stringify(state), 'mode');
+    raw.close();
+    assert.equal(current().approved, undefined, name);
+    refusedOnItsMerits(() => write(send), current, locked);
+    send('plan', planned({ mode: 'strict' }));
+    assert.equal(current().mode, 'strict', name);
+  }
 });
 
 test('a replan to strict withdraws the open mode question and keeps the others open', t => {
@@ -227,7 +247,8 @@ test('a replan to strict withdraws the open mode question and keeps the others o
   send('question', { question: 'scope', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 });
   send('replan', { detail: 'Risky', mode: 'strict' });
   const [mode, scope] = current().questions;
-  assert.ok(mode.withdrawn, 'the mode question is still open');
+  assert.equal(mode.withdrawn?.reason, 'The story moved to Strict.');
+  assert.ok(Date.parse(mode.withdrawn.at) > 0);
   assert.equal(scope.withdrawn, undefined);
   assert.throws(() => send('answer', { question: 'mode', answer: 1 }), /withdrawn/);
   assert.equal(current().mode, 'strict');
