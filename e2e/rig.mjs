@@ -163,9 +163,8 @@ export async function openRig({ entry, turnMs, tally, profile: overrides = {} })
     processEnded: ended,
     expectFailedTurns: (story, count) => failedAllowed.set(story, count),
     create(story, { scout = false, ...fields } = {}) {
-      const created = store.record({ story, key: story + '-create', type: 'create', title: 'End-to-end check ' + story, detail: 'Exercise the factory with scripted workers.', branch: 'e2e', worktree, harness: entry.name, ...fields });
+      store.record({ story, key: story + '-create', type: 'create', title: 'End-to-end check ' + story, detail: 'Exercise the factory with scripted workers.', branch: 'e2e', worktree, harness: entry.name, ...fields });
       if (scout) seedScout(db, story);
-      else if (rig.snapshot(story).phase === 'scout') store.record({ story, key: story + '-scout', type: 'handoff', revision: created.revision, detail: 'Context pack ready.' });
     },
     record: (story, type, fields = {}) => store.record({ story, type, revision: rig.snapshot(story).revision, key: story + '-' + type + '-' + Date.now() + '-' + Math.random().toString(36).slice(2), ...fields }),
     start: (story, kickoff) => launch('start', story, kickoff),
