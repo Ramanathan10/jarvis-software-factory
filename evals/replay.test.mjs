@@ -47,6 +47,17 @@ test('scout and planning recordings replay together', () => {
   assert.deepEqual(replay(steps).failures, []);
 });
 
+test('only a create step that expects scout starts its story there', () => {
+  const steps = structuredClone(recording);
+  steps[1].expect.phase = 'scout';
+  assert.deepEqual(replay(steps).failures.map(item => item.step), [2]);
+});
+
+test('a step with no request or no expectation is reported as a failure', () => {
+  const steps = [{ expect: { phase: 'planning' } }, { request: recording[0].request }];
+  assert.deepEqual(replay(steps).failures.map(item => item.step), [1, 2]);
+});
+
 test('missing evidence must fail even after a valid approval', () => {
   const handoff = { type: 'handoff', story: 'example', detail: 'Test ready' };
   const steps = [...recording,

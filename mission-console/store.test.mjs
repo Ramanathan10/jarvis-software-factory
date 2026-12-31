@@ -48,6 +48,13 @@ function start(store, story, harness = 'Codex') {
   return created;
 }
 
+test('a created story records that it started in planning', t => {
+  const store = storeModule.openStore(':memory:');
+  t.after(() => store.close());
+  store.record({ story: 'new', key: 'new-start', type: 'create', title: 'T', detail: 'Brief.', branch: 'b', worktree: '/w', harness: 'Codex' });
+  assert.equal(store.snapshot()[0].startPhase, 'planning');
+});
+
 function writer(store, story) {
   return (type, input = {}) => {
     const { revision } = store.snapshot().find(item => item.id === story);
