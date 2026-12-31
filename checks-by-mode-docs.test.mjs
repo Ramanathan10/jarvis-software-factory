@@ -111,7 +111,8 @@ test('no file that restates the modes says Fast is for editorial changes only', 
 
 test('Jarvis names a mode only when the owner did and points to Story workflow', () => {
   assert.ok(jarvis.includes('Include lowercase `mode` on `create` only when the owner named one; otherwise the planner asks.'));
-  has(jarvis.split('\n').find(line => line.startsWith('4. ')), [/`?Story workflow`?/]);
+  const intake = jarvis.split('\n## 3. Intake\n')[1].split('\n## ')[0];
+  has(intake.split('\n').find(line => line.startsWith('4. ')), [/`?Story workflow`?/]);
 });
 
 test('the console reference names the new fields and says the planner asks', () => {
