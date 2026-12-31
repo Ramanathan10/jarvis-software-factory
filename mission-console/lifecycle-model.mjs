@@ -177,7 +177,9 @@ export function explore({ open = openStore, limit = 600000, mode, inputs: choose
     const states = new Map();
     for (const [state, path] of [[first, []], [{ ...first, phase: 'scout' }, ['create-in-scout']]]) {
       const id = JSON.stringify(state);
-      if (!states.has(id)) states.set(id, { id, state, path, edges: [] });
+      if (states.has(id)) continue;
+      states.set(id, { id, state, path, edges: [] });
+      if (progress && states.size > 1 && states.size % every === 0) progress({ states: states.size, done: 0 });
     }
     const queue = [...states.keys()];
     for (let at = 0; at < queue.length; at += 1) {
