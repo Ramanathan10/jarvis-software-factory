@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { openStore } from './store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 
 const AZURE = 'https://dev.azure.com/org/Proj/_git/repo/pullrequest/12';
 const GITHUB = 'https://github.com/o/r/pull/3';

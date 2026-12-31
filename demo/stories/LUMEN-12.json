@@ -1,9 +1,10 @@
 {
   "turns": [
     {
-      "role": "scout",
-      "phase": "scout",
+      "role": "planner",
+      "phase": "planning",
       "turn": "first",
+      "nth": 1,
       "steps": [
         {
           "record": {
@@ -16,24 +17,10 @@
         },
         {
           "record": {
-            "type": "release-worker",
-            "detail": "Phase work done."
-          }
-        },
-        {
-          "record": {
-            "type": "handoff",
+            "type": "activity",
             "detail": "Context pack ready: the note menu lives in one component, and print styles already exist."
           }
-        }
-      ]
-    },
-    {
-      "role": "planner",
-      "phase": "planning",
-      "turn": "first",
-      "nth": 1,
-      "steps": [
+        },
         {
           "record": {
             "type": "activity",

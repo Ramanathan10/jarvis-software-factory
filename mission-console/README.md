@@ -134,7 +134,7 @@ Every event takes `story`, `key`, `type`, `revision`, and optionally `by`, `harn
 
 | Event | Additional fields and effect |
 |---|---|
-| `create` | `title`, `detail` (brief), `branch`, `worktree`, and `harness` (for the full story), plus `repo`, the story's repository as `owner/name`, which the Command Center shows and filters by. Optional `mode` selects fast, standard or strict. Starts scouting. |
+| `create` | `title`, `detail` (brief), `branch`, `worktree`, and `harness` (for the full story), plus `repo`, the story's repository as `owner/name`, which the Command Center shows and filters by. Optional `mode` selects fast, standard or strict. Starts planning. |
 | `handoff` in mutation | When the incremental check confirms an unchanged pass, supply `reusedPass` with the full previous passing commit SHA. Omit counts and notRun. Record the inspection command and both heads in the evidence. |
 | `handoff` in review | With an explicit workflow, supply `reviewMethod` as described under Choosing a workflow. |
 | `select-harness` | One-time migration for an older open story with no recorded harness and no active assignment. Set `harness` only after verifying the story used that harness. |
@@ -185,7 +185,7 @@ Out of scope for this PR are the upstream repository and scripts, Treehouse, Orc
 
 ## Phases and the Plan view
 
-New stories start in `scout` (`handoff` to planning with the context pack registered as a `document`). The order is scout, planning, approval, testing, red, building, gates, mutation, review, comparison, diagram, publishing, ci, merge, closed, where review hands off to comparison or publishing from the plan’s `comparison` (a story planned without it goes through comparison-choice), with diagram entered from publishing, ci or merge (not from review or comparison) and returning to the phase it started from, retro entered from ci or merge (a merged retro with a recorded lesson PR continues to `lessons`), and pr-review entered from ci or merge and returning to ci. Gates and mutation handoffs require the `command` run; gate results are recorded as ordinary `activity` events. A review round limit escalation is a `question` with `reviewLimit: true`.
+New stories start in `planning`. `scout` holds only stories an earlier version created. The order is planning, approval, testing, red, building, gates, mutation, review, comparison, diagram, publishing, ci, merge, closed, where review hands off to comparison or publishing from the plan’s `comparison` (a story planned without it goes through comparison-choice), with diagram entered from publishing, ci or merge (not from review or comparison) and returning to the phase it started from, retro entered from ci or merge (a merged retro with a recorded lesson PR continues to `lessons`), and pr-review entered from ci or merge and returning to ci. Gates and mutation handoffs require the `command` run; gate results are recorded as ordinary `activity` events. A review round limit escalation is a `question` with `reviewLimit: true`.
 
 Once a plan exists, the story page shows a **Plan** tab beside **Overview**. It renders the latest registered `document` whose file name contains `design` (for example `docs/design.md`), falling back to the plan stored in the story. Register the updated design file again after each new approval.
 

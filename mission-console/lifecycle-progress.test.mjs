@@ -26,3 +26,16 @@ test('explore reports only every so many states, and nothing when not asked', ()
   assert.deepEqual(seen, Array.from({ length: Math.floor(states.size / 2) }, (_, index) => (index + 1) * 2));
   assert.equal(explore({ inputs: few, every: 1 }).size, states.size);
 });
+
+test('explore starts from a story in planning and one created in scout', () => {
+  const [planning, scout] = explore({ inputs: few }).values();
+  assert.deepEqual([planning.state.phase, planning.path], ['planning', []]);
+  assert.deepEqual([scout.state.phase, scout.path], ['scout', ['create-in-scout']]);
+});
+
+test('explore does not report a starting state the count has not reached', () => {
+  const seen = [];
+  const states = explore({ inputs: few, every: 3, progress: report => seen.push(report.states) });
+  assert.ok(states.size >= 3);
+  assert.deepEqual(seen, Array.from({ length: Math.floor(states.size / 3) }, (_, index) => (index + 1) * 3));
+});

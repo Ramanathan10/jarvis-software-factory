@@ -4,11 +4,12 @@ import { Agent, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DEFAULT_DB_PATH, createConsoleService } from './console-service.mjs';
+import { DEFAULT_DB_PATH, createConsoleService as createUnseededService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 
-function fixture(t) {
+function fixture(t, create = createConsoleService) {
   const directory = mkdtempSync(join(tmpdir(), 'ai-sdlc-console-'));
-  const service = createConsoleService({ dbPath: join(directory, 'stories.db') });
+  const service = create({ dbPath: join(directory, 'stories.db') });
   t.after(() => {
     service.close();
     rmSync(directory, { recursive: true, force: true });
@@ -20,12 +21,12 @@ const base = { story: 'tl-1', title: 'Add export', detail: 'Export rows.', branc
 const find = (service, id) => service.snapshot().find(item => item.id === id);
 const ask = { story: 'tl-1', type: 'question', question: 'scope', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 };
 
-test('createStory records a story in scout and returns a receipt', t => {
-  const service = fixture(t);
+test('createStory records a story in planning and returns a receipt', t => {
+  const service = fixture(t, createUnseededService);
   const receipt = service.createStory(base);
   assert.ok(receipt.seq);
   const story = find(service, 'tl-1');
-  assert.equal(story.phase, 'scout');
+  assert.equal(story.phase, 'planning');
   assert.equal(story.title, 'Add export');
   assert.equal(service.snapshot('Codex').length, 1);
 });

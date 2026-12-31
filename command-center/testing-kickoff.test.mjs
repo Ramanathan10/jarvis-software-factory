@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 import { requestDelivery, start } from './serve.mjs';
 
 async function kickoffFor(t, mode) {

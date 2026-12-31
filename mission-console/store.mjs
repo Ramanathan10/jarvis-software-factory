@@ -826,7 +826,7 @@ function apply(story, input, now, reviewRoundLimit) {
   }
 }
 
-export function openStore(path, { reviewRoundLimit } = {}) {
+export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA busy_timeout = 5000;
@@ -1006,7 +1006,7 @@ export function openStore(path, { reviewRoundLimit } = {}) {
             branch: string(input.branch, 'branch', 200), worktree: string(input.worktree, 'worktree', 1000),
             harness: string(input.harness, 'harness', 100),
             ...(input.repo === undefined ? {} : { repo: string(input.repo, 'repository', 2048) }),
-            phase: 'scout', revision: 0, questions: [], files: [], createdAt: now
+            ...(startsInScout?.(id) ? { phase: 'scout' } : { phase: 'planning', startPhase: 'planning' }), revision: 0, questions: [], files: [], createdAt: now
           };
           detail = title;
         } else {

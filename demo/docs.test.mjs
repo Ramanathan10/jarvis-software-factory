@@ -50,11 +50,12 @@ test('the demo has playbooks for LUMEN-12 and LUMEN-13 only', () => {
   assert.deepEqual(readdirSync(new URL('../demo/stories/', import.meta.url)).toSorted(), ['LUMEN-12.json', 'LUMEN-13.json']);
 });
 
-test('every LUMEN-12 entry past scout matches on nth, and none keys on worker or fixed pacing', () => {
+test('every LUMEN-12 entry belongs to no scout, matches on nth, and none keys on worker or fixed pacing', () => {
   const { turns } = playbook('LUMEN-12');
-  const later = turns.filter(turn => turn.role !== 'scout');
-  assert.ok(later.length > 10);
-  for (const turn of later) assert.ok(Number.isInteger(turn.nth) && turn.nth >= 1, JSON.stringify([turn.role, turn.phase, turn.turn]) + ' has no nth');
+  assert.deepEqual(turns.filter(turn => turn.role === 'scout' || turn.phase === 'scout'), []);
+  assert.deepEqual([turns[0].role, turns[0].phase, turns[0].turn, turns[0].nth], ['planner', 'planning', 'first', 1]);
+  assert.ok(turns.length > 10);
+  for (const turn of turns) assert.ok(Number.isInteger(turn.nth) && turn.nth >= 1, JSON.stringify([turn.role, turn.phase, turn.turn]) + ' has no nth');
   assert.deepEqual(turns.filter(turn => turn.worker !== undefined), []);
   assert.ok(!read('demo/stories/LUMEN-12.json').includes('"fixed"'));
   const keys = turns.map(turn => [turn.role, turn.phase, turn.turn, turn.nth].join('/'));
@@ -86,9 +87,9 @@ test('LUMEN-12 records its lesson pull request and closes from Lessons', () => {
   assert.equal(lessons.steps.at(-1).record.type, 'handoff');
 });
 
-test('LUMEN-13 scouts and plans a bug and has no turn past its plan', () => {
+test('the LUMEN-13 planner reproduces and plans a bug and has no turn past its plan', () => {
   const { turns } = playbook('LUMEN-13');
-  assert.deepEqual(turns.map(turn => turn.phase), ['scout', 'planning']);
+  assert.deepEqual(turns.map(turn => turn.phase), ['planning']);
   assert.ok(!JSON.stringify(turns).includes('"question"'));
   assert.match(read('demo/stories/LUMEN-13.json'), /Searching 'cafe' misses a note titled 'Café'/);
 });
@@ -97,6 +98,14 @@ test('LUMEN-12\'s scripted waits fit the 75 to 105 s automatic budget at pace 1'
   const { turns } = playbook('LUMEN-12');
   const base = waits(turns.filter(turn => !(turn.role === 'planner' && turn.nth === 2)));
   assert.ok(base >= 45000 && base <= 105000, 'the waits sum to ' + base + ' ms');
+});
+
+test('demo/README.md starts with the planner, which takes over the steps of the scout', () => {
+  const text = read('demo/README.md');
+  assert.ok(text.includes('**Plan.** Say: the planner reads the code first and records what it found.'));
+  assert.match(text, /starts with `LUMEN-12` alone, in Plan./);
+  assert.match(text, /LUMEN-13`? starts: its planner reproduces/);
+  assert.doesNotMatch(text, /scout/i);
 });
 
 test('demo/README.md walks the new beats and warns about LUMEN-13 and a second send-back', () => {

@@ -5,7 +5,7 @@ export const title = 'A scripted Jarvis turn waits for a stray record with no in
 const story = 'E2E-STRAY-JARVIS';
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, {
     jarvis: [
       { wake: 1, steps: [

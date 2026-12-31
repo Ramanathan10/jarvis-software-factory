@@ -283,7 +283,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
       }
       for (const story of service.snapshot()) {
         const news = needs(story, pending);
-        const intake = story.phase === 'scout' && !news.length && !service.store.history(story.id).some(event => event.type === 'assign-worker');
+        const intake = ['scout', 'planning'].includes(story.phase) && !news.length && !service.store.history(story.id).some(event => event.type === 'assign-worker');
         const urgent = news.some(event => failed.has(event.seq));
         if (!urgent && Date.now() - Date.parse(story.updatedAt) < (intake ? quietMs * intakeGrace : quietMs)) continue;
         const handled = unhandled(story, news).length;

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as harnesses from '../adapters/harnesses.mjs';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
+import { createConsoleService as createUnseededService } from './console-service.mjs';
 import { createCoordinator } from './coordinator.mjs';
 import { requestDelivery, requestStart, start } from './serve.mjs';
 
@@ -38,10 +39,10 @@ function turnControl() {
 
 const checkouts = new WeakMap();
 
-function coordinated(t, { harness = 'Codex', quietMs = QUIET_MS, wrap, openDelayMs = 0 } = {}) {
+function coordinated(t, { harness = 'Codex', quietMs = QUIET_MS, wrap, openDelayMs = 0, service = createConsoleService } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'factory-coordinator-'));
   const dbPath = join(directory, 'stories.sqlite');
-  const recorder = createConsoleService({ dbPath });
+  const recorder = service({ dbPath });
   const jarvis = [];
   const workers = [];
   const messages = [];
@@ -1101,6 +1102,18 @@ for (const [late, openDelayMs] of openings) test('a freshly created scout story 
   assert.equal(rig.jarvisTurns(), 1);
 });
 
+for (const [late, openDelayMs] of openings) test('a new story in planning that nobody has staffed wakes Jarvis only after the intake wait' + late, async t => {
+  const quietMs = 100;
+  const rig = coordinated(t, { quietMs, openDelayMs, service: createUnseededService });
+  assert.equal(rig.story().phase, 'planning');
+  const anchor = Date.parse(rig.story().updatedAt);
+  await rig.open();
+  await pause(quietMs * 3);
+  if (Date.now() - anchor < quietMs * 12) assert.equal(rig.jarvisTurns(), 0, 'no wake while the owner may still be starting the worker');
+  await until('a background Jarvis turn after the wait', () => rig.jarvis.length, 4000);
+  assert.ok(Date.parse(wokenEvents(rig)[0].at) - anchor >= quietMs * 12, 'woken before the intake wait ended');
+});
+
 test('a scout story whose worker was released keeps the plain quiet period', async t => {
   const quietMs = 100;
   const rig = coordinated(t, { quietMs });
@@ -1111,6 +1124,33 @@ test('a scout story whose worker was released keeps the plain quiet period', asy
   await rig.open();
   await pause(quietMs * 5);
   assert.equal(rig.jarvisTurns(), 1, 'woken well before twelve quiet periods');
+});
+
+test('a never staffed scout story with news for Jarvis keeps the plain quiet period', async t => {
+  const quietMs = 500;
+  const rig = coordinated(t, { quietMs });
+  rig.ackAll();
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'question', question: 'scope', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0, by: 'jarvis' });
+  const answer = rig.recorder.recordEvent({ story: 'tl-1', type: 'answer', question: 'scope', answer: 1 });
+  assert.equal(rig.story().phase, 'scout');
+  await rig.open();
+  await until('a background Jarvis turn', () => rig.jarvis.length);
+  const [woken] = wokenEvents(rig);
+  assert.equal(rig.story().jarvis.handled, answer.seq);
+  assert.ok(elapsed(rig, woken, answer) < quietMs * 12, 'news waited out the intake wait');
+});
+
+test('a never staffed story past scout and planning keeps the plain quiet period', async t => {
+  const quietMs = 500;
+  const rig = coordinated(t, { quietMs });
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'plan', comparison: false, detail: 'Export selected rows.' });
+  const approved = rig.recorder.recordEvent({ story: 'tl-1', type: 'approve' });
+  rig.ackAll();
+  assert.equal(rig.story().phase, 'testing');
+  await rig.open();
+  await until('a background Jarvis turn', () => rig.jarvis.length);
+  assert.ok(elapsed(rig, wokenEvents(rig)[0], approved) < quietMs * 12, 'a testing story waited out the intake wait');
 });
 
 test('Hold on the stuck question stops every wake and question until something new happens on the story', async t => {

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { openStore } from './store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 
 const cli = fileURLToPath(new URL('jarvis.mjs', import.meta.url));
 const killMs = 30000;

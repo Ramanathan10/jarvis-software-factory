@@ -5,7 +5,7 @@ export const title = 'A worker terminated by a signal after recording activity i
 const story = 'E2E-SIGNAL';
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.expectFailedTurns(story, 1);
   rig.playbook(story, {
     jarvis: [{ wake: 1, steps: [{ ack: ['turn-ended'] }] }],

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serve } from './jarvis.mjs';
 import * as storeModule from './store.mjs';
-import { openStore } from './store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { githubPr, readGitHubPr, summarizePr, waitForAny, waitForWake, watchOnce } from './watcher.mjs';
 
 function fixture(t) {
@@ -47,6 +47,13 @@ function start(store, story, harness = 'Codex') {
   store.record({ story, key: story + '-scout', type: 'handoff', revision: created.revision, detail: 'Context pack ready.' });
   return created;
 }
+
+test('a created story records that it started in planning', t => {
+  const store = storeModule.openStore(':memory:');
+  t.after(() => store.close());
+  store.record({ story: 'new', key: 'new-start', type: 'create', title: 'T', detail: 'Brief.', branch: 'b', worktree: '/w', harness: 'Codex' });
+  assert.equal(store.snapshot()[0].startPhase, 'planning');
+});
 
 function writer(store, story) {
   return (type, input = {}) => {

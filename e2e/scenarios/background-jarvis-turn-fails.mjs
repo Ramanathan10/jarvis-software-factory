@@ -8,9 +8,12 @@ const story = 'E2E-JARVIS-FAILS';
 
 export async function run(rig) {
   rig.create(story);
+  rig.record(story, 'assign-worker', { session: 'e2e-planner' });
+  const news = rig.record(story, 'release-worker', { assignment: rig.snapshot(story).worker.id, detail: 'E2E news for Jarvis.' });
   const notice = await rig.step('news on a story with no worker wakes a background Jarvis, whose program fails, and the owner is asked what to do', async () => {
     const asked = await rig.until('the action question', () => rig.snapshot(story).questions.find(question => question.id.startsWith('action-jarvis-')), 90000);
     expect(rig.jarvisWakes(story).length === 1, 'Jarvis was woken ' + rig.jarvisWakes(story).length + ' times.');
+    expect(rig.jarvisWakes(story)[0].detail === 'Jarvis woken for news up to event ' + news.seq + '.', 'The wake reads: ' + rig.jarvisWakes(story)[0].detail);
     expect(['failed', 'lost'].includes(rig.snapshot(story).jarvis?.lastTurn?.outcome), 'The Jarvis turn is not recorded as failed.');
     expect(/^Action for you: Jarvis could not run for E2E-JARVIS-FAILS: /.test(asked.prompt), 'The question reads: ' + asked.prompt);
     expect(/Then choose Done\.$/.test(asked.prompt), 'The question does not end with what to choose: ' + asked.prompt);

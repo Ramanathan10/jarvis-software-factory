@@ -28,7 +28,9 @@ export function capture(path, story) {
 
 export function replay(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error('Supply recorded interactions.');
-  const store = openStore(':memory:', { reviewRoundLimit: () => 3 });
+  const scouted = new Set(steps.filter(({ request, expect }) => request?.type === 'create' && expect?.phase === 'scout')
+    .map(({ request }) => request.story));
+  const store = openStore(':memory:', { reviewRoundLimit: () => 3, startsInScout: story => scouted.has(story) });
   const failures = [];
   const recorded = new Map();
   const files = new Map();

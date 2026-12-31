@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createConsoleService } from '../command-center/console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 
 const cli = fileURLToPath(new URL('./jarvis.mjs', import.meta.url));
 

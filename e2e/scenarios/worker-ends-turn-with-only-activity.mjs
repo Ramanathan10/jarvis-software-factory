@@ -6,7 +6,7 @@ const story = 'E2E-STALL';
 const asks = () => question => question.id.startsWith('action-jarvis-');
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, {
     jarvis: [
       { wake: 1, steps: [{ ack: ['turn-ended'] }] },

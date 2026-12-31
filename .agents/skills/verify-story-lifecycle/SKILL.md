@@ -5,7 +5,7 @@ description: Check a change to the story store's lifecycle against every story s
 
 # Verify the story lifecycle
 
-`mission-console/lifecycle-model.mjs` drives the real `openStore` from `store.mjs` through every event, from every story state it can reach, against a shared in-memory SQLite database. It has no hand-written copy of the transitions, so it cannot drift from the store. `mission-console/lifecycle-model.test.mjs` checks these properties over the result:
+`mission-console/lifecycle-model.mjs` drives the real `openStore` from `store.mjs` through every event, from every story state it can reach, against a shared in-memory SQLite database. A new story starts in `planning`, so it also explores from a story in `scout`, as an earlier version created it. It has no hand-written copy of the transitions, so it cannot drift from the store. `mission-console/lifecycle-model.test.mjs` checks these properties over the result:
 
 | Property | Harm when it breaks | Past bug it catches |
 |---|---|---|

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { openStore } from '../mission-console/store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 
 const scripted = fileURLToPath(new URL('./scripted.mjs', import.meta.url));
 const consoleCli = fileURLToPath(new URL('../mission-console/jarvis.mjs', import.meta.url));

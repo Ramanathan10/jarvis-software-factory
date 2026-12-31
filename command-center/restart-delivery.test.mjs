@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { harnesses, messageWorker } from '../adapters/harnesses.mjs';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 import { loadAdapters, start } from './serve.mjs';
 
 process.env.AI_SDLC_HOME = mkdtempSync(join(tmpdir(), 'factory-restart-home-'));

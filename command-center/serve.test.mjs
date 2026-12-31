@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { messageWorker, modelPlan, startWorker, workerSettings } from '../adapters/harnesses.mjs';
 import { waitForAny } from '../mission-console/watcher.mjs';
-import { createConsoleService } from './console-service.mjs';
+import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 import { createSupervisor } from './supervisor.mjs';
 import { deliver, loadAdapters, requestDelivery, requestStart, start, startStoryWorker, testAuthorSections } from './serve.mjs';
 

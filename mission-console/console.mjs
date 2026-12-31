@@ -226,7 +226,7 @@ function renderQuestions(story) {
 
 function renderStory(story) {
   const state = status(story);
-  const steps = [...workflow];
+  const steps = workflow.filter(([, phases]) => story.startPhase !== 'planning' || !phases.includes('scout'));
   const phaseIndex = steps.findIndex(([, phases]) => phases.includes(story.phase));
   ui('story-id').textContent = story.id;
   ui('story-title').textContent = story.title;

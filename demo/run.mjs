@@ -244,7 +244,7 @@ async function main() {
     });
     if (open) openBrowser(url);
     await requestStart('LUMEN-12', kickoff('LUMEN-12'), port).catch(error => {
-      if (!stopped) console.error('The scout was not started here; the Command Center will start it (' + error.message + ').');
+      if (!stopped) console.error('The planner was not started here; the Command Center will start it (' + error.message + ').');
     });
   } catch (error) {
     if (!stopped) console.error(error.message);

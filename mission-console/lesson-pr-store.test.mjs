@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openStore } from './store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { watchOnce } from './watcher.mjs';
 
 const MAIN = 'https://github.com/example/repo/pull/9';

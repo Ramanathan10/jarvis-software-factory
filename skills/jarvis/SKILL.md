@@ -71,7 +71,7 @@ When a worker ends its turn, read the console and check the evidence it recorded
 | `ai-sdlc` phase | Console phases | Events to record |
 |---|---|---|
 | 0. Preflight | none | Done in step 1, before `create`. |
-| 1. Plan | `scout`, `planning`, `approval` | `create`; `handoff` with the context pack; `question` and `answer`; `draft-plan` after each round; `plan`, carrying `comparison` as true or false for before and after, and `diagram` with the scope when its Run decisions ask for an architecture diagram; the owner's `approve` or `plan-feedback`. Register the context pack and the spec as `document` artifacts. After approval, `assign-worktree` with the branch, path, and base commit. |
+| 1. Plan | `scout`, `planning`, `approval` | `create`; the context pack as a `document` artifact, with a handoff only from a story in scout; `question` and `answer`; `draft-plan` after each round; `plan`, carrying `comparison` as true or false for before and after, and `diagram` with the scope when its Run decisions ask for an architecture diagram; the owner's `approve` or `plan-feedback`. Register the spec as a `document` artifact too. After approval, `assign-worktree` with the branch, path, and base commit. |
 | 2. Test-first | `testing`, `red` | `assign-worker`; `handoff` with the red command and what it demonstrated; after a return to testing, red is the corrected test failing on the story's base commit |
 | 3. Implement | `building` | `activity` for progress and changed files; `handoff` with the green command; `return-to-testing` when a test is invalid or asserts a contract the spec changes |
 | 4. Required gates and mutation | `gates`, `mutation` | `handoff` with each gate's and quick check's command and result in the detail, naming the stage and head; the same `handoff` carries the test or mutant totals as counts, or the reason they did not run as notRun; `return-to-build` on a failing gate (the store refuses a gates `handoff` that counts failed tests); `return-to-testing` for surviving mutants or an invalid test |
@@ -104,7 +104,7 @@ Use this persona map when coordinating. Accept a skill name or a role name as a 
 | Persona | Role | Skill or responsibility |
 |---|---|---|
 | Jarvis | Coordinator | Sequences `ai-sdlc`, delegates every phase to workers, checks each handoff; does no phase work itself |
-| Black Widow | Scout | The context pack in `ai-sdlc` planning |
+| Black Widow | Scout | The context pack in `ai-sdlc` planning, as the planner's subagent for a large or unfamiliar repository |
 | Captain America | Planner | `grill-me` |
 | Bruce Banner | Test author | The `ai-sdlc` test-first handoff and mutant fixes |
 | Iron Man | Implementer | `ponytail` and the required gates |

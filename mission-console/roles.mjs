@@ -73,7 +73,7 @@ export function lanes(table, at) {
 
 export const tiers = ['deep', 'standard', 'fast'];
 export const phaseTiers = {
-  scout: 'deep',
+  scout: 'standard',
   planning: 'deep',
   testing: 'standard',
   red: 'standard',

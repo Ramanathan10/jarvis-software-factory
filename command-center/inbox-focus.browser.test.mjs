@@ -141,7 +141,7 @@ before(async () => {
   if (skip) return;
   root = mkdtempSync(join(realpathSync.native(tmpdir()), 'inbox-focus-browser-'));
   process.env.AI_SDLC_HOME = join(root, 'home');
-  ({ openStore } = await import('../mission-console/store.mjs'));
+  ({ openScoutStore: openStore } = await import('../e2e/scout-story.mjs'));
   ({ start } = await import('./serve.mjs'));
 
   browser = await launchBrowser(browserPath, root, { size: '1400,900' });

@@ -28,11 +28,41 @@ test('two stories isolate their answers and ignore duplicate delivery', () => {
   assert.equal(replay([{ request: { type: 'artifact' }, expect: {} }]).passed, 0);
 });
 
+const scoutRecording = [
+  { request: recording[0].request, expect: { phase: 'scout', revision: 1, type: 'create' } },
+  { request: { story: 'example', type: 'handoff', key: 'example-1', revision: 1, detail: 'Found label' },
+    expect: { phase: 'planning', revision: 2, type: 'handoff' } },
+  ...recording.slice(1).map((item, i) => ({
+    request: { ...item.request, key: 'example-' + (i + 2), revision: i + 2 },
+    expect: { ...item.expect, revision: i + 3 } }))
+];
+
+test('a recording that starts in scout still replays in full', () => {
+  assert.deepEqual(replay(scoutRecording).failures, []);
+});
+
+test('scout and planning recordings replay together', () => {
+  const current = JSON.parse(JSON.stringify(recording).replaceAll('example', 'second'));
+  const steps = scoutRecording.flatMap((item, i) => [item, current[i]]).filter(Boolean);
+  assert.deepEqual(replay(steps).failures, []);
+});
+
+test('only a create step that expects scout starts its story there', () => {
+  const steps = structuredClone(recording);
+  steps[1].expect.phase = 'scout';
+  assert.deepEqual(replay(steps).failures.map(item => item.step), [2]);
+});
+
+test('a step with no request or no expectation is reported as a failure', () => {
+  const steps = [{ expect: { phase: 'planning' } }, { request: recording[0].request }];
+  assert.deepEqual(replay(steps).failures.map(item => item.step), [1, 2]);
+});
+
 test('missing evidence must fail even after a valid approval', () => {
   const handoff = { type: 'handoff', story: 'example', detail: 'Test ready' };
   const steps = [...recording,
-    { request: { ...handoff, revision: 6, key: 'tests' }, expect: { phase: 'red' } },
-    { request: { ...handoff, revision: 7, key: 'red' }, expect: { reject: 'verification command is required and must fit within 4000 characters.' } }];
+    { request: { ...handoff, revision: 5, key: 'tests' }, expect: { phase: 'red' } },
+    { request: { ...handoff, revision: 6, key: 'red' }, expect: { reject: 'verification command is required and must fit within 4000 characters.' } }];
   assert.deepEqual(replay(steps).failures, []);
 });
 

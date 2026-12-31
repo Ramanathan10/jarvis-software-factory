@@ -93,7 +93,7 @@ before(async () => {
   root = mkdtempSync(join(realpathSync.native(tmpdir()), 'closed-notice-browser-'));
   process.env.AI_SDLC_HOME = join(root, 'home');
   const dbPath = join(root, 'console.sqlite');
-  const { openStore } = await import('../mission-console/store.mjs');
+  const { openScoutStore: openStore } = await import('../e2e/scout-story.mjs');
   const store = openStore(dbPath);
   seed(store, 'OPEN-1', { close: false });
   seed(store, 'MIXED-1', { close: false });

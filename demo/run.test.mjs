@@ -7,7 +7,7 @@ import { delimiter, isAbsolute, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { requestStart } from '../command-center/serve.mjs';
-import { openStore } from '../mission-console/store.mjs';
+import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { alive, freePort, runner, sandbox, sleep } from './test-demo.mjs';
 
 const pathKey = env => Object.keys(env).find(key => key.toUpperCase() === 'PATH') ?? 'PATH';
@@ -678,6 +678,39 @@ test('a Command Center that exits before it starts fails the demo and deletes th
   const demo = box.launch([String(await freePort()), '--home', home, '--no-open'], daemonPreload(box, 'process.exit(3);'));
   assert.equal(await demo.closed, 1, demo.output);
   assert.match(demo.output, /stopped before it started \(exit code 3\)/);
+  assert.equal(existsSync(home), false);
+});
+
+function refusedPlanner(box, first = '') {
+  const file = join(box.root, 'refused-start-preload.mjs');
+  writeFileSync(file, [
+    'if (/demo[\\\\/]run\\.mjs$/.test(process.argv[1] ?? "")) {',
+    '  const real = globalThis.fetch;',
+    '  globalThis.fetch = async (url, options) => {',
+    '    if (!String(url).endsWith("/api/worker/start")) return real(url, options);',
+    '    ' + first,
+    '    throw new Error("refused by the test");',
+    '  };',
+    '}',
+  ].join('\n'));
+  return { NODE_OPTIONS: '--import=' + pathToFileURL(file).href };
+}
+
+const notStarted = /^The planner was not started here; the Command Center will start it \(refused by the test\)\.\r?$/m;
+
+test('a planner the demo could not start is left to the Command Center and said so', async t => {
+  const box = sandbox(t);
+  const demo = await start(box, join(box.root, 'demo-home'), refusedPlanner(box));
+  await within(30000, 'the demo to say the planner was not started', () => notStarted.test(demo.output));
+  assert.equal(await demo.stop(), 0, demo.output);
+});
+
+test('a planner start that fails because the demo was stopped is not reported', async t => {
+  const box = sandbox(t);
+  const home = join(box.root, 'demo-home');
+  const demo = box.launch([String(await freePort()), '--home', home, '--no-open'], refusedPlanner(box, 'process.emit("SIGINT");'));
+  assert.equal(await Promise.race([demo.closed, sleep(60000).then(() => 'still running')]), 0, demo.output);
+  assert.doesNotMatch(demo.output, /The planner was not started here/);
   assert.equal(existsSync(home), false);
 });
 

@@ -871,6 +871,12 @@ test('the story window has a rail with the whole story and the stages every stor
   assert.ok(rail().children.every(node => node.tag === 'button' && node.getAttribute('type') === 'button'));
 });
 
+test('the story window shows no scout stage for a story that never entered scout', async () => {
+  await click(rowOf('WAIT-1'));
+  const names = rail().children.map(node => node.querySelector('.stage-name').textContent);
+  assert.deepEqual(names, ['Whole story', 'Plan', 'Writing tests', 'Implementation', 'Gates', 'Review', 'Pull request', 'Retro']);
+});
+
 test('the rail marks stages done, current or not started, with the time each took', async () => {
   await click(rowOf('RUN-1'));
   assert.ok(railRow('Scouting').classes().includes('done'));

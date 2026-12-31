@@ -5,7 +5,8 @@ export const title = 'A story Jarvis leaves unstaffed after its no-news wake is 
 const story = 'E2E-IDLE-HOLD';
 
 export async function run(rig) {
-  rig.create(story);
+  rig.create(story, { scout: true });
+  rig.record(story, 'handoff', { detail: 'Context pack ready.' });
   rig.playbook(story, { jarvis: [
     { wake: 1, steps: [{ ack: ['handoff'] }] },
     { wake: 2, steps: [] },

@@ -5,7 +5,7 @@ export const title = 'A worker releases and hands off with no Jarvis chat open; 
 const story = 'E2E-HANDOFF';
 
 export async function run(rig) {
-  rig.create(story, { scouted: false });
+  rig.create(story, { scout: true });
   rig.playbook(story, { next: 'You are the next worker on story ' + story + '.', turns: [
     { role: 'scout', phase: 'scout', turn: 'first', steps: [
       { record: { type: 'release-worker', detail: 'Scout finished.' } },
