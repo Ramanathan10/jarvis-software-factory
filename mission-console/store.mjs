@@ -52,11 +52,11 @@ export const eventFields = {
   'select-harness': [],
   approve: [],
   'request-cleanup': [],
-  question: ['question', 'prompt', 'options', 'recommended', 'comparison', 'reviewLimit'],
+  question: ['question', 'prompt', 'options', 'recommended', 'comparison', 'reviewLimit', 'modeChoice'],
   answer: ['question', 'answer'],
   'withdraw-question': ['question', 'detail'],
   'draft-plan': ['detail'],
-  plan: ['detail', 'diagram', 'comparison'],
+  plan: ['detail', 'diagram', 'comparison', 'mode'],
   'plan-feedback': ['comments', 'note'],
   activity: ['detail', 'file', 'change', 'diff', 'posted', 'url', 'pipeline', 'command', 'run'],
   artifact: ['kind', 'path', 'detail'],
@@ -144,9 +144,15 @@ function addQuestion(story, input) {
     requireThat(!story.comparisonDecision, 'The current comparison already has a decision or an open question.', 409);
     story.comparisonDecision = { question: id };
   }
+  if (input.modeChoice !== undefined) {
+    samePhase(story, 'planning');
+    requireThat(!story.approved, 'The owner approved this story; its mode can only change to strict.', 409);
+    requireThat(input.modeChoice === true && [...options].sort().join() === 'Fast,Standard,Strict' && input.recommended === 0,
+      'A mode question needs modeChoice: true, the options Fast, Standard and Strict, and recommended: 0.');
+  }
   requireThat(input.reviewLimit === undefined || input.reviewLimit === true, 'reviewLimit can only be true.');
   story.questions.push({ id, prompt: string(input.prompt, 'prompt'), options, recommended: input.recommended,
-    ...(input.reviewLimit ? { reviewLimit: true } : {}) });
+    ...(input.reviewLimit ? { reviewLimit: true } : {}), ...(input.modeChoice ? { modeChoice: true } : {}) });
   return input.prompt;
 }
 
@@ -162,6 +168,7 @@ function answerQuestion(story, input) {
     question.answer = string(input.answer, 'custom answer');
   }
   if (story.comparisonDecision?.question === question.id) story.comparisonDecision.accepted = input.answer === 0;
+  if (question.modeChoice && typeof input.answer === 'number') story.mode = question.answer.toLowerCase();
   if (question.reviewLimit) story.reviewLimitAnswer = question.id;
   return question.answer;
 }
@@ -438,6 +445,12 @@ function apply(story, input, now, reviewRoundLimit) {
       story.plan = string(input.detail, 'plan', 16000);
       requireThat(typeof input.comparison === 'boolean', 'Say whether the plan captures before and after: send comparison as true or false.');
       story.comparisonRequested = input.comparison;
+      if (input.mode !== undefined) {
+        workflow(input.mode, InputError);
+        requireThat(!story.approved || input.mode === 'strict' || input.mode === story.mode,
+          'The owner approved this story; its mode can only change to strict.', 409);
+        story.mode = input.mode;
+      }
       if ((input.diagram ?? false) === false) delete story.diagramRequested;
       else story.diagramRequested = string(input.diagram, 'plan diagram scope', 1000);
       delete story.draftPlan;
@@ -446,6 +459,7 @@ function apply(story, input, now, reviewRoundLimit) {
       return 'Planner submitted the plan for approval.';
     case 'approve':
       samePhase(story, 'approval');
+      story.approved = true;
       story.phase = 'testing';
       return 'Plan approved.';
     case 'plan-feedback': {
@@ -705,6 +719,9 @@ function apply(story, input, now, reviewRoundLimit) {
         requireThat(!story.worker, assigned('replan'), 409);
         story.mode = 'strict';
         delete story.plan;
+        for (const question of story.questions.filter(item => openQuestion(item) && item.modeChoice)) {
+          question.withdrawn = { at: now, reason: 'The story moved to Strict.' };
+        }
       }
       requireThat((story.phase !== 'planning' || input.mode === 'strict') && story.phase !== 'closed',
         'This phase cannot reopen planning.', 409);
@@ -873,6 +890,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
   const queue = db.prepare(`INSERT OR IGNORE INTO wake_delivery (seq, attempts, state, retry_at)
     SELECT seq, 0, 'queued', ? FROM events WHERE seq = ? AND pending = 1`);
   const complete = db.prepare("UPDATE wake_delivery SET state = ?, retry_at = ? WHERE seq = ? AND attempts = ? AND state = 'sending'");
+  const approval = db.prepare("SELECT 1 FROM events WHERE story = ? AND json_extract(event, '$.type') = 'approve' LIMIT 1");
   const purgeHistory = db.prepare('DELETE FROM events WHERE story = ? AND seq != ?');
   const wakeRecords = rows => rows.map(({ seq, story, event }) => ({ seq, story, ...JSON.parse(event) }));
 
@@ -1017,6 +1035,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
           requireThat(input.type === 'select-harness' || input.harness === undefined || input.harness === story.harness,
             'Use the harness selected for this story.', 409);
           note = checkFields(input);
+          if ((input.mode !== undefined || input.modeChoice !== undefined) && !story.approved && approval.get(id)) story.approved = true;
           extra = stageData(story, input);
           checkEvidence(story.mode, story.phase, input, InputError);
           const from = story.phase;

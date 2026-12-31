@@ -1,6 +1,6 @@
 const policies = {
-  fast: 'For low-risk editorial changes only. Use a short plan, targeted checks, a focused self-review and a one-line retro. If scope expands beyond editorial work, stop and release the worker. Have Jarvis record replan with mode strict and the reason. Wait for fresh plan approval.',
-  standard: 'Write failing tests first. Assess risk in the approved plan. Run optional mutation checks for risky changes (including state, permissions, concurrency or persistence), otherwise record why they do not apply. Get an independent review of changed behavior.',
+  fast: 'For a low-risk change that touches no risky code. Use a short plan, targeted checks and a one-line retro. Write failing tests first for behavior changes and get an independent review of them; prose and formatting may use a focused self-review. If after approval the change touches risky code or is more than low-risk, stop and release the worker. Have Jarvis record replan with mode strict and the reason. Wait for fresh plan approval.',
+  standard: 'Write failing tests first. Say in the approved plan whether the change touches risky code, and why. Get an independent review of changed behavior.',
   strict: 'Use the full AI SDLC. Write failing tests first, run applicable mutation checks, get independent adversarial review, and record a retrospective with lessons.'
 };
 
@@ -12,7 +12,7 @@ const reviews = {
 
 export function workflow(mode, ErrorType = Error) {
   if (typeof mode !== 'string' || !Object.hasOwn(policies, mode)) throw new ErrorType('Choose fast, standard or strict for mode.');
-  return 'Workflow: ' + mode + '. ' + policies[mode] + ' On the review handoff supply reviewMethod (' + reviews[mode].join(' or ') + ') and explain the result. Keep owner approval, phase order, required profile gates, PR monitoring and requested evidence. Never claim a skipped check passed.';
+  return 'Workflow: ' + mode + '. ' + policies[mode] + ' On the review handoff supply reviewMethod (' + reviews[mode].join(' or ') + ') and explain the result. Keep owner approval, phase order, required profile gates except those Checks by mode in ai-sdlc skips, PR monitoring and requested evidence. Never claim a skipped check passed.';
 }
 
 export function checkEvidence(mode, phase, input, ErrorType = Error) {
