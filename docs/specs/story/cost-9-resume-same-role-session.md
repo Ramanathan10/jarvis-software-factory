@@ -19,8 +19,8 @@ Issue #9 proposes resuming a worker's session when the same role runs again, and
 
 Status Accepted, with these points:
 
-- Context: each new assignment starts a new session; a decision to an assigned worker already resumes its session. #9 proposed resuming across assignments of one role.
-- Decision: a new assignment starts a new session. Resume across assignments is not built.
+- Context: on Claude Code and Codex, each new assignment starts a new session; a decision to an assigned worker already resumes its session. #9 proposed resuming across assignments of one role.
+- Decision: a new assignment starts a new session. The Command Center does this on Claude Code and Codex; the Copilot app runbook's resume wording is unchanged. Resume across assignments is not built.
 - Measurement: the scope (main sessions only), prices per model, first-call table, warm and cold results and the two bounds, as in the context pack, with the model formula.
 - Why: build to gates saves about nothing; other warm returns save a mean of $0.03 to $0.63 per story (0.2% to 5% of main worker-session cost); cold returns cost more; building it adds session reuse across assignments to the start path and the delivery model.
 - Limits: modelled from recorded counts, no step run both ways; Claude Code only; Codex and the Copilot app unmeasured.
@@ -85,7 +85,7 @@ Modelled effect of resuming where a same-role session preceded a fresh one (not 
 - Building to gates: a mean between $0.17 dearer and $0.25 cheaper per story, so about nothing.
 - Other warm pairs: a mean saving of $0.03 to $0.63 per story (0.2% to 5% of main-session cost).
 - Cold pairs: dearer on both bounds in total.
-- Issue #31 measured eight build-to-gates passes separately and found resuming saves "about nothing". #31 also removes the model turn for a passing gates run.
+- Issue #31 estimated from recorded token counts that resuming would save "about nothing" for eight build-to-gates passes on four of these five stories. #31 also removes the model turn for a passing gates run.
 - Model, in Sonnet input-token prices (write 2, read 0.05, output 5; doubled for Opus): change = 0.05 x calls x (prior context - 14K - (fresh first-call write - 1K) - avoided) - 2 x (fresh first-call write - 1K + avoided), plus 2 x prior context when cold. Tool-result tokens are estimated as characters / 3.5.
 - Question q1 quoted $0.11 to $0.51 for the other warm pairs, from an earlier version of this model; the plan review corrected it.
 

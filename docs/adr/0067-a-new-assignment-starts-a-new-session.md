@@ -4,10 +4,10 @@ Status: Accepted
 Date: 2026-12-31
 
 ## Context
-Each new assignment starts a new session. A decision to an assigned worker already resumes its session. Issue #9 proposed resuming a session across assignments of one role, and asked for a measurement before adopting it.
+On Claude Code and Codex, each new assignment starts a new session. A decision to an assigned worker already resumes its session. Issue #9 proposed resuming a session across assignments of one role, and asked for a measurement before adopting it.
 
 ## Decision
-A new assignment starts a new session. Resume across assignments is not built. The owner decided this from the measurement below.
+A new assignment starts a new session. The Command Center does this on Claude Code and Codex; the Copilot app runbook's resume wording is unchanged. Resume across assignments is not built. The owner decided this from the measurement below.
 
 ## Measurement
 Main sessions only: the main session of every worker of COST-13, COST-7, COST-8, PROFQ-1 and E2ENAR-1 on Claude Code, read from existing session records. Subagents and background Jarvis are excluded. Each session is priced at the model it ran on. Main worker sessions cost $7.45 to $16.27 per story (mean $13.57).
@@ -46,7 +46,7 @@ change = 0.05 x calls x (prior context - 14K - (fresh first-call write - 1K) - a
 Tool-result tokens are estimated as characters / 3.5.
 
 ## Why
-- Resuming from build to gates saves about nothing: per story, the mean lies between $0.17 dearer and $0.25 cheaper. Issue #31 measured eight such passes separately and found the same.
+- Resuming from build to gates saves about nothing: per story, the mean lies between $0.17 dearer and $0.25 cheaper. Issue #31 estimated the same for eight passes on four of these five stories.
 - The other returns within an hour save a mean of $0.03 to $0.63 per story (0.2% to 5% of main worker-session cost).
 - A return after an hour or more costs more on both bounds in total.
 - Building it adds session reuse across assignments to the start path and the delivery model.
