@@ -18,12 +18,17 @@ The scout and the planner run in separate sessions and read much of the same mat
 2. The planner scouts by itself, and starts a scout subagent when it judges the repository large or unfamiliar ("Planner decides").
 3. The `scout` phase stays for stories already in it; a story that never entered it shows no scout stage; removing the phase is left to a later issue (`scout-phase`).
 4. Publish without measuring, and open a follow-up issue at publishing (`measure-after-merge`).
+5. PR review finding `pr-1-1`, the owner's answer: "Fix: replay old recordings from scout".
 
 ## Design
 
 ### `mission-console/store.mjs` and `command-center/coordinator.mjs`
 
 `create` starts a story in `planning` and records `startPhase: 'planning'`, which stories from earlier versions lack. The `scout` phase, its `handoff` and its worker stay. The coordinator's longer intake wait covers a never-staffed story in `planning` as well as in `scout`.
+
+### `evals/replay.mjs`
+
+When a recording's `create` step expects the phase `scout`, the replay creates that story as an earlier version did: in `scout`, with no `startPhase`. It does so through the `openStore` option `startsInScout`, which only the replay uses. Other stories in the same replay start in `planning`. Existing recordings need no migration. `evals/README.md` says so.
 
 ### `mission-console/roles.mjs` and `skills/ai-sdlc-setup`
 
@@ -67,6 +72,8 @@ Both dashboards show the scout stage only for a story that is in `scout` or has 
 ## Test level
 
 Store, coordinator, stage-list and dashboard tests for criteria 1 to 5 and docs tests for 6 to 8, red on the base commit; criterion 2 is existing behavior and stays green.
+
+`evals/replay.test.mjs` replays an old recording that starts in `scout`, alone and mixed with a current one, red before the replay fix.
 
 ### Stopped test changes in the worktree (also `stopped-tests.patch`)
 

@@ -15,6 +15,7 @@ The `scout` phase stays for stories an earlier version created. A story that nev
 - The saving has not been measured. It comes only from reading less.
 - `create` records `startPhase`, because the Mission Console holds only the last 40 events and cannot tell from them whether a story entered `scout`.
 - Removing the `scout` phase needs its own change.
+- `evals/replay.mjs` starts a recorded story in `scout` when its `create` step expects that phase, so older recordings still replay.
 
 ## Where
 - `skills/ai-sdlc/SKILL.md`, "Scout"

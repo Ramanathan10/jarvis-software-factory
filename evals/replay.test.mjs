@@ -28,6 +28,25 @@ test('two stories isolate their answers and ignore duplicate delivery', () => {
   assert.equal(replay([{ request: { type: 'artifact' }, expect: {} }]).passed, 0);
 });
 
+const scoutRecording = [
+  { request: recording[0].request, expect: { phase: 'scout', revision: 1, type: 'create' } },
+  { request: { story: 'example', type: 'handoff', key: 'example-1', revision: 1, detail: 'Found label' },
+    expect: { phase: 'planning', revision: 2, type: 'handoff' } },
+  ...recording.slice(1).map((item, i) => ({
+    request: { ...item.request, key: 'example-' + (i + 2), revision: i + 2 },
+    expect: { ...item.expect, revision: i + 3 } }))
+];
+
+test('a recording that starts in scout still replays in full', () => {
+  assert.deepEqual(replay(scoutRecording).failures, []);
+});
+
+test('scout and planning recordings replay together', () => {
+  const current = JSON.parse(JSON.stringify(recording).replaceAll('example', 'second'));
+  const steps = scoutRecording.flatMap((item, i) => [item, current[i]]).filter(Boolean);
+  assert.deepEqual(replay(steps).failures, []);
+});
+
 test('missing evidence must fail even after a valid approval', () => {
   const handoff = { type: 'handoff', story: 'example', detail: 'Test ready' };
   const steps = [...recording,
