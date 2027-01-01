@@ -1823,6 +1823,7 @@ function openDetail(id, toEvidence, stage) {
   };
   const row = (label, value) => value ? el('div', { class: 'row' }, el('dt', {}, label), el('dd', {}, value)) : null;
   liveMessage = null;
+  observedRows = null;
   const pane = detailStage ? stagePane(story, detailStage, view) : wholeStory(story, view);
   $('detail-body').replaceChildren(...[
     el('small', {}, story.id + ' · ' + (phaseLabel(story))),
