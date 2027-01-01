@@ -70,7 +70,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
   const held = (story, event) => /^Hold/.test(answered(story, event)) || (story.phase === 'closed' && Boolean(answered(story, event)));
 
   function needs(story, pending) {
-    if (story.phase === 'closed' || !commandLine(story) || releasing(story)) return [];
+    if (story.phase === 'closed' || !commandLine(story)) return [];
     if (waking.has(story.id) || story.jarvis?.turn || story.jarvis?.waking || busy(story.id)) return [];
     if (story.questions.some(question => question.id.startsWith(notice) && !question.answer && !question.withdrawn)) return [];
     const news = pending.filter(event => event.story === story.id && !held(story, event) && (failed.has(event.seq) ||
@@ -101,7 +101,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
   }
 
   function released(story) {
-    if (story.worker) return;
+    if (story.worker || story.phase === 'closed') return;
     const history = service.store.history(story.id).filter(event => event.revision <= story.revision).sort((a, b) => a.seq - b.seq);
     const at = history.findLastIndex(event => event.type === 'release-worker');
     const turn = history[at]?.worker?.turn;
@@ -110,12 +110,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
     }
   }
 
-  const releasing = story => Boolean(released(story)?.since.every(event => owns(story, event)));
-
-  function turnRunning(story) {
-    const found = released(story);
-    return Boolean(found) && !found.since.some(event => event.type === 'turn-ended');
-  }
+  const holds = (story, hold) => Boolean(hold?.since.every(event => owns(story, event)));
 
   function tracker(story) {
     try {
@@ -125,10 +120,10 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
 
   const asked = (id, own) => id + ':' + Math.max(0, ...own.map(event => event.seq));
 
-  function routed(story, pending) {
+  function routed(story, pending, hold) {
     const own = pending.filter(event => event.story === story.id && !held(story, event));
     if (!startRole || refused.has(asked(story.id, own))) return { action: 'jarvis', own };
-    return { ...route({ story, history: service.store.history(story.id), pending: own, tracker: tracker(story), failed, releasing: turnRunning(story) }), own };
+    return { ...route({ story, history: service.store.history(story.id), pending: own, tracker: tracker(story), failed, releasing: Boolean(hold) && !hold.since.some(event => event.type === 'turn-ended') }), own };
   }
 
   function acknowledge(events) {
@@ -168,7 +163,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
     return true;
   }
 
-  const unstaffed = (story, pending) => commandLine(story) && !releasing(story) && workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker && !story.blocked &&
+  const unstaffed = (story, pending) => commandLine(story) && workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker && !story.blocked &&
     !story.cleanup && !waking.has(story.id) && !story.jarvis?.turn && !story.jarvis?.waking && !busy(story.id) &&
     story.questions.every(question => question.answer || question.withdrawn) && !pending.some(event => event.story === story.id && event.type === 'approve');
 
@@ -328,9 +323,11 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
     waiting(story) {
       let news;
       try {
+        const hold = commandLine(story) ? released(story) : undefined;
+        if (holds(story, hold)) return undefined;
         const pending = service.store.pendingFor(story.id);
         news = unhandled(story, needs(story, pending));
-        if (news.length && routed(story, pending).action !== 'jarvis') return undefined;
+        if (news.length && routed(story, pending, hold).action !== 'jarvis') return undefined;
       } catch {
         return undefined;
       }
@@ -346,13 +343,15 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
         reconcile(story);
       }
       for (const story of service.snapshot()) {
+        const hold = commandLine(story) ? released(story) : undefined;
+        if (holds(story, hold)) continue;
         const news = needs(story, pending);
         const intake = ['scout', 'planning'].includes(story.phase) && !news.length && !service.store.history(story.id).some(event => event.type === 'assign-worker');
         const urgent = news.some(event => failed.has(event.seq));
         if (!urgent && Date.now() - Date.parse(story.updatedAt) < (intake ? quietMs * intakeGrace : quietMs)) continue;
         const handled = unhandled(story, news).length;
         try {
-          if (handled && handle(story, routed(story, pending))) continue;
+          if (handled && handle(story, routed(story, pending, hold))) continue;
         } catch (error) {
           log('The handoff on ' + story.id + ' could not be routed (' + error.message + ').');
         }
