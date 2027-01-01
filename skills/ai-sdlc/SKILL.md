@@ -64,7 +64,7 @@ In order:
 6. Check each finding against the code and fix what is real.
 7. Submit the plan with the mode at the top, on its `Mode:` line.
 
-The mode question offers Fast, Standard and Strict, the one `Story workflow` recommends first, with a one-line reason from the scout. Under the Command Center it is a `question` with `modeChoice: true`, those three options and `recommended: 0`, and the owner's choice of an option sets the story's mode. Send `mode` on `plan` when the owner typed an answer or asked for a change in plan feedback.
+The mode question offers Fast, Standard and Strict, the one `Story workflow` recommends first, with a one-line reason from the scout. Under the Command Center it is a `question` with `modeChoice: true`, those options and `recommended: 0`, and the option the owner picks sets the mode. Send `mode` on `plan` for a typed answer or a change asked in plan feedback; after approval, only to Strict.
 
 When plan feedback changes the mode, or feedback or a replan makes a Standard plan risky, adjust the plan and, if the mode now needs a critique the plan has not had, run it before submitting again.
 

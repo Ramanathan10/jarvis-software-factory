@@ -84,6 +84,10 @@ test('Planning sequence step 4 asks again before approval and upgrades to Strict
   assert.equal(step, '4. Write the full plan and recheck the mode against it. When it no longer fits, before the first approval ask again with the new recommendation and its reason; after approval, upgrade to Strict as `Story workflow` says.');
 });
 
+test('Planning sequence sends a mode after approval only to Strict', () => {
+  assert.ok(section('### Planning sequence').includes('Send `mode` on `plan` for a typed answer or a change asked in plan feedback; after approval, only to Strict.'));
+});
+
 test('Planning sequence bases the recommendation on the Story workflow bullets', () => {
   assert.match(section('### Planning sequence'), /recommend[^.]*`Story workflow`|`Story workflow`[^.]*recommend/i);
 });
