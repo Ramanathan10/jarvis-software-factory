@@ -57,13 +57,15 @@ function githubCheck(check) {
 const severity = { failed: 0, running: 1, passed: 2 };
 
 const buildOf = url => /[?&]buildId=(\d+)/.exec(url)?.[1];
+const fromBuild = new WeakMap();
+const built = (id, check) => (fromBuild.set(check, id), check);
 
 function followedChecks({ checks, mergedAt }, stored) {
   const known = new Map(stored.map(check => [check.name, check.state]));
   const builds = new Map(stored.filter(check => buildOf(check.url)).map(check => [buildOf(check.url), check.name]));
   const named = new Map();
   for (const check of checks) {
-    const name = builds.get(buildOf(check.url)) ?? (String(check.name ?? '').trim().slice(0, 160).trim() || 'Unnamed check');
+    const name = builds.get(fromBuild.get(check)) ?? (String(check.name ?? '').trim().slice(0, 160).trim() || 'Unnamed check');
     if (check.unread && known.has(name) && known.get(name) !== 'running') continue;
     const ended = Date.parse(check.endedAt);
     if (check.state !== 'running' && !(ended > Date.parse(mergedAt)) && !(Number.isNaN(ended) && known.has(name))) continue;
@@ -331,15 +333,15 @@ async function azureMergedChecks({ data, policies, runs, az, canonical, organiza
     try {
       build = await az(['pipelines', 'runs', 'show', '--id', id, '--project', project]);
     } catch {
-      checks.push({ name: name ?? 'Build ' + id, url: link, ...(ended.get(id) ?? { state: 'running', unread: true }) });
+      checks.push(built(id, { name: name ?? 'Build ' + id, url: link, ...(ended.get(id) ?? { state: 'running', unread: true }) }));
       continue;
     }
-    checks.push({
+    checks.push(built(id, {
       name: name ?? build.definition?.name ?? 'Build ' + id,
       url: build._links?.web?.href ?? link,
       state: build.status !== 'completed' ? 'running' : build.result === 'succeeded' ? 'passed' : 'failed',
       endedAt: build.finishTime ?? undefined,
-    });
+    }));
   }
   return { mergedAt: data.closedDate, checks };
 }

@@ -293,7 +293,23 @@ test('runs sharing a workflow and check name collapse to the worst state and its
   assert.equal(lint.url, link(5).detailsUrl);
 });
 
-test('at most 30 checks are followed, failed first, with links of at most 500 characters', async t => {
+for (const failing of ['Linux', 'Windows']) {
+  test('GitHub jobs sharing one buildId keep their own names and results when ' + failing + ' fails', async t => {
+    const f = fixture(t);
+    const link = job => ORG + '/Proj/_build/results?buildId=500&view=logs&jobId=' + job;
+    const job = (name, conclusion) => rollup(name, conclusion, { workflowName: '', detailsUrl: link(name) });
+    const results = () => f.checks().map(item => [item.name, item.state, item.url]).sort();
+    const mergedAt = ago(10);
+    await githubRead(f, [job('Linux', null), job('Windows', null)], mergedAt);
+    assert.deepEqual(results(), [['Linux', 'running', link('Linux')], ['Windows', 'running', link('Windows')]]);
+    const state = name => (name === failing ? 'failed' : 'passed');
+    await githubRead(f, ['Linux', 'Windows'].map(name => job(name, name === failing ? 'FAILURE' : 'SUCCESS')), mergedAt);
+    assert.deepEqual(results(), [['Linux', state('Linux'), link('Linux')], ['Windows', state('Windows'), link('Windows')]]);
+    assert.deepEqual(unseenFailures(f.story().mergedChecks).map(item => item.name), [failing]);
+  });
+}
+
+test('at most 30 checks are followed,failed first, with links of at most 500 characters', async t => {
   const f = fixture(t);
   const long = name => ({ detailsUrl: 'https://github.com/example/repo/actions/runs/' + name + '?q=' + 'x'.repeat(2000) });
   const many = [
