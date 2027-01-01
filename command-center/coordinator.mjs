@@ -119,7 +119,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
 
   function tracker(story) {
     try {
-      return readProfile()?.repos?.[story.repo]?.readiness?.tracker;
+      return readProfile().repos[story.repo].readiness.tracker;
     } catch {}
   }
 
