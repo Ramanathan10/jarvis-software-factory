@@ -1,0 +1,8 @@
+{
+  "suffix": "\n\nWork only inside this repository. Do not commit. Run the tests that cover your change with `node --test <files>`; do not run the whole suite. When done, reply with one short paragraph.",
+  "regression": ["mission-console/store.test.mjs", "mission-console/jarvis.test.mjs", "mission-console/workflow.test.mjs", "mission-console/review.test.mjs", "command-center/coordinator.test.mjs", "command-center/console-service.test.mjs", "evals/replay.test.mjs", "comment-ratchet.test.mjs"],
+  "tasks": {
+    "note": { "probe": "probe-note.mjs", "prompt": "The owner wants to attach an optional short note when answering a question, for example why they chose an option. Add it end to end, without any UI change: an `answer` event takes an optional `note` string of at most 500 characters; the question keeps it as `note`; that answer's history entry (the event's `detail`) shows the note as well as the answer; an answer without a note behaves exactly as before; the Command Center accepts it on the route the console already uses for decisions. Cover it with tests." },
+    "review": { "probe": "probe-review.mjs", "prompt": "Add `reviewStartedAt` to each story the store returns in its snapshot: the ISO time at which the story first entered the review phase, absent if it never has. It must also be right for stories already saved in the database before this change. Cover it with tests." }
+  }
+}

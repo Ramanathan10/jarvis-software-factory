@@ -11,7 +11,7 @@ First-party source files carry no comments. A reason the code cannot show goes i
 
 `comment-ratchet.mjs` enforces this. `comment-ratchet.json` lists, per file, how many comments are still allowed; `comment-ratchet.test.mjs` fails `node --test` when a file has more comments than its count, or fewer without the count being lowered. Counts only go down (`node comment-ratchet.mjs --update`). Tool directives such as `eslint-disable` and shebangs are not counted. The third-party skills listed under `exclude` are kept identical to their vetted upstream revisions and are not scanned.
 
-The delete-comment skill (`.agents/skills/delete-comment/SKILL.md`) is how to sweep the comments that remain.
+`node comment-ratchet.mjs --list` lists the remaining comments with their paths and line numbers.
 
 ## Consequences
 - A reader looking for why the code is the way it is checks `docs/adr/` instead of the file. The `Where` section of each ADR names the code it applies to.
@@ -21,4 +21,3 @@ The delete-comment skill (`.agents/skills/delete-comment/SKILL.md`) is how to sw
 
 ## Where
 - `comment-ratchet.mjs`, `comment-ratchet.test.mjs`, `comment-ratchet.json`
-- `.agents/skills/delete-comment/SKILL.md`

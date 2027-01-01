@@ -14,7 +14,6 @@ const wakeFiles = [
   'skills/jarvis/BACKGROUND.md',
   'mission-console/README.md',
   'e2e/README.md',
-  '.agents/skills/verify-story-lifecycle/SKILL.md',
 ];
 
 for (const file of wakeFiles) {
@@ -42,10 +41,8 @@ test('background Jarvis is told to look at a worker that ended a turn without a 
   assert.ok(background.includes('read its last activity and log; when the work is done, release it and record the event it names; otherwise restaff or record `blocked`'));
 });
 
-test('the e2e README lists the stalled-worker scenario, and the delivery check reads the new verdict', () => {
+test('the e2e README lists the stalled-worker scenario', () => {
   assert.ok(read('e2e/README.md').includes('`worker-ends-turn-with-only-activity`'));
-  assert.ok(read('.agents/skills/verify-decision-delivery/SKILL.md').includes('failed, or stalled or silent per `turnVerdict`'));
-  assert.ok(read('.agents/skills/verify-story-lifecycle/SKILL.md').includes('workerEvents'));
 });
 
 test('an ADR records the stall wake, and ADRs 0003 and 0019 point to it', () => {
