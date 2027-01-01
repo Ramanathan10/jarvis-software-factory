@@ -26,7 +26,7 @@ Append a pointer to step 5 of "A bug becomes a scenario" (criterion 2). Its ever
 
 ### `AGENTS.md`
 
-Append a pointer to the "Changing the factory" bullet about end-to-end runs (criterion 3).
+Append a pointer to the "Changing the factory" bullet about end-to-end runs (criterion 3). Main (#51) then cut `AGENTS.md` to a 1,200-byte budget and removed that section, so the end-to-end bullet is now one short line that carries the pointer.
 
 ### `skills/ai-sdlc/test-author-runs-docs.test.mjs`
 

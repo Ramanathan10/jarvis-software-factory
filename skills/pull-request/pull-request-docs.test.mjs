@@ -187,10 +187,6 @@ for (const file of jarvisFiles) {
   });
 }
 
-test('AGENTS.md lists the pull-request skill among the files that restate how a phase ends', () => {
-  has(lineOf('AGENTS.md', '- A change to how a phase ends'), SKILL);
-});
-
 test('the README skills table lists pull-request and says ai-sdlc hands phase 8 to it', () => {
   assert.ok(lineOf('README.md', '| `pull-request` |'));
   assert.match(lineOf('README.md', '| `ai-sdlc` |'), /pull-request/);

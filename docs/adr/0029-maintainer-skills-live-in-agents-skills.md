@@ -1,6 +1,6 @@
 # 0029. Maintainer skills live in .agents/skills
 
-Status: Accepted
+Status: Superseded by the [instruction ablation](../../evals/ablation/REPORT.md). This record describes the arrangement before pruning.
 Date: 2026-11-27
 
 ## Context

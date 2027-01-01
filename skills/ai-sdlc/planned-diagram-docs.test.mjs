@@ -52,8 +52,6 @@ test('both plan templates tell the planner to send the scope on plan', () => {
   assert.equal(body.split('architecture diagram (scope, also sent as `diagram` on the `plan` event), or none').length - 1, 2);
 });
 
-test('the e2e guide and the lifecycle skill record the new check', () => {
+test('the e2e guide lists the new check', () => {
   says('e2e/README.md', '| `pr-opened-needs-planned-diagram` |', '"refused":');
-  says('.agents/skills/verify-story-lifecycle/SKILL.md',
-    '`pr-opened` is refused while a planned diagram is undrawn, and the diagram route lets it through | A PR opens without the diagram the owner chose | DIAG-2 #138: FAIL-1 merged without its diagram');
 });

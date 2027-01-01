@@ -102,7 +102,6 @@ for (const [path, why] of [
   ['skills/jarvis/BACKGROUND.md', 'step 2'],
   ['mission-console/README.md', 'the pr-opened and pr-review-start rows'],
   ['e2e/README.md', 'the scenarios'],
-  ['.agents/skills/verify-story-lifecycle/SKILL.md', 'the final gate in publishing'],
   ['docs/adr/0026-hawkeye-opens-the-pull-request.md', 'the draft rule'],
   ['docs/adr/0020-pr-review-is-a-detour-run-by-hawkeye.md', 'fixes go back to build'],
 ]) {
@@ -125,7 +124,6 @@ const conditions = [
   ['skills/jarvis/BACKGROUND.md', /Required pipelines keep the PR a draft[^.]*with no required pipelines the PR opens ready/],
   ['skills/jarvis/SKILL.md', /a draft when the profile lists final-gate pipelines[^.]*with no required pipelines the PR opens ready/],
   ['mission-console/README.md', /With required pipelines the PR opens as a draft/],
-  ['.agents/skills/verify-story-lifecycle/SKILL.md', /pull request is a draft until `pr-ready`.*A story with no required pipelines opens ready/],
   ['docs/adr/0026-hawkeye-opens-the-pull-request.md', /a draft when the profile lists final-gate pipelines/],
   ['docs/adr/0020-pr-review-is-a-detour-run-by-hawkeye.md', /required pipelines run \(a draft PR is marked ready after they pass\)/],
   ['e2e/README.md', /required pipeline `Tests`[^|]*opens a draft/],
