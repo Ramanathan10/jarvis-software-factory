@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const urlOf = file => new URL('../' + file, import.meta.url);
 const read = file => readFileSync(urlOf(file), 'utf8').replace(/\r\n/g, '\n');
 const REFERENCE = 'skills/ai-sdlc/references/stage-summary.md';
-const ADR = 'docs/adr/0069-a-stage-summary-is-recorded-on-the-event-that-ends-it.md';
+const ADR = 'docs/adr/0070-a-stage-summary-is-recorded-on-the-event-that-ends-it.md';
 
 test('one reference gives every role its summary fields', () => {
   assert.ok(existsSync(urlOf(REFERENCE)), REFERENCE);
@@ -65,7 +65,7 @@ test('an ADR records the summary, supersedes the pane order of 0055, extends 005
   assert.match(text, /0055/);
   assert.match(text, /0054/);
   assert.match(text, /supersede/i);
-  assert.ok(read('docs/adr/README.md').includes('| [0069](' + ADR.slice('docs/adr/'.length) + ') |'));
+  assert.ok(read('docs/adr/README.md').includes('| [0070](' + ADR.slice('docs/adr/'.length) + ') |'));
 });
 
 test('the demo sends a summary with each scripted stage ending, and notes', () => {

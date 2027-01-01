@@ -168,12 +168,19 @@ export const readRule = folder => 'Read(//' + resolve(folder).replaceAll('\\', '
 
 const home = (env = process.env) => env.AI_SDLC_HOME || join(homedir(), '.ai-sdlc');
 
+const skillName = /^[a-z0-9][\w.-]*$/i;
+
 export function workerSettings(env = process.env) {
   const saved = readProfile(env);
   const profile = saved ?? {};
   const gateTools = Object.values(profile.repos ?? {}).flatMap(repo => [...Object.values(repo.gates ?? {}), ...(Array.isArray(repo.checks) ? repo.checks : []).map(entry => entry?.command)])
     .filter(command => typeof command === 'string' && command.trim()).map(command => command.trim().split(/\s+/)[0]);
+  const replacements = strings([profile, ...Object.values(profile.repos ?? {})].flatMap(section => {
+    const declared = section.replacementSkills;
+    return declared && typeof declared === 'object' && !Array.isArray(declared) ? Object.values(declared) : [];
+  })).filter(name => skillName.test(name));
   return {
+    ...(replacements.length && { replacements }),
     permissions: saved && (saved.workerPermissions === undefined || saved.workerPermissions === 'unrestricted') ? 'unrestricted' : 'restricted',
     tools: [...new Set(['git', 'gh', 'node', ...gateTools])],
     readable: typeof profile.commandCenterPath === 'string' && profile.commandCenterPath.trim() ? [profile.commandCenterPath] : [],
@@ -190,7 +197,7 @@ export function harnessName(harness) {
 export function row(harness) {
   const name = harnessName(harness);
   if (!name) throw new Error(`"${harness}" is not a known harness. Known: ${Object.keys(harnesses).join(', ')}.`);
-  return { name, ...harnesses[name] };
+  return { name, ...harnesses[name], skillsFolder: env => folders(harnesses[name], homedir(), env).skills };
 }
 
 export function modelFor(harness, phase, { models = {}, phaseTiers: tierOf = phaseTiers } = workerSettings()) {
@@ -307,12 +314,20 @@ export async function sessionSaid({ harness, session, starts, running, logs, env
   return entry.plainLog && !running && starts.length === 1 && starts[0].log ? logSaid(starts, logs) : [];
 }
 
+function replacementFolders(entry, names) {
+  const skills = folders(entry, homedir(), process.env).skills;
+  return strings(names.flatMap(name => {
+    const link = join(skills, name);
+    return existsSync(join(link, 'SKILL.md')) ? [link, realpathSync(link)] : [];
+  }));
+}
+
 export function commandFor(harness, kind, { session, phase }, settings = workerSettings()) {
   const entry = row(harness);
   if (entry.workers !== 'command-line') throw new Error(`${entry.name} workers are not started from the command line.`);
-  const { permissions, tools, readable = [] } = settings;
+  const { permissions, tools, readable = [], replacements = [] } = settings;
   const model = modelFor(harness, phase, settings);
-  const args = [...entry[kind]({ session }), ...entry.permissions[permissions](tools, readable), ...(entry.trim?.(phase) ?? []), ...(model ? entry.model(model) : [])];
+  const args = [...entry[kind]({ session }), ...entry.permissions[permissions](tools, [...readable, ...replacementFolders(entry, replacements)]), ...(entry.trim?.(phase) ?? []), ...(model ? entry.model(model) : [])];
   return { command: entry.command, args: entry.promptArgument ? [...args, entry.promptArgument] : args };
 }
 

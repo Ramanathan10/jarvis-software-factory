@@ -1,4 +1,4 @@
-# 0069. A stage summary is recorded on the event that ends it
+# 0070. A stage summary is recorded on the event that ends it
 
 Status: Accepted. Supersedes the pane order of ADR 0055 and extends ADR 0054.
 Date: 2027-01-01

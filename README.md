@@ -77,6 +77,8 @@ The diagrams are drawn in `docs/architecture.html` and `docs/lifecycle.html`. Ed
 | `learnings`, `self-improvement` | The retro: lessons for the target repository and for the workflow. |
 | `explainer` | Explanations in the right format, including video. |
 
+You can replace some of these with your own skill; `Replacement skills` in `skills/ai-sdlc/SKILL.md` says which and how.
+
 When the `ai-sdlc` phases change, update `mission-console/roles.mjs`, the store's transitions, and the phase table in `skills/jarvis/SKILL.md` in the same change.
 
 ## Run and test

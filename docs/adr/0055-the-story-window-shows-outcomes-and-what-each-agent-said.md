@@ -1,6 +1,6 @@
 # 0055. The story window shows outcomes and what each agent said
 
-Status: Accepted. The Plan stage and where captures show are extended by ADR 0056. The pane order is superseded by ADR 0069.
+Status: Accepted. The Plan stage and where captures show are extended by ADR 0056. The pane order is superseded by ADR 0070.
 Date: 2026-12-16
 
 ## Context

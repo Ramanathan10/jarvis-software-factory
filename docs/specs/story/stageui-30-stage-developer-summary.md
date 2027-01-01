@@ -71,7 +71,7 @@ A stage takes the new layout when an event of its latest visit carries `summary`
 
 - New `skills/ai-sdlc/references/stage-summary.md` is the one statement of the shapes and wording rules: plain words, no event numbers, hashes, assignment or handoff wording, background commands or skill extraction; send a summary and then keep the closing message to one or two lines.
 - `skills/ai-sdlc/SKILL.md` (Scout, Write and approve the spec, sections 2 to 7 and 9, Gates), `skills/pull-request/SKILL.md` (Publishing step 7, PR review step 9) and `skills/jarvis/SKILL.md` phase table, `skills/jarvis/RUNBOOK.md` and `mission-console/README.md` point to it. RUNBOOK's "optional lists" line adds `summary` and `notes`. `skills/jarvis/BACKGROUND.md`, `e2e/README.md` and `verify-story-lifecycle` do not change: Jarvis's closing `handoff` needs no summary and no transition changes.
-- `docs/adr/0069-a-stage-summary-is-recorded-on-the-event-that-ends-it.md` supersedes ADR 0055's pane order, extends 0054, and is indexed in `docs/adr/README.md`.
+- `docs/adr/0070-a-stage-summary-is-recorded-on-the-event-that-ends-it.md` supersedes ADR 0055's pane order, extends 0054, and is indexed in `docs/adr/README.md`.
 
 ### demo/stories/LUMEN-12.json
 

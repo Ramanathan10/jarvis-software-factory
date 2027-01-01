@@ -17,7 +17,7 @@
     "beforeAndAfter": { "description": "Whether a story captures a before-and-after comparison: always, never, or auto (the planner decides for each story). ask is saved by older profiles; means auto. Default: auto.", "enum": ["always", "never", "auto", "ask"] },
     "architectureDiagram": { "description": "Whether the pull request description gets an architecture diagram: always, never, or auto (the planner decides for each story). ask is saved by older profiles; means auto. Default: auto.", "enum": ["always", "never", "auto", "ask"] },
     "commandCenterPath": { "description": "The folder that holds the Command Center files Jarvis runs: the software-factory checkout, or the extension folder for a harness that needs copies. Setup saves what detect reports; the check refuses a folder that no longer holds them.", "type": "string", "minLength": 1 },
-    "workerPermissions": { "description": "What a story worker started from the command line may do without asking. restricted: edit files in its worktree, read the commandCenterPath folder, and run git, gh, node, and the programs the gates use. unrestricted: run anything. Default: unrestricted. Setup does not ask it.", "enum": ["restricted", "unrestricted"] },
+    "workerPermissions": { "description": "What a story worker started from the command line may do without asking. restricted: edit files in its worktree, read the commandCenterPath folder and the declared replacement skills, and run git, gh, node, and the programs the gates use. unrestricted: run anything. Default: unrestricted. Setup does not ask it.", "enum": ["restricted", "unrestricted"] },
     "models": {
       "description": "The model each agent harness runs for each tier of work, keyed by the harness's install id (claude-code, codex). A value is a model name as that harness's own model option takes it, or null when the owner chose to keep the harness's default model. A harness or tier left out was never asked; the check warns about it for the harness a story runs in.",
       "type": "object",
@@ -52,6 +52,7 @@
         "coordinator": { "enum": ["deep", "standard", "fast"] }
       }
     },
+    "replacementSkills": { "description": "The owner's own skill for a phase, by the folder name of a skill in the harness's skills folder, keyed planInterview, testFirst, implementation, review, beforeAndAfter or diagram. null means the default. The Replacement skills section of the ai-sdlc skill says how it is used. Setup asks only on request.", "type": "object" },
     "adapters": {
       "description": "Answers that only one agent harness needs, keyed by adapter folder name. Each adapter's setup document defines its own section.",
       "type": "object",
@@ -134,6 +135,7 @@
             }
           },
           "reviewBot": { "description": "Automated PR reviewer to iterate with after the pull request opens.", "enum": ["greptile", "none"] },
+          "replacementSkills": { "description": "This repository's replacement skills, as the top-level replacementSkills. A phase named here wins over the machine's, and null returns it to the default.", "type": "object" },
           "specDir": { "description": "Where the approved spec is committed. null keeps the spec out of the repository; section 2 of the ai-sdlc skill says where it goes then.", "type": ["string", "null"] },
           "crossModelReviewAuthorized": { "description": "Set false to forbid sending this repository's plans and code to additional model providers, whatever the top-level setting says.", "type": "boolean" }
         }

@@ -23,11 +23,11 @@ const machine = number => items('### Machine, once per machine')[number - 1] ?? 
 const repository = number => items('### Repository, once per repository')[number - 1] ?? '';
 const titles = lines => lines.map(line => /^(\d+)\. \*\*(.+?)\.\*\*/.exec(line)?.slice(1).join(' '));
 
-test('PROFQ-1 criterion 1: setup lists the machine questions 1 to 8 and repository questions 12 and 13', () => {
+test('PROFQ-1 criterion 1: setup lists the machine questions 1 to 9 and repository questions 12 to 14', () => {
   assert.deepEqual(titles(items('### Machine, once per machine')), [
     '1 Name', '2 Cross-model sharing', '3 Implementation level', '4 Review round limit',
-    '5 Before and after', '6 Architecture diagram', '7 Models', '8 Missing components']);
-  assert.deepEqual(titles(items('### Repository, once per repository')).slice(11), ['12 Shared resources', '13 Verification environment']);
+    '5 Before and after', '6 Architecture diagram', '7 Models', '8 Missing components', '9 Replacement skills']);
+  assert.deepEqual(titles(items('### Repository, once per repository')).slice(11), ['12 Shared resources', '13 Verification environment', '14 Replacement skills']);
 });
 
 test('PROFQ-1 criterion 9: setup has no Worker permissions question', () => {
