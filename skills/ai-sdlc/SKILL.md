@@ -58,13 +58,13 @@ In order:
 
 1. Scout, as Scout below says.
 2. Draft the plan and list what is missing or needs a decision.
-3. Ask the owner. The first round holds the mode question, unless the owner already named a mode or the story was approved before; then the plan shows that mode. Ask further rounds as answers raise decisions.
-4. Write the full plan and recheck the mode against it. Ask about the mode again, with the new recommendation and its reason, only when it no longer fits.
+3. Ask the owner. The first round holds the mode question, unless the owner already named a mode or the story was approved before; then the plan shows that mode. Ask more rounds as answers raise decisions.
+4. Write the full plan and recheck the mode against it. When it no longer fits, before the first approval ask again with the new recommendation and its reason; after approval, upgrade to Strict as `Story workflow` says.
 5. When `Checks by mode` calls for it, give the plan to one critic, as Plan critique says.
 6. Check each finding against the code and fix what is real.
 7. Submit the plan with the mode at the top, on its `Mode:` line.
 
-The mode question offers Fast, Standard and Strict, the one `Story workflow` recommends first, with a one-line reason from the scout. Under the Command Center it is a `question` with `modeChoice: true`, those three options and `recommended: 0`, and the owner's choice of an option sets the story's mode. Send `mode` on `plan` when the owner typed an answer or asked for a change in plan feedback. After approval the only change is the upgrade to Strict.
+The mode question offers Fast, Standard and Strict, the one `Story workflow` recommends first, with a one-line reason from the scout. Under the Command Center it is a `question` with `modeChoice: true`, those three options and `recommended: 0`, and the owner's choice of an option sets the story's mode. Send `mode` on `plan` when the owner typed an answer or asked for a change in plan feedback.
 
 When plan feedback changes the mode, or feedback or a replan makes a Standard plan risky, adjust the plan and, if the mode now needs a critique the plan has not had, run it before submitting again.
 

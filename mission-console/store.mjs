@@ -977,6 +977,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
         requireThat(row, 'Story does not exist.', 404);
         const story = JSON.parse(row.state);
         requireThat(!story.deleted, 'Story does not exist.', 404);
+        if (!story.approved && approval.get(id)) story.approved = true;
         return { story: withHistory(story, 10), pending: wakeRecords(storyPending.all(id)) };
       });
     },

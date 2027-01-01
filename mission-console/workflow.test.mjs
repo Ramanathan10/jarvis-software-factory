@@ -212,6 +212,14 @@ test('after approval a plan may name the mode the story already has', t => {
   }
 });
 
+function stored(path) {
+  const raw = new DatabaseSync(path);
+  const state = JSON.parse(raw.prepare('SELECT state FROM stories WHERE id = ?').get('mode').state);
+  const events = raw.prepare('SELECT COUNT(*) AS count FROM events WHERE story = ?').get('mode').count;
+  raw.close();
+  return { state, events };
+}
+
 function approvedBeforeTheMarker(t) {
   const folder = mkdtempSync(join(tmpdir(), 'factory-mode-'));
   let store;
@@ -231,14 +239,34 @@ function approvedBeforeTheMarker(t) {
   delete state.approved;
   raw.prepare('UPDATE stories SET state = ? WHERE id = ?').run(JSON.stringify(state), 'mode');
   raw.close();
-  assert.equal(current().approved, undefined);
-  return made;
+  assert.equal(stored(path).state.approved, undefined);
+  return { ...made, path };
 }
 
 test('a write that names no mode leaves a story approved before the marker unmarked', t => {
-  const { send, current } = approvedBeforeTheMarker(t);
+  const { send, path } = approvedBeforeTheMarker(t);
   send('activity', { detail: 'Reading the plan.' });
-  assert.equal(current().approved, undefined);
+  assert.equal(stored(path).state.approved, undefined);
+});
+
+test('handover reports an approval older than its events for a story stored without the marker, and writes nothing', t => {
+  const { store, send, path } = approvedBeforeTheMarker(t);
+  for (let step = 0; step < 10; step += 1) send('activity', { detail: 'Step ' + step + '.' });
+  const before = stored(path);
+  const { story } = store.handover('mode');
+  assert.equal(story.events.length, 10);
+  assert.ok(!story.events.some(event => event.type === 'approve'));
+  assert.equal(story.approved, true);
+  assert.deepEqual(stored(path), before);
+});
+
+test('handover does not report an unapproved story as approved', t => {
+  const { store, send } = planning(t, 'standard');
+  send('plan', planned());
+  assert.ok(!store.handover('mode').story.approved);
+  send('plan-feedback', { note: 'Again.' });
+  for (let step = 0; step < 10; step += 1) send('activity', { detail: 'Step ' + step + '.' });
+  assert.ok(!store.handover('mode').story.approved);
 });
 
 test('a story approved before the store marked approval stays locked from its first write', t => {

@@ -79,6 +79,11 @@ test('Planning sequence states the order, the mode question and the rechecks', (
   assert.doesNotMatch(skill.replace(text, ''), /mode question/i);
 });
 
+test('Planning sequence step 4 asks again before approval and upgrades to Strict after it', () => {
+  const step = section('### Planning sequence').split('\n').find(line => line.startsWith('4. '));
+  assert.equal(step, '4. Write the full plan and recheck the mode against it. When it no longer fits, before the first approval ask again with the new recommendation and its reason; after approval, upgrade to Strict as `Story workflow` says.');
+});
+
 test('Planning sequence bases the recommendation on the Story workflow bullets', () => {
   assert.match(section('### Planning sequence'), /recommend[^.]*`Story workflow`|`Story workflow`[^.]*recommend/i);
 });
