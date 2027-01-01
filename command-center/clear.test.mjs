@@ -162,6 +162,7 @@ function assertKept(f, id, { path, branch, made, logs }) {
   for (const log of Object.values(logs ?? {})) assert.ok(existsSync(log), log + ' was deleted');
 }
 
+const NO_COMMIT = 'e'.repeat(40);
 const mergedRead = head => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), checks: [] });
 
 async function mergedUnread(f, id) {
@@ -758,6 +759,7 @@ function lessonStory(f, id, { path, branch, status }) {
   record(id, 'pr-opened', { url: pr });
   record(id, 'pr-ready', { detail: 'Checks passed.' });
   record(id, 'retro-start', { detail: 'Review lessons.' });
+  record(id, 'pr-observed', { url: pr, observation: mergedRead(NO_COMMIT) });
   record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
   git(f.main, 'push', '-q', 'origin', '--delete', branch);
   git(path, 'fetch', '-q', 'origin');
@@ -845,6 +847,7 @@ function retroStory(f, id, { path, branch, lessons, close = true, repo = 'acme/a
   record(id, 'pr-opened', { url: 'https://github.com/' + repo + '/pull/' + id.length });
   record(id, 'pr-ready', { detail: 'Checks passed.' });
   record(id, 'retro-start', { detail: 'Review lessons.' });
+  record(id, 'pr-observed', { url: 'https://github.com/' + repo + '/pull/' + id.length, observation: mergedRead(NO_COMMIT) });
   record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
   const entries = lessons.map((lesson, index) => ({ status: 'merged', ...lesson, url: 'https://github.com/acme/skills/pull/' + (90 + index) }));
   for (const { url, path: worktree, branch: name } of entries) record(id, 'lesson-pr', { url, worktree, branch: name, by: 'jarvis' });

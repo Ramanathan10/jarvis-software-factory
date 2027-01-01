@@ -244,8 +244,10 @@ test('Seen removes the card, and a later failure raises it and notifies again on
     } finally {
       store.close();
     }
+    await until(`window.__notified.length === 2 && document.getElementById('stat-waiting').textContent === '1'`, 'a second notification and the count');
+    await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
+    await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
     await until(`document.querySelector(${JSON.stringify(card)})?.textContent.includes(${JSON.stringify(UBUNTU)})`, 'the card for the later failure');
-    await until(`window.__notified.length === 2`, 'a second notification');
   } finally {
     await live.center.close();
   }

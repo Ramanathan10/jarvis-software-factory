@@ -40,12 +40,34 @@ export async function run(rig) {
   const poll = () => withStore(store => watchOnce(store, { readPr: async target => summarizePr(JSON.parse(gh(rig.github, ['pr', 'view', target, '--json', PR_VIEW_FIELDS]))) }));
   const states = () => Object.fromEntries((rig.snapshot(story).mergedChecks?.checks ?? []).map(item => [item.url.split('/').at(-1), item.state]));
 
-  await rig.step('the pull request merges with both checks running, and the story closes', async () => {
-    publish();
+  rig.playbook(story, {
+    turns: [
+      { role: 'coordinator', phase: 'retro', turn: 'first', steps: [
+        { record: { type: 'release-worker', detail: 'E2E retro notes taken.' } },
+      ] },
+    ],
+    jarvis: [{ wake: 1, steps: [{ ack: ['release-worker'] }] }],
+  });
+  let wakes;
+  let turns;
+  const started = () => rig.history(story).filter(item => item.type === 'turn-started').length;
+  const woken = () => rig.jarvisWakes(story).length !== wakes || started() !== turns;
+
+  await rig.step('a retro worker takes one turn before the merge', async () => {
     await withStore((store, record) => {
       toPublished(record, url);
       record('retro-start', { detail: 'E2E retro.' });
+      for (const event of store.pendingFor(story)) store.ack(event.seq);
     });
+    await rig.start(story, 'You are the scripted retro worker for story ' + story + '.');
+    await rig.until('the retro worker to release', () => rig.event(story, 'release-worker'));
+    await rig.until('Jarvis to handle the release', () => rig.jarvisWakes(story).length === 1 && rig.acknowledged(story, rig.event(story, 'release-worker').seq) && rig.snapshot(story).worker === undefined);
+    await new Promise(resolve => setTimeout(resolve, rig.quietMs * 3));
+    wakes = rig.jarvisWakes(story).length;
+    turns = started();
+  });
+  await rig.step('the pull request merges with both checks running, and the story closes', async () => {
+    publish();
     await poll();
     await withStore((store, record) => {
       record('merged', { detail: 'E2E merged.' });
@@ -65,13 +87,13 @@ export async function run(rig) {
     expect(states().windows === 'failed' && states().ubuntu === 'passed', 'The results were not recorded: ' + JSON.stringify(states()));
     expect(rig.snapshot(story).phase === 'closed', 'The story was reopened.');
     await new Promise(resolve => setTimeout(resolve, rig.quietMs * 3));
-    expect(rig.jarvisWakes(story).length === 0, 'Jarvis was woken for a check result.');
+    expect(!woken(), 'A check result woke Jarvis or started a worker.');
   });
   await rig.step('the owner marks the failure Seen, which delivers nothing', async () => {
     const recorded = await rig.decide({ story, type: 'checks-seen' });
     expect(recorded.seq, 'Seen was refused: ' + JSON.stringify(recorded));
     await new Promise(resolve => setTimeout(resolve, rig.quietMs * 3));
-    expect(rig.jarvisWakes(story).length === 0, 'Jarvis was woken for Seen.');
+    expect(!woken(), 'Seen woke Jarvis or started a worker.');
     expect(rig.snapshot(story).phase === 'closed', 'Seen moved the story.');
   });
 }

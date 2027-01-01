@@ -2118,7 +2118,7 @@ test('Hawkeye polls a story in diagram, wakes Jarvis for a merge, and stops poll
   assert.deepEqual(await watchOnce(store, { readPr }), [], 'feedback in diagram wakes nobody');
   assert.equal(polls, 1, 'the story in diagram is polled');
   assert.equal(store.handover('polled').story.prObservation, undefined);
-  read = { ...read, status: 'merged' };
+  read = { ...read, status: 'merged', mergedAt: new Date().toISOString(), checks: [] };
   const changes = await watchOnce(store, { readPr });
   assert.deepEqual(changes.map(change => [change.story, change.status]), [['polled', 'merged']]);
   assert.equal(store.pendingFor('polled').find(event => event.seq === changes[0].seq).type, 'pr-observed');
@@ -3613,6 +3613,8 @@ const ownFields = {
   'pr-ready': ['detail', 'head'],
   replan: ['detail', 'mode'],
   'pr-observed': ['url', 'observation'],
+  'merged-checks': ['url', 'observation'],
+  'checks-seen': [],
   ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'return-to-testing', 'blocked',
     'resume', 'pr-recheck', 'merged', 'cleanup-blocked', 'complete-cleanup'].map(type => [type, ['detail']])),
 };
