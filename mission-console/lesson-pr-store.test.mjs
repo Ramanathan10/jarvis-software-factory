@@ -58,6 +58,7 @@ function toRetro(store, story) {
 
 function mergedRetro(store, story) {
   const record = toRetro(store, story);
+  store.ack(record('pr-observed', { url: MAIN, observation: { head: HEAD, status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), checks: [] } }).seq);
   record('merged', { detail: 'Merged at 1234abc.' });
   return record;
 }

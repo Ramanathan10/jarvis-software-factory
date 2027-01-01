@@ -2018,6 +2018,7 @@ test('every open phase with a registered PR is watched, and closed and cleanup s
   const done = toCi(store, 'w-done');
   done('retro-start', { detail: 'Review lessons.' });
   lessons(done, 'w-done');
+  done('pr-observed', { url: REVIEW_PR, observation: { head: 'a'.repeat(40), status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), checks: [] } });
   done('merged', { detail: 'Merged.' });
   assert.equal(store.handover('w-done').story.phase, 'closed');
   const cleaning = toCi(store, 'w-cleanup');

@@ -55,7 +55,7 @@ export function gh(state, args, { cwd = process.cwd(), stdin = () => readFileSyn
   const fields = pull => ({
     number: pull.number, url: pull.url, title: pull.title, body: pull.body, state: pull.state, isDraft: pull.draft,
     baseRefName: pull.base, headRefName: pull.head, headRefOid: headOf(pull), statusCheckRollup: pull.checks ?? [],
-    comments: pull.comments, reviews: [], reviewDecision: '', mergeable: pull.mergeable ?? 'MERGEABLE', mergeStateStatus: pull.mergeStateStatus ?? 'CLEAN',
+    comments: pull.comments, reviews: [], reviewDecision: '', mergeable: pull.mergeable ?? 'MERGEABLE', mergeStateStatus: pull.mergeStateStatus ?? 'CLEAN', mergedAt: pull.mergedAt ?? null,
   });
   const pick = pull => {
     const all = fields(pull);
