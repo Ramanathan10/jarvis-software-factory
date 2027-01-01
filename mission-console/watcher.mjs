@@ -393,7 +393,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
     const following = followsChecks(story.mergedChecks);
     const own = { url: story.pr, posted: story.prPosted ?? [], follow: following, skip: !following && story.prObservation?.status === 'merged' };
     const targets = story.phase === 'lessons' ? story.retro.lessonPrs.map(item => ({ url: item.url, posted: item.posted ?? [], lesson: true })) : [];
-    if (following || !['lessons', 'closed'].includes(story.phase)) targets.push(own);
+    if (following || story.phase !== 'lessons') targets.push(own);
     for (const target of targets) {
       if (signal?.aborted) break;
       const found = pullRequestUrl(target.url);
@@ -417,7 +417,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
         const runs = story.pipelineRuns?.filter(run => run.result === 'running') ?? [];
         let observation = await readPr(target.url, signal, target.posted, { runs });
         if (signal?.aborted) break;
-        if (observation.status === 'merged' && observation.checks) {
+        if (observation.checks) {
           const known = new Set(story.mergedChecks?.checks.map(check => check.name));
           observation = { ...observation, checks: followedChecks(observation, known) };
         }

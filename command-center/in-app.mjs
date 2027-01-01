@@ -99,10 +99,10 @@ export function createInAppWatch({ service, wake, notifyDecision, observe = watc
     return at >= 0 && history.slice(at + 1).every(event => event.by === 'jarvis' || backgroundEvents.has(event.type));
   }
 
-  const unmoved = (story, entry) => Boolean(entry) && (entry.revision === story.revision || (entry.revision < story.revision &&
-    service.store.history(story.id).filter(event => event.revision > entry.revision && backgroundEvents.has(event.type)).length === story.revision - entry.revision));
+  const unmoved = (story, entry) => Boolean(entry) && (entry.revision === story.revision ||
+    service.store.history(story.id).filter(event => event.revision > entry.revision && backgroundEvents.has(event.type)).length === story.revision - entry.revision);
 
-  const activeAt = story => Date.parse(story.events?.find(event => !backgroundEvents.has(event.type))?.at ?? story.updatedAt);
+  const activeAt = story => Date.parse(story.events.find(event => !backgroundEvents.has(event.type))?.at ?? story.updatedAt);
 
   const unstaffed = (story, pending) => workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker &&
     !story.blocked && !story.cleanup && story.questions.every(question => question.answer || question.withdrawn) &&

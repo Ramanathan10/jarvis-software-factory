@@ -960,3 +960,17 @@ test('a deliberately stopped failed startup drops the held signal without a seco
   assert.equal(story().releasedWorker, undefined);
   assert.ok(!service.pending().some(event => event.type === 'turn-ended'));
 });
+
+for (const type of ['answer', 'approve', 'plan-feedback', 'comparison-choice', 'request-cleanup', 'pr-observed', 'merged-checks', 'checks-seen', 'turn-ended', 'worker-session']) {
+  test('a ' + type + ' event during a turn is not something the worker recorded', async t => {
+    const seen = [];
+    const { service, supervisor, story } = fixture(t, { verdict: input => { seen.push(input); return { outcome: 'ended', wake: false }; } });
+    const own = turn();
+    supervisor.track(own);
+    const real = service.snapshot;
+    const worker = { id: story().worker.id };
+    service.snapshot = () => real().map(item => ({ ...item, events: [{ type, worker }, { type: 'turn-started', worker }] }));
+    await own.end(0);
+    assert.deepEqual(seen.map(input => input.recorded), [0]);
+  });
+}

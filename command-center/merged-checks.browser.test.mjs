@@ -97,6 +97,54 @@ async function seed(dbPath, { others }) {
   }
 }
 
+async function seedRunning(dbPath, { name = WINDOWS } = {}) {
+  const store = openStore(dbPath);
+  try {
+    const record = create(store, ID);
+    toPublished(record);
+    record('retro-start', { detail: 'Retro before the merge.' });
+    await settle(store, { [name]: 'running', [UBUNTU]: 'running' });
+    record('merged', { detail: 'Merged.' });
+    record('handoff', { detail: 'Lessons recorded.' });
+  } finally {
+    store.close();
+  }
+}
+
+const settle = (store, states) => watchOnce(store, {
+  readPr: async () => merged(Object.entries(states).map(([name, state]) => check(name, state, state === 'running' ? undefined : new Date().toISOString())),
+    store.handover(ID).story.mergedChecks?.mergedAt),
+  warn: () => {},
+});
+
+async function change(dbPath, states) {
+  const store = openStore(dbPath);
+  try {
+    await settle(store, states);
+    assert.deepEqual(store.handover(ID).story.mergedChecks.checks.map(each => each.state), Object.values(states));
+  } finally {
+    store.close();
+  }
+}
+
+const centers = [];
+
+const serve = async dbPath => {
+  const center = await start({ port: await freePort(), dbPath, adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
+  centers.push(center);
+  return center;
+};
+
+async function openWindow(id) {
+  await until(`(() => {
+    if (document.querySelector('#detail[open]')) return true;
+    const row = [...document.querySelectorAll('article.archive-row')].find(each => each.textContent.includes('${id}'));
+    if (row) row.click();
+    else document.querySelector('.views button[data-view="archive"]')?.click();
+    return false;
+  })()`, 'the story window of ' + id);
+}
+
 const daemon = async (name, options) => {
   const dbPath = join(root, name + '.sqlite');
   await seed(dbPath, options);
@@ -131,7 +179,8 @@ before(async () => {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 2400, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.__notified = [];
-    globalThis.Notification = class { static get permission() { return 'granted'; } constructor(title) { window.__notified.push(title); } close() {} };
+    window.__bodies = [];
+    globalThis.Notification = class { static get permission() { return 'granted'; } constructor(title, options) { window.__notified.push(title); window.__bodies.push(options.body); } close() {} };
   ` });
 });
 
@@ -140,6 +189,7 @@ after(async () => {
   const leftovers = await browser?.close();
   await alone?.center.close();
   await beside?.center.close();
+  for (const center of centers) await center.close();
   if (root) await removeRoot(root, leftovers);
 });
 
@@ -251,4 +301,118 @@ test('Seen removes the card, and a later failure raises it and notifies again on
   } finally {
     await live.center.close();
   }
+});
+
+test('a first visit opens the Inbox on a failed check of a closed story, which is yours in the filter, the crew and the feed', { skip }, async () => {
+  const first = await daemon('first', { others: false });
+  centers.push(first.center);
+  await load(first.center.url);
+  await until(`document.querySelector('#decisions.focus ' + ${JSON.stringify('.decision[data-story="' + ID + '"]')})`, 'the Inbox on the first visit');
+  const shown = await evaluate(`(() => {
+    const found = document.querySelector(${JSON.stringify(card)});
+    const tile = role => { const node = document.querySelector('#crew .agent[data-role="' + role + '"]'); return { needs: node.classList.contains('needs'), work: node.querySelector('em').textContent }; };
+    return { heading: found.querySelector('header small').textContent, title: found.querySelector('.title').textContent,
+      buttons: [...found.querySelectorAll('button')].map(each => each.textContent), rel: found.querySelector('a').getAttribute('rel'),
+      filter: document.getElementById('filter').textContent, approver: tile('approver'), coordinator: tile('coordinator'),
+      feed: [...document.querySelectorAll('#feed li')].filter(each => each.querySelector('.meta span')?.textContent === 'merged-checks').map(each => each.dataset.role) };
+  })()`);
+  assert.equal(shown.heading, ID + ' \u00b7 failed after the merge');
+  assert.equal(shown.title, 'Story ' + ID);
+  assert.deepEqual(shown.buttons, ['Details', 'Seen']);
+  assert.equal(shown.rel, 'noopener');
+  assert.match(shown.filter, /1 of 1/);
+  assert.deepEqual(shown.approver, { needs: true, work: ID });
+  assert.deepEqual(shown.coordinator, { needs: false, work: 'standing by' });
+  assert.ok(shown.feed.length > 0);
+  assert.deepEqual([...new Set(shown.feed)], ['watcher']);
+  await evaluate(`[...document.querySelectorAll(${JSON.stringify(card + ' button')})].find(button => button.textContent === 'Seen').click()`);
+  const role = await until(`[...document.querySelectorAll('#feed li')].find(each => each.querySelector('.meta span')?.textContent === 'checks-seen')?.dataset.role`, 'the Seen entry in the feed');
+  assert.equal(role, 'approver');
+});
+
+test('a failure while the page is open notifies with the check names, and a second one reaches the card and notifies again', { skip }, async () => {
+  const dbPath = join(root, 'growing.sqlite');
+  await seedRunning(dbPath);
+  const center = await serve(dbPath);
+  await load(center.url);
+  await until(`document.getElementById('stat-shipped').textContent === '1'`, 'the shipped story');
+  await change(dbPath, { [WINDOWS]: 'failed', [UBUNTU]: 'running' });
+  await until(`window.__bodies.length === 1`, 'the first notification');
+  await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
+  await until(`document.querySelector('#decisions.focus ' + ${JSON.stringify('.decision[data-story="' + ID + '"]')})`, 'the card');
+  await change(dbPath, { [WINDOWS]: 'failed', [UBUNTU]: 'failed' });
+  await until(`document.querySelector(${JSON.stringify(card)})?.textContent.includes(${JSON.stringify(UBUNTU)})`, 'the second failure on the card');
+  await until(`window.__bodies.length === 2`, 'the second notification');
+  assert.deepEqual(await evaluate('window.__bodies'), [
+    'Story ' + ID + '\nFailed after the merge: ' + WINDOWS,
+    'Story ' + ID + '\nFailed after the merge: ' + WINDOWS + ', ' + UBUNTU,
+  ]);
+});
+
+test('an open story window follows the checks and offers Seen without a Details button', { skip }, async () => {
+  const dbPath = join(root, 'window.sqlite');
+  await seedRunning(dbPath);
+  const center = await serve(dbPath);
+  const lines = `[...document.querySelectorAll('#detail-body .merged-checks .check-line')].map(each => each.textContent)`;
+  await load(center.url);
+  await openWindow(ID);
+  await until(`${lines}.join('|') === ${JSON.stringify(WINDOWS + ' \u00b7 running|' + UBUNTU + ' \u00b7 running')}`, 'both checks running');
+  await change(dbPath, { [WINDOWS]: 'failed', [UBUNTU]: 'running' });
+  await until(`${lines}[0]?.endsWith('failed')`, 'the failure in the open window');
+  const buttons = await until(`(() => { const found = document.querySelector('#detail-body .stage-decisions .decision'); return found && [...found.querySelectorAll('button')].map(each => each.textContent); })()`, 'the card in the window');
+  assert.deepEqual(buttons, ['Seen']);
+  await change(dbPath, { [WINDOWS]: 'failed', [UBUNTU]: 'passed' });
+  await until(`${lines}[1]?.endsWith('passed')`, 'the pass in the open window');
+});
+
+test('a long check name with nowhere to break stays inside the card and the story window', { skip }, async () => {
+  const dbPath = join(root, 'long.sqlite');
+  const name = 'x'.repeat(150);
+  await seedRunning(dbPath, { name });
+  await change(dbPath, { [name]: 'failed', [UBUNTU]: 'running' });
+  const center = await serve(dbPath);
+  await inbox(center.url);
+  const [found] = await measure();
+  assert.equal(found.overflow, false, 'the card overflows');
+  const link = found.controls.find(control => control.href === runLink(name));
+  assert.ok(inside(link.box, found.box), 'the link leaves the card: ' + JSON.stringify([link.box, found.box]));
+  await load(center.url);
+  await openWindow(ID);
+  await until(`document.querySelector('#detail-body .merged-checks a')`, 'the merged checks section');
+  assert.equal(await evaluate(`(() => { const body = document.getElementById('detail-body'); const section = body.querySelector('.merged-checks'); return [body, section].some(node => node.scrollWidth > node.clientWidth + 1); })()`), false, 'the story window overflows');
+});
+
+test('the story window has no checks section when none was followed, and says so when the checks could not be read', { skip }, async t => {
+  const dbPath = join(root, 'sections.sqlite');
+  const store = openStore(dbPath);
+  try {
+    const none = create(store, 'NONE-1');
+    toPublished(none, 'https://github.com/example/repo/pull/1');
+    none('retro-start', { detail: 'Retro before the merge.' });
+    await watchOnce(store, { readPr: async () => merged([]), warn: () => {} });
+    none('merged', { detail: 'Merged.' });
+    none('handoff', { detail: 'Lessons recorded.' });
+    assert.deepEqual(store.handover('NONE-1').story.mergedChecks.checks, []);
+    const lost = create(store, 'LOST-1');
+    toPublished(lost, 'https://github.com/example/repo/pull/2');
+    lost('retro-start', { detail: 'Retro before the merge.' });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 7 * 3600000 });
+    lost('merged', { detail: 'Merged.' });
+    lost('handoff', { detail: 'Lessons recorded.' });
+    t.mock.timers.reset();
+    await watchOnce(store, { readPr: async () => { throw new Error('offline'); }, warn: () => {} });
+    assert.equal(store.handover('LOST-1').story.mergedChecks.unreadable, true);
+  } finally {
+    store.close();
+  }
+  const center = await serve(dbPath);
+  await load(center.url);
+  await openWindow('NONE-1');
+  await until(`document.querySelector('#detail-body .stages') && document.getElementById('detail-body').textContent.includes('Story NONE-1')`, 'the window of the story with no checks');
+  assert.equal(await evaluate(`Boolean(document.querySelector('#detail-body .merged-checks'))`), false);
+  await evaluate(`document.getElementById('detail').close()`);
+  await openWindow('LOST-1');
+  const text = await until(`document.querySelector('#detail-body .merged-checks')?.textContent`, 'the section for the unreadable checks');
+  assert.equal(text, 'Merged before its checks finishedThe checks could not be read, so their result is unknown.');
 });

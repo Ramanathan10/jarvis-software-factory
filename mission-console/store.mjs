@@ -298,12 +298,11 @@ function followMerge(story, observation, now) {
     const seen = checksOf(observation.checks);
     if (merged?.read && merged.head !== observation.head) return false;
     next = merged?.read ? { ...merged, checks: [...merged.checks] } : { head: observation.head, mergedAt: observation.mergedAt, read: true, checks: [] };
-    const open = !merged?.read || merged.checks.some(check => check.state === 'running');
     for (const check of seen) {
       const at = next.checks.findIndex(item => item.name === check.name);
       if (at >= 0) {
         if (next.checks[at].state !== check.state || next.checks[at].url !== check.url) next.checks[at] = check;
-      } else if (open && next.checks.length < 30 && (!merged?.read || check.state === 'running')) next.checks.push(check);
+      } else if (next.checks.length < 30 && (!merged?.read || check.state === 'running')) next.checks.push(check);
     }
   }
   if (expired(next.mergedAt)) next.checks = next.checks.map(check => (check.state === 'running' ? { ...check, state: 'unknown' } : check));
@@ -1153,7 +1152,6 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
               return { unchanged: true };
             }
           } else if (input.type === 'checks-seen') {
-            requireThat(!story.cleanup, 'Story is awaiting cleanup.', 409);
             detail = seeChecks(story);
           } else {
             if (story.cleanup && input.type === 'release-worker') {

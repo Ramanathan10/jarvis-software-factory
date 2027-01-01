@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { check, merged, toPublished, writer } from '../e2e/merged-checks.mjs';
 import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
 import { watchOnce } from '../mission-console/watcher.mjs';
 import { createInAppWatch, inApp } from './in-app.mjs';
@@ -1293,4 +1294,66 @@ test('a card that cannot be recorded is tried again on the next check of the sam
   assert.equal(cards(story).length, 1);
   await watch.check();
   assert.equal(cards(story).length, 1);
+});
+
+function mergedInRetro(r) {
+  r.write('handoff', { detail: 'Context pack ready.' });
+  const record = writer(r.service.store, 'APP-1');
+  toPublished(record);
+  record('retro-start', { detail: 'Review lessons.' });
+  record('merged', { detail: 'Merged at 1234abc.' });
+  for (const event of r.service.pending()) r.service.ack(event.seq);
+  return async state => {
+    await watchOnce(r.service.store, { readPr: async () => merged([check('Tests', state)], r.story().mergedChecks.mergedAt ?? undefined), warn: () => {} });
+    assert.equal(r.story().events[0].type, 'merged-checks');
+  };
+}
+
+test('a background check result does not restart the quiet time', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const r = rig(t);
+  const read = mergedInRetro(r);
+  t.mock.timers.tick(QUIET);
+  await read('running');
+  await r.watch.check();
+  assert.equal(r.state.wakes.length, 1);
+});
+
+test('the first background result after a message leaves the story waiting on Jarvis', async t => {
+  const r = rig(t);
+  const read = mergedInRetro(r);
+  r.state.ahead = QUIET * 2;
+  await r.watch.check();
+  assert.equal(r.state.wakes.length, 1);
+  await read('running');
+  assert.equal(r.watch.waiting(r.story())?.why, 'nobody is working on it');
+});
+
+test('quiet time counts from the last update when every listed event is a background result', async t => {
+  const r = rig(t);
+  const real = r.service.snapshot;
+  r.service.snapshot = () => real().map(story => ({ ...story, events: [{ type: 'merged-checks', at: story.updatedAt }] }));
+  r.state.ahead = QUIET;
+  await r.watch.check();
+  assert.equal(r.state.wakes.length, 1);
+});
+
+test('the message says background check results alone do not make it stale', async t => {
+  const r = rig(t);
+  r.state.ahead = QUIET;
+  await r.watch.check();
+  assert.ok(r.state.wakes[0].text.endsWith(' If the handover shows a later revision, this message is stale: ignore it, unless only merged-checks or checks-seen moved it.'), r.state.wakes[0].text);
+});
+
+test('what Jarvis records after a Hold answer does not cancel the Hold', async t => {
+  const r = rig(t);
+  r.state.ahead = QUIET;
+  await r.watch.check();
+  r.state.ahead = QUIET + ASK;
+  await r.watch.check();
+  r.write('answer', { question: r.story().questions[0].id, answer: 1 });
+  r.write('activity', { by: 'jarvis', detail: 'Held as asked.' });
+  r.state.ahead = STALL * 3;
+  await r.watch.idle();
+  assert.equal(r.state.wakes.length, 1);
 });

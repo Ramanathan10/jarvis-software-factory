@@ -526,7 +526,7 @@ function renderAgents(items) {
   const rows = crewOrder.map(role => [role, items.filter(story => ownerOf(story) === role)]).filter(([, list]) => list.length);
   if (!rows.length) return [emptyBoard()];
   return rows.map(([role, list]) => {
-    const busy = list.some(story => role === 'approver' ? needsYou(story) : isBusy(story));
+    const busy = list.some(story => role === 'approver' ? waitingOnYou(story) : isBusy(story));
     return el('section', { class: 'swim' + (busy ? ' hot' : ''), 'data-role': role },
       el('button', { type: 'button', class: 'swim-head', onclick: () => setFilter(role), title: 'Filter to ' + alias(role) },
         avatar(role, { moving: busy && role !== 'approver' }),

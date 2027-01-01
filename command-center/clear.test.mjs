@@ -165,17 +165,25 @@ function assertKept(f, id, { path, branch, made, logs }) {
 const NO_COMMIT = 'e'.repeat(40);
 const mergedRead = head => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), checks: [] });
 
-async function mergedUnread(f, id) {
+async function mergedUnread(f, id, url = 'https://github.com/acme/app/pull/' + id.length) {
   const { path, branch } = f.worktree(id);
   f.story(id, { branch, path, phase: 'building' });
   for (const [type, input] of [['handoff', { detail: 'Green.', command: 'x' }], ['handoff', { detail: 'Gates.', command: 'x' }], ['handoff', { detail: 'Mutants.', command: 'x' }], ['handoff', { detail: 'Review.' }]]) f.record(id, type, input);
-  f.record(id, 'pr-opened', { url: 'https://github.com/acme/app/pull/' + id.length });
+  f.record(id, 'pr-opened', { url });
   f.record(id, 'retro-start', { detail: 'Review lessons.' });
   f.record(id, 'handoff', { detail: 'Lessons logged.' });
   f.record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
   assert.equal(f.find(id).phase, 'closed');
   return path;
 }
+
+test('a shipped story whose pull request is on a host whose checks are not followed is cleared', async t => {
+  const f = await fixture(t);
+  await mergedUnread(f, 'S-1', 'https://gitlab.com/acme/app/-/merge_requests/1');
+  assert.equal(f.find('S-1').mergedChecks, undefined);
+  const result = (await f.clear(['S-1'])).of('S-1');
+  assert.equal(result.result, 'cleared', JSON.stringify(result));
+});
 
 test('a story whose followed checks are unread, running or failed and unseen is not cleared', async t => {
   const f = await fixture(t);
@@ -191,7 +199,7 @@ test('a story whose followed checks are unread, running or failed and unseen is 
     readPr: async () => ({ ...mergedRead(git(path, 'rev-parse', 'HEAD')), mergedAt, checks: [{ name: 'Tests', url: 'https://github.com/acme/app/actions/runs/1', state, id: '1', ...(state === 'failed' ? { endedAt: new Date().toISOString() } : {}) }] }),
     warn: text => assert.fail(text),
   });
-  await refused(/merge|check/i);
+  await refused(/^The merge has not been read yet, so its checks are not known\.$/);
   await read('running');
   await refused(/check/i);
   await read('failed');
