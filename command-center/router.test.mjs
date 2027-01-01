@@ -152,14 +152,16 @@ const laterNews = {
 
 for (const [name, report] of Object.entries(laterNews)) {
   for (const phase of name === 'a block and resume' ? ['approval', 'ci'] : ['ci']) {
-    test('leaves it to Jarvis: ' + name + ' after entering ' + phase, t => {
-      const rig = fixture(t);
-      rig.walk[phase]();
-      rig.settle();
-      report(rig);
-      assert.equal(rig.story().phase, phase);
-      assert.equal(rig.decide(), 'jarvis');
-    });
+    for (const settled of [true, false]) {
+      test('leaves it to Jarvis: ' + name + ' after entering ' + phase + (settled ? '' : ', with the entry event still pending'), t => {
+        const rig = fixture(t);
+        rig.walk[phase]();
+        if (settled) rig.settle();
+        report(rig);
+        assert.equal(rig.story().phase, phase);
+        assert.equal(rig.decide(), 'jarvis');
+      });
+    }
   }
 }
 
