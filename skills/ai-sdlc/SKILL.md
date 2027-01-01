@@ -54,7 +54,7 @@ Parallel stories on one machine must not compete for the repository's shared res
 
 ### Planning sequence
 
-Plan in this order.
+In order:
 
 1. Scout, as Scout below says.
 2. Draft the plan and list what is missing or needs a decision.
