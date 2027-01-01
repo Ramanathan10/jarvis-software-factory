@@ -539,3 +539,35 @@ for (const [path, id, extra, seed, name] of [
     });
   }
 }
+
+test('followed builds whose ids share a first digit keep their own names and results', async t => {
+  const f = fixture(t, { url: AZURE });
+  const policies = [buildPolicy(77, 'running', 'First'), buildPolicy(78, 'running', 'Second')];
+  await azureRead(f, { policies, builds: { 77: build(77, 'inProgress', null), 78: build(78, 'inProgress', null) } });
+  f.record('merged', { detail: 'Merged at 1234abc.' });
+  await azureRead(f, { policies, builds: { 77: build(77, 'completed', 'failed'), 78: build(78, 'completed', 'succeeded') } });
+  assert.deepEqual(f.checks().map(item => [item.name, item.state, item.url]).sort(),
+    [['First', 'failed', buildLink(77)], ['Second', 'passed', buildLink(78)]]);
+});
+
+test('a running check stays running when its build cannot be read and a same-named build passed', async t => {
+  const f = fixture(t, { url: AZURE });
+  const policies = [buildPolicy(77, 'running'), buildPolicy(78, 'running')];
+  await azureRead(f, { policies, builds: { 77: build(77, 'inProgress', null), 78: build(78, 'inProgress', null) } });
+  f.record('merged', { detail: 'Merged at 1234abc.' });
+  await azureRead(f, { policies, builds: { 77: failedShow(77), 78: build(78, 'completed', 'succeeded') } });
+  assert.deepEqual(f.checks().map(item => [item.name, item.state]), [['Build validation', 'running']]);
+  assert.ok(f.followed());
+});
+
+test('an unread Azure DevOps build whose policy ended at the merge time takes the policy result and is not followed', async t => {
+  const mergedAt = ago(10);
+  const options = { mergedAt, policies: [{ ...buildPolicy(77, 'rejected'), completedDate: mergedAt }], builds: { 77: failedShow(77) } };
+  const found = await readDirect(options);
+  assert.deepEqual(found.checks.map(item => [item.state, item.endedAt]), [['failed', mergedAt]]);
+  const f = fixture(t, { url: AZURE });
+  await azureRead(f, options);
+  assert.equal(f.story().mergedChecks.read, true);
+  assert.deepEqual(f.checks(), []);
+  assert.equal(f.followed(), false);
+});
