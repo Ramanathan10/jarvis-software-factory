@@ -40,7 +40,7 @@ The post-hoc HTTP test checked a rejected origin, an overlong note, an invalid a
 
 ## Repository changes
 
-- Reduced the root instructions from 13,374 to 930 bytes and capped them at 1,200 bytes in CI. The short root covers installer consent, the local test gate, regression evidence, owned cleanup and vetting imported skills. Installer output now carries the specific recovery command and restart details.
+- Reduced the root instructions from 13,374 to 1,010 bytes and capped them at 1,200 bytes in CI. The short root covers installer consent, the local test gate, regression evidence, owned cleanup and vetting imported skills. The merge from main preserves the phase-4 gate rule. Installer output now carries the specific recovery command and restart details.
 - Removed three maintainer skills and 122 historical story specs from the working tree. Git history retains the previous material. Executable model, replay, route and workflow checks provide the runtime coverage. Test edits remove assertions about retired prose while continuing to validate new story spec paths and portability.
 - Added CI guards for direct process signals, shared temporary folder globs, package imports and direct dependencies on harness-specific adapters. Existing process cleanup exceptions are bounded by their current counts.
 - Trimmed duplicated contributor text. Published user procedures and architecture rationale have audiences and use cases outside these two store tasks.
