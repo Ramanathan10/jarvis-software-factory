@@ -966,6 +966,25 @@ test('Pull request counts one open question as waiting on the owner', async () =
   });
 });
 
+test('a pull request the watcher has not looked at yet still shows its summary', async () => {
+  const readyAtOpen = ['publishing', 'pr-opened', { summary: { draft: false } }];
+  for (const [id, event, state] of [['SUM-53', opened, 'Draft'], ['SUM-54', readyAtOpen, 'Ready']]) {
+    await render(published(id, [event], 'ci', { prObservation: undefined }), 'Pull request', async () => {
+      assert.ok(titles().includes('Summary'), titles().join(', '));
+      assert.match(summaryText(), new RegExp('State: ' + state));
+      assert.match(summaryText(), /Waiting on you: Nothing/);
+    });
+  }
+});
+
+test('Pull request separates the things waiting on the owner with semicolons', async () => {
+  const questions = [{ id: 'one', prompt: 'Which?', options: ['A', 'B'], recommended: 0 }];
+  const review = { changesRequested: ['reviewer-a', 'reviewer-b'] };
+  await render(published('SUM-55', [opened, ['ci', 'pr-ready']], 'merge', { questions, prObservation: { ...seen(ci), review } }), 'Pull request', async () => {
+    assert.ok(summaryText().includes('Waiting on you: answer 1 question; changes requested by reviewer-a, reviewer-b; review and merge the pull request'), summaryText());
+  });
+});
+
 test('a merge known from Hawkeye or from the retro record reads Merged, with no changes left waiting', async () => {
   const review = { changesRequested: ['reviewer-a'] };
   for (const [id, extra] of [['SUM-42', { prObservation: { ...seen(ci), status: 'merged', review } }], ['SUM-43', { retro: { mergedAt: at(-1) }, prObservation: { ...seen(ci), review } }]]) {
