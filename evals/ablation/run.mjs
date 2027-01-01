@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { runOwned } from './owned-process.mjs';
+import { harnessProcess, runOwned } from './owned-process.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const repo = resolve(here, '..', '..');
@@ -109,6 +109,7 @@ function codexOptions(sandbox) {
 async function agent(run) {
   const box = join(root, run.id);
   const work = join(box, 'repo');
+  const worker = harnessProcess(codex ? 'codex' : 'claude-code', environment(box));
   build(run.arm, work);
   const prompt = tasks[run.task].prompt + suffix;
   const args = codex ? ['exec', ...codexOptions('workspace-write'), '--model', codexWorker, '--effort', 'medium', '--json', prompt]
@@ -120,8 +121,8 @@ async function agent(run) {
   const out = createWriteStream(join(box, 'transcript.jsonl'));
   const written = finished(out);
   const started = Date.now();
-  const result = await runOwned(codex ? 'codex' : 'claude', args, {
-    cwd: work, env: environment(box), timeout: 25 * 60000,
+  const result = await runOwned(worker.command, args, {
+    cwd: work, env: worker.env, timeout: 25 * 60000,
     onOutput: chunk => out.write(chunk),
     onError: chunk => writeFileSync(join(box, 'stderr.log'), chunk, { flag: 'a' }),
   });
@@ -192,8 +193,9 @@ ${diff.slice(0, 200000)}`;
   const reply = join(folder, 'reply.txt');
   const options = codex ? [...codexOptions('read-only'), '--model', codexJudge] :
     ['--sandbox', 'read-only', '--ephemeral', '--ignore-user-config', '--ignore-rules'];
-  const judged = await capture('codex', ['exec', '--skip-git-repo-check', ...options, '--json', '-o', reply, '-'],
-    { cwd: folder, timeout: 600000 }, prompt);
+  const executable = harnessProcess('codex');
+  const judged = await capture(executable.command, ['exec', '--skip-git-repo-check', ...options, '--json', '-o', reply, '-'],
+    { cwd: folder, env: executable.env, timeout: 600000 }, prompt);
   writeFileSync(join(folder, 'transcript.jsonl'), judged.stdout ?? '');
   writeFileSync(join(folder, 'stderr.log'), judged.stderr ?? '');
   const usedTools = (judged.stdout ?? '').split('\n').some(line => {

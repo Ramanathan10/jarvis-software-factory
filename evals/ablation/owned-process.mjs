@@ -1,11 +1,18 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { program } from '../../adapters/harnesses.mjs';
 import { isMain } from '../../mission-console/is-main.mjs';
 
 const self = fileURLToPath(import.meta.url);
 const windowsJob = fileURLToPath(new URL('./windows-job.ps1', import.meta.url));
 const supervise = '"$@" </dev/null 3>&-; printf "%s\n" "$?" >&3; IFS= read -r release';
 const win = process.platform === 'win32';
+
+export function harnessProcess(harness, env = process.env) {
+  const executable = program(harness, env);
+  if (executable.problem) throw new Error(executable.problem);
+  return { command: executable.command, env: { ...env, ...executable.env } };
+}
 
 export function runOwned(executable, args, { cwd, env, timeout, onOutput = () => {}, onError = () => {} }) {
   const child = win
