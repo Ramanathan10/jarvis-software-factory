@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -30,7 +30,7 @@ function replacementProblem(phase, name, skills, harness) {
   if (typeof name !== 'string' || !skillName.test(name)) return 'it is not a skill folder name';
   if (factorySkills.includes(name.toLowerCase())) return 'it is a factory skill';
   if (!skills) return harness ? 'an older Command Center names no skills folder for this harness' : 'it was not looked up without a harness';
-  return existsSync(join(skills, name, 'SKILL.md')) ? null : `it is not installed in ${skills}`;
+  return statSync(join(skills, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? null : `it is not installed in ${skills}`;
 }
 
 function replacementSkills(machine, repoProfile, env, harness) {

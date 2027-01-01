@@ -1316,6 +1316,8 @@ test('SKILLS-29 criterion 3: the repository wins phase by phase, and null or a b
 const refused = [
   ['a skill that is not installed', 'implementation', 'absent-skill'],
   ['a folder without SKILL.md', 'implementation', 'hollow'],
+  ['a SKILL.md that is a folder', 'implementation', 'folder-doc'],
+  ['a SKILL.md that links to a folder', 'implementation', 'linked-folder-doc'],
   ['a factory skill', 'implementation', 'grill-me'],
   ['a factory skill in another case', 'implementation', 'Grill-Me'],
   ['a path', 'implementation', 'nested/skill'],
@@ -1338,6 +1340,9 @@ for (const [what, phase, value] of refused) {
         installed: ['grill-me', 'nested/skill', '-lead', 'my-skill'],
       });
       mkdirSync(join(space.skills, 'hollow'), { recursive: true });
+      mkdirSync(join(space.skills, 'folder-doc', 'SKILL.md'), { recursive: true });
+      mkdirSync(join(space.skills, 'linked-folder-doc'), { recursive: true });
+      symlinkSync(join(space.skills, 'hollow'), join(space.skills, 'linked-folder-doc', 'SKILL.md'), 'junction');
       writeFileSync(join(space.skills, 'SKILL.md'), 'not a skill');
       writeFileSync(join(space.skills, '..', 'SKILL.md'), 'not a skill');
       const result = space.run();
@@ -1351,6 +1356,22 @@ for (const [what, phase, value] of refused) {
     });
   }
 }
+
+test('SKILLS-29 criterion 2: a SKILL.md that links to a file is accepted', t => {
+  const space = skillsWorkspace(t, { mine: { review: 'linked-skill' } });
+  const target = join(space.repo, '..', 'shared-skill.md');
+  writeFileSync(target, '# linked-skill');
+  mkdirSync(join(space.skills, 'linked-skill'), { recursive: true });
+  try {
+    symlinkSync(target, join(space.skills, 'linked-skill', 'SKILL.md'), 'file');
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    return t.skip('the OS refuses to create file symlinks');
+  }
+  const result = space.run();
+  assert.deepEqual(result.replacements, { review: space.entry('linked-skill') });
+  assert.deepEqual(warningsAdded(t, result), []);
+});
 
 test('SKILLS-29 criterion 4: without a harness argument each declaration warns that it was not looked up', t => {
   const space = skillsWorkspace(t, { mine: { review: 'my-review', diagram: 'my-draw' }, installed: ['my-review', 'my-draw'] });

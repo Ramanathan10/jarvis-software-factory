@@ -32,7 +32,7 @@ Each `ai-sdlc` phase names its skill directly, so a person with their own implem
 ### skills/ai-sdlc-setup/scripts/preflight.mjs
 
 - The effective declaration for a phase is the repository's when its map has the key (`null` included), otherwise the machine's. `null` and an absent key mean the default, with no warning.
-- A declaration is used when the key is one of the six, the value is a skill folder name (letters, digits, `.`, `_` and `-`, starting with a letter or digit), it is not a factory skill name (compared without regard to case), and `<harness skills folder>/<name>/SKILL.md` exists. The harness skills folder comes from `folders()` in `adapters/harnesses.mjs`.
+- A declaration is used when the key is one of the six, the value is a skill folder name (letters, digits, `.`, `_` and `-`, starting with a letter or digit), it is not a factory skill name (compared without regard to case), and `<harness skills folder>/<name>/SKILL.md` is a file, following symlinks. The harness skills folder comes from `folders()` in `adapters/harnesses.mjs`.
 - `check` returns `replacements`: `{ "<phase>": { "skill", "path" } }`, `path` being the full path of `SKILL.md`. It holds only used declarations and is `{}` otherwise.
 - Every other effective declaration adds one warning naming the phase, the value, the reason and that the default is used. A key outside the six warns from either map. Without a harness argument each declaration warns that it was not looked up. The Command Center that supplies the harness can be older than the setup skill; when it names no skills folder, each declaration warns so and the check still passes.
 - These warnings never fail the check and do not make `nextSteps` suggest installing a component.
