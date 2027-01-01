@@ -36,10 +36,8 @@ test('PR review maps each question id to every item it covers and replies in eac
 });
 
 test('PR review sends every thread a grouped question covers back to build', () => {
-  says('skills/pull-request/SKILL.md',
-    'reply in every thread it covers that it is going back to build',
-    'the link of every thread it covers');
-  omits('skills/pull-request/SKILL.md', "the item's link");
+  says('skills/pull-request/SKILL.md', 'the link of every thread it covers');
+  omits('skills/pull-request/SKILL.md', "the item's link", 'reply in every thread it covers that it is going back to build');
 });
 
 test('ADR 0020 and the PR review spec say one question per distinct finding', () => {
@@ -52,9 +50,8 @@ test('the Jarvis phase table and the console README say distinct finding', () =>
   says('mission-console/README.md', 'summarizes each distinct finding as a question');
 });
 
-test('the Jarvis phase table replies in every thread the answer covers when going back to build', () => {
-  says('skills/jarvis/SKILL.md', 'a reply in every thread the answer covers that it is going back to build');
-  omits('skills/jarvis/SKILL.md', 'a reply on that item that it is going back to build');
+test('the Jarvis phase table no longer replies that a thread is going back to build', () => {
+  omits('skills/jarvis/SKILL.md', 'a reply in every thread the answer covers that it is going back to build', 'a reply on that item that it is going back to build');
 });
 
 test('no restatement still asks one question per thread or comment', () => {

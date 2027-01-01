@@ -677,3 +677,45 @@ test('a blocking policy that fails beside an optional one that passes still fail
   assert.equal(observation.status, 'failed');
   assert.deepEqual(observation.failures, ['Status']);
 });
+
+const owedThread = id => ({ thread: id, author: 'dev@example.com', path: '/src/a.mjs', line: 1, since: at(20) });
+const replyAt = (id, who, minutes) => note(id, author(who), 'Reply', { publishedDate: at(minutes), lastUpdatedDate: at(minutes) });
+const fileThread = (id, comments, status = 'active') => discussion(id, status, comments, onFile('/src/a.mjs', 1));
+
+async function owedRead({ threads, owed, posted = [], account = { user: { name: 'Owner@Example.com' } } }) {
+  const stub = azStub({ threads });
+  const run = async (file, args) => {
+    if (args[0] !== 'account') return stub.run(file, args);
+    stub.calls.push([file, args]);
+    if (account instanceof Error) throw account;
+    return { stdout: JSON.stringify(account) };
+  };
+  const { review } = await reader('readAzurePr')(ORG_URL, undefined, posted, { run, owed });
+  return { answered: review.answered ?? [], accounts: stub.calls.filter(([, args]) => args[0] === 'account').length };
+}
+
+test('REPLY-33: on Azure DevOps a posted reply after the send-back answers an owed thread, whatever its status', async () => {
+  const threads = [
+    fileThread(1, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'owner@example.com', 30)], 'fixed'),
+    fileThread(2, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'owner@example.com', 15)]),
+    fileThread(3, [replyAt(1, 'dev@example.com', 10)]),
+  ];
+  const { answered } = await owedRead({ threads, owed: ['1', '2', '3'].map(owedThread), posted: ['1/2', '2/2'], account: new Error('not signed in') });
+  assert.deepEqual(answered, ['1']);
+});
+
+test('REPLY-33: on Azure DevOps the owner, matched ignoring case, settles a thread someone else opened', async () => {
+  const threads = [
+    fileThread(1, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'owner@example.com', 30)]),
+    fileThread(2, [replyAt(1, 'owner@example.com', 10), replyAt(2, 'owner@example.com', 30)]),
+    fileThread(3, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'dev@example.com', 30)]),
+  ];
+  const owed = ['1', '2', '3'].map(owedThread);
+  assert.deepEqual((await owedRead({ threads, owed })).answered, ['1']);
+  assert.deepEqual((await owedRead({ threads, owed, account: new Error('not signed in') })).answered, []);
+});
+
+test('REPLY-33: on Azure DevOps a deleted thread owes nothing, and the account is read only when something is owed', async () => {
+  assert.deepEqual((await owedRead({ threads: [], owed: [owedThread('9')] })).answered, ['9']);
+  assert.equal((await owedRead({ threads: [], owed: [] })).accounts, 0);
+});

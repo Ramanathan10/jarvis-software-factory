@@ -308,3 +308,62 @@ for (const [field, flag, last, read] of [
     assert.equal(review[flag === 'moreThreads' ? 'moreOpinions' : 'moreThreads'], false);
   });
 }
+
+const SINCE = at(20);
+const viewer = (id, minutes) => ({ ...comment(id, user('publisher'), minutes), viewerDidAuthor: true });
+const other = (id, minutes) => ({ ...comment(id, user('reviewer'), minutes), viewerDidAuthor: false });
+const owed = (id, since = SINCE) => ({ thread: id, author: 'reviewer', path: 'src/widget.mjs', line: 12, since });
+const answered = (threads, entries, options = {}, more = false) =>
+  summarize(pullRequest({ threads, more }), { owed: entries, ...options }).answered ?? [];
+
+for (const [name, state] of [['outdated', { outdated: true }], ['current', {}], ['resolved', { resolved: true }]]) {
+  test('REPLY-33: a posted reply newer than the send-back answers an owed ' + name + ' thread', () => {
+    const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 30)], state)];
+    assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), ['PRRT_a']);
+  });
+}
+
+test('REPLY-33: a posted reply from before the send-back does not answer the thread', () => {
+  const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])];
+  assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), []);
+  assert.deepEqual(answered(threads, [owed('PRRT_a', at(15))], { posted: ['C2'] }), []);
+});
+
+test('REPLY-33: with no send-back time any posted reply counts', () => {
+  const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])];
+  assert.deepEqual(answered(threads, [{ thread: 'PRRT_a' }], { posted: ['C2'] }), ['PRRT_a']);
+});
+
+test('REPLY-33: several owed threads are answered one by one', () => {
+  const threads = [
+    thread('PRRT_a', [other('A1', 10), viewer('A2', 30)], { outdated: true }),
+    thread('PRRT_b', [other('B1', 10)], { outdated: true }),
+    thread('PRRT_c', [other('C1', 10), other('C2', 30)]),
+    thread('PRRT_d', [other('D1', 10), viewer('D2', 30)]),
+  ];
+  assert.deepEqual(answered(threads, ['PRRT_a', 'PRRT_b', 'PRRT_c', 'PRRT_d'].map(id => owed(id)), { posted: ['A2', 'D2'] }), ['PRRT_a', 'PRRT_d']);
+});
+
+test('REPLY-33: the owner answering on the pull request settles a thread someone else opened, and not one the owner opened', () => {
+  assert.deepEqual(answered([thread('PRRT_a', [other('C1', 10), viewer('C2', 30)])], [owed('PRRT_a')]), ['PRRT_a']);
+  assert.deepEqual(answered([thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])], [owed('PRRT_a')]), []);
+  assert.deepEqual(answered([thread('PRRT_a', [viewer('C1', 10), viewer('C2', 30)])], [owed('PRRT_a')]), []);
+});
+
+test('REPLY-33: a deleted thread owes nothing, but only once every page of threads was read', () => {
+  assert.deepEqual(answered([], [owed('PRRT_gone')]), ['PRRT_gone']);
+  assert.deepEqual(answered([], [owed('PRRT_gone')], {}, true), []);
+});
+
+test('REPLY-33: a GitHub read asks who wrote each comment and reports the owed threads answered', async () => {
+  const data = pullRequest({ threads: [thread('PRRT_a', [other('C1', 10), viewer('C2', 30)], { outdated: true })] });
+  const queries = [];
+  const run = async (file, args) => {
+    if (args[0] === 'pr') return { stdout: JSON.stringify({ url: PR, state: 'OPEN', headRefOid: HEAD, statusCheckRollup: [] }) };
+    queries.push(args.find(arg => arg.startsWith('query=')));
+    return { stdout: JSON.stringify({ data: { repository: { pullRequest: { headRefOid: HEAD, ...data } } } }) };
+  };
+  const { review } = await watcher.readGitHubPr(PR, undefined, [], { run, owed: [owed('PRRT_a')] });
+  assert.deepEqual(review.answered, ['PRRT_a']);
+  assert.match(queries[0], /viewerDidAuthor/);
+});

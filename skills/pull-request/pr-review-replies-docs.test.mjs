@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const root = new URL('../../', import.meta.url);
+const read = path => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n');
+const flat = path => read(path).replace(/\s+/g, ' ');
+const PR = 'skills/pull-request/SKILL.md';
+
+const replies = () => {
+  const body = read(PR);
+  const start = body.indexOf('\n### Replies\n');
+  assert.ok(start >= 0, 'the pull-request skill has no ### Replies section');
+  const rest = body.slice(start + 1);
+  const end = rest.slice(4).search(/\n##+ |\n\*\*A lesson PR/);
+  return (end < 0 ? rest : rest.slice(0, end + 4)).replace(/\s+/g, ' ');
+};
+const between = (from, to) => {
+  const body = read(PR);
+  const section = body.slice(body.indexOf(from));
+  const start = section.search(new RegExp('^' + to + '\\. ', 'm'));
+  assert.ok(start >= 0, 'no step ' + to + ' in ' + from);
+  return section.slice(start).split('\n')[0];
+};
+
+test('the pull-request skill states once what a reply says', () => {
+  assert.equal(read(PR).split('\n### Replies\n').length - 1, 1);
+  const text = replies();
+  assert.match(text, /whether we agree/i);
+  assert.match(text, /what changed or why nothing did/i);
+});
+
+test('a reply never mentions the factory\'s procedure', () => {
+  const text = replies();
+  assert.match(text, /never mentions?/i);
+  for (const term of [/stages/i, /step numbers/i, /story ids/i, /event numbers/i, /handoffs/i, /worker names/i, /Command Center/]) assert.match(text, term);
+});
+
+test('no reply is posted before the owner answers or before the fix is pushed, and an owner-answered thread gets none', () => {
+  const text = replies();
+  assert.match(text, /before the owner answers/i);
+  assert.match(text, /between (their|the) answer and the push/i);
+  assert.match(text, /commit link/i);
+  assert.match(text, /resolved?/i);
+  assert.match(text, /CI need not|without waiting for CI|does not wait for CI/i);
+  assert.match(text, /thread the owner answered[^.]*no reply/i);
+});
+
+test('no shipped skill or doc tells a worker to reply that a thread is going back to build', () => {
+  const skills = readdirSync(new URL('skills/', root), { recursive: true }).map(String).filter(name => name.endsWith('.md')).map(name => 'skills/' + name.replaceAll('\\', '/'));
+  for (const path of [...skills, 'mission-console/README.md', 'docs/adr/0020-pr-review-is-a-detour-run-by-hawkeye.md']) {
+    assert.doesNotMatch(flat(path), /repl(y|ies)[^.]{0,80}going back to build|going[- ]back reply|that it becomes a follow-up story/i, path);
+  }
+});
+
+test('publishing replies right after the push, and PR review steps 2, 6 and 8 point to Replies', () => {
+  const publishing = read(PR).slice(read(PR).indexOf('### Publishing'), read(PR).indexOf('### PR review'));
+  assert.match(publishing, /git push[\s\S]*prOwed[\s\S]*Replies/);
+  for (const number of [2, 6, 8]) assert.match(between('### PR review', number), /Replies/, 'step ' + number);
+  assert.match(between('### PR review', 8), /post nothing/i);
+  assert.match(between('### PR review', 8), /`thread`/);
+});
+
+test('a lesson PR reply for separate work links the issue or says it will be handled separately', () => {
+  const lesson = read(PR).split('\n').find(line => line.startsWith('**A lesson PR.**'));
+  assert.match(lesson, /handled separately/);
+  assert.match(lesson, /issue/);
+  assert.match(lesson, /Replies/);
+});
+
+test('greploop and the Jarvis PR review row point to Replies', () => {
+  assert.match(flat('skills/greploop/SKILL.md'), /Replies/);
+  assert.doesNotMatch(flat('skills/greploop/SKILL.md'), /what changed and how it was verified/);
+  const row = read('skills/jarvis/SKILL.md').split('\n').find(line => line.startsWith('| 8. PR review'));
+  assert.match(row, /Replies/);
+});
+
+test('Jarvis staffs a CI worker when pr-ready is refused for a missing reply', () => {
+  for (const path of ['skills/jarvis/SKILL.md', 'skills/jarvis/BACKGROUND.md', 'skills/jarvis/RUNBOOK.md']) {
+    assert.match(flat(path), /missing reply/i, path);
+  }
+});

@@ -180,7 +180,7 @@ test('a PR review handoff keeps its threads on the event', t => {
 
 test('a PR review return keeps its threads on the event, with the ones going back to build', t => {
   const { store, record } = toPrReview(t);
-  const going = { ...thread, outcome: 'to-build' };
+  const going = { ...thread, outcome: 'to-build', thread: 'PRRT_1' };
   record('return-to-build', { detail: 'Rename the helper.', threads: [going, thread] });
   assert.equal(storyOf(store).phase, 'building');
   assert.equal(storyOf(store).reviewRounds, undefined);
@@ -189,7 +189,7 @@ test('a PR review return keeps its threads on the event, with the ones going bac
 
 test('a malformed thread refuses the event, naming the shape', t => {
   const { store, record } = toPrReview(t);
-  const shape = refused(/^Send threads as a list of 1 to 50, each with author, an optional path and line, comment \(its first sentence, at most 300 characters\) and outcome \(fixed, replied, needs-owner or, on return-to-build, to-build\); only a fixed thread takes commit, a hexadecimal hash\.$/);
+  const shape = refused(/^Send threads as a list of 1 to 50, each with author, an optional path and line, comment \(its first sentence, at most 300 characters\) and outcome \(fixed, replied, needs-owner or, on return-to-build, to-build\).*only a fixed thread takes commit, a hexadecimal hash\b/);
   const bad = ['x', {}, [], [null], [{ ...thread, author: '' }], [{ ...thread, author: 'a'.repeat(101) }], [{ ...thread, path: '' }], [{ ...thread, path: 7 }],
     [{ ...thread, line: 0 }], [{ ...thread, line: 3, path: undefined }], [{ ...thread, comment: '' }], [{ ...thread, comment: 'c'.repeat(301) }],
     [{ ...thread, outcome: 'done' }], [{ ...thread, outcome: undefined }], [{ ...thread, commit: 'abc1234' }], [{ ...thread, outcome: 'fixed', commit: 'not-a-hash' }],
@@ -231,4 +231,12 @@ test('the store lists every plan a story submitted, oldest first, with the event
   assert.equal(storyOf(store).plan, 'Second plan.');
   assert.throws(() => store.planVersions('missing'), { status: 404 });
   assert.throws(() => store.planVersions('../x'), { status: 400 });
+});
+
+test('REPLY-33: a thread sent back for a fix keeps its id on the event', t => {
+  const { store, record } = toPrReview(t);
+  const going = { ...thread, outcome: 'to-build', thread: 'PRRT_kwDOAbc123' };
+  const comment = { author: 'reviewer-b', comment: 'A conversation comment.', outcome: 'to-build' };
+  record('return-to-build', { detail: 'Rename the helper.', threads: [going, comment] });
+  assert.deepEqual(last(store).threads, [going, comment]);
 });
