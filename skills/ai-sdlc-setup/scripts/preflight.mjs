@@ -25,22 +25,22 @@ export const factorySkills = [
 const replaceablePhases = ['planInterview', 'testFirst', 'implementation', 'review', 'beforeAndAfter', 'diagram'];
 const skillName = /^[a-z0-9][\w.-]*$/i;
 
-function replacementProblem(phase, name, skills) {
+function replacementProblem(phase, name, skills, harness) {
   if (!replaceablePhases.includes(phase)) return 'that phase cannot be replaced';
   if (typeof name !== 'string' || !skillName.test(name)) return 'it is not a skill folder name';
   if (factorySkills.includes(name.toLowerCase())) return 'it is a factory skill';
-  if (!skills) return 'it was not looked up without a harness';
+  if (!skills) return harness ? 'an older Command Center names no skills folder for this harness' : 'it was not looked up without a harness';
   return existsSync(join(skills, name, 'SKILL.md')) ? null : `it is not installed in ${skills}`;
 }
 
 function replacementSkills(machine, repoProfile, env, harness) {
   const declared = section => (typeOf(section?.replacementSkills) === 'object' ? section.replacementSkills : {});
-  const skills = harness?.skillsFolder(env);
+  const skills = harness?.skillsFolder?.(env);
   const replacements = {};
   const warnings = [];
   for (const [phase, name] of Object.entries({ ...declared(machine), ...declared(repoProfile) })) {
     if (name === null) continue;
-    const problem = replacementProblem(phase, name, skills);
+    const problem = replacementProblem(phase, name, skills, harness);
     if (problem) warnings.push(`The replacement skill ${JSON.stringify(name)} for ${phase} is not used, because ${problem}. The default is used.`);
     else replacements[phase] = { skill: name, path: join(skills, name, 'SKILL.md') };
   }

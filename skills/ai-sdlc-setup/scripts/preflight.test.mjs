@@ -1364,6 +1364,20 @@ test('SKILLS-29 criterion 4: without a harness argument each declaration warns t
   }
 });
 
+test('SKILLS-29: a harness row from an older Command Center, with no skills folder, does not fail the check', t => {
+  const older = { ...row('claude-code'), skillsFolder: undefined };
+  const bare = skillsWorkspace(t);
+  const nothing = check(bare.repo, bare.env, checkout, older);
+  assert.deepEqual([nothing.ok, nothing.problems, nothing.replacements], [true, [], {}]);
+  const space = skillsWorkspace(t, { mine: { review: 'my-review' }, installed: ['my-review'] });
+  const result = check(space.repo, space.env, checkout, older);
+  assert.deepEqual([result.ok, result.problems, result.replacements], [true, [], {}]);
+  const added = result.warnings.filter(warning => !nothing.warnings.includes(warning));
+  assert.equal(added.length, 1, added.join('\n'));
+  assert.match(added[0], /review.*older Command Center.*default/i);
+  assert.doesNotMatch(added[0], /without a harness/);
+});
+
 test('SKILLS-29 criterion 5: replacementSkills that is a string or an array fails the check', t => {
   for (const bad of ['my-review', ['my-review']]) {
     for (const scope of ['mine', 'repos']) {
