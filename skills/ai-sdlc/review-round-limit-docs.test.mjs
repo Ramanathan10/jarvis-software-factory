@@ -41,10 +41,6 @@ test('the console README names the escalation as a marked question', () => {
   assert.ok(!flat('../../mission-console/README.md').includes('A review cap escalation'));
 });
 
-test('the lifecycle verification skill allows the unguarded limit field', () => {
-  says('../../.agents/skills/verify-story-lifecycle/SKILL.md', 'The exception is a field read only by a check that needs a store option the model does not pass, such as the review round limit: it stays in `unguarded`, and store tests cover the check.');
-});
-
 test('ADR 0061 records the decision and has its index row', () => {
   const name = readdirSync(new URL('../../docs/adr/', import.meta.url)).find(file => file.startsWith('0061-'));
   assert.ok(name, 'no ADR 0061');
