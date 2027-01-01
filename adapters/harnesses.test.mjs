@@ -15,7 +15,7 @@ import { phaseTiers, phases, tiers } from '../mission-console/roles.mjs';
 process.env.AI_SDLC_HOME = mkdtempSync(join(tmpdir(), 'factory-home-'));
 after(() => rmSync(process.env.AI_SDLC_HOME, { recursive: true, force: true }));
 
-const claudeNotes = '\n\nNotes for Claude Code:\n- When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent\'s result. This turn runs headless, and Claude Code stops a background subagent when the turn ends.';
+const claudeNotes = '\n\nNotes for Claude Code:\n- When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent\'s result. This turn runs headless, and Claude Code stops a background subagent when the turn ends.\n- Start a command that can run longer than 10 minutes, such as a whole test or mutation run, with run_in_background: true and a timeout long enough for it, up to 7200000 ms. Claude Code stops a background command at its timeout, which is 10 minutes when you set none.';
 const restricted = { permissions: 'restricted', tools: ['git', 'npm'] };
 const unrestricted = { permissions: 'unrestricted', tools: [] };
 
@@ -392,7 +392,7 @@ test('a Claude Code start ends its prompt with the notes paragraph, and a Codex 
   const env = home(t);
   const claude = fakeProgram();
   await startWorker({ harness: 'Claude Code', worktree: '.', prompt: 'kickoff for story T-1' }, { env, spawnProcess: claude.spawnProcess, settings: restricted, settleMs: 0 });
-  assert.equal(claude.calls[0].prompt, 'kickoff for story T-1\n\nNotes for Claude Code:\n- When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent\'s result. This turn runs headless, and Claude Code stops a background subagent when the turn ends.');
+  assert.equal(claude.calls[0].prompt, 'kickoff for story T-1' + claudeNotes);
   const codex = fakeProgram('{"type":"thread.started","thread_id":"0199-def"}\n');
   await startWorker({ harness: 'Codex', worktree: '.', prompt: 'kickoff for story T-1' }, { env, spawnProcess: codex.spawnProcess, settings: restricted, settleMs: 0 });
   assert.equal(codex.calls[0].prompt, 'kickoff for story T-1');

@@ -93,7 +93,7 @@ export const harnesses = {
     model: name => ['--model', name],
     env: { CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' },
     trim: phase => (phase === 'comparison' ? [] : ['--strict-mcp-config', '--tools', claudeWorkerTools]),
-    notes: ["When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent's result. This turn runs headless, and Claude Code stops a background subagent when the turn ends."],
+    notes: ["When you start a subagent with the Agent tool, pass run_in_background: false, so the call returns only with the subagent's result. This turn runs headless, and Claude Code stops a background subagent when the turn ends.", "Start a command that can run longer than 10 minutes, such as a whole test or mutation run, with run_in_background: true and a timeout long enough for it, up to 7200000 ms. Claude Code stops a background command at its timeout, which is 10 minutes when you set none."],
     models: claudeModels,
     record: ({ session, env }) => {
       const projects = join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
