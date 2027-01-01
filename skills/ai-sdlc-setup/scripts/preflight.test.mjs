@@ -1234,6 +1234,8 @@ test('PROFQ-1 criterion 4: answers prints a free-text ask as saved', t => {
   assert.equal(rowOf(json.repository, 'specDir').value, 'ask');
 });
 
+const userFolders = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+
 function skillsWorkspace(t, { mine, repos, harness = 'claude-code', installed = [] } = {}) {
   const space = workspace(t, {
     machineProfile: mine === undefined ? machine : { ...machine, replacementSkills: mine },
@@ -1241,9 +1243,8 @@ function skillsWorkspace(t, { mine, repos, harness = 'claude-code', installed = 
   });
   const user = join(space.repo, '..', 'user');
   mkdirSync(user);
-  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   const restore = () => {
-    for (const [name, value] of Object.entries(saved)) {
+    for (const [name, value] of Object.entries(userFolders)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
