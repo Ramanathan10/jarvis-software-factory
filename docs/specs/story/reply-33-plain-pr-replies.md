@@ -32,11 +32,11 @@ New `### Replies` section, the one statement of the rule:
 
 Other places point to it:
 
-- Publishing step 5: after the push, read each thread in `story.prOwed`. Skip one the owner has answered or that already has our reply since `since`. In the rest, reply as Replies says, record each id in `posted`, resolve.
+- Publishing step 5: after the push, read each thread in `story.prOwed`. Skip one the owner has answered or that already has our reply since `since`. In the rest, reply as Replies says, record each id in `posted`, resolve. Then reply to each sent-back `to-build` entry with no `thread`, which `prOwed` does not hold: read the `return-to-build` events that carry `threads` from the console database, read-only, and skip entries already answered.
 - PR review step 2: a sent-back thread still without a reply after its push gets one as Replies says.
 - Step 6: replies follow Replies. It keeps the API calls.
-- Step 8: post nothing; leave the threads unresolved; send `threads` with the `to-build` entries first, so the cap of 50 cannot drop one, each review thread carrying `thread` (GitHub's thread node id, `PRRT_...`; Azure DevOps's numeric thread id).
-- The required-pipeline paragraph: when `pr-ready` is refused for a missing reply, post it unless it is already there, record `posted`, resolve, then stay in the turn until `story.prOwed` is empty and send `pr-ready` again.
+- Step 8: post nothing; leave the threads unresolved; send `threads` with the `to-build` entries first, so the cap of 50 cannot drop one, each review thread carrying `thread` (GitHub's thread node id, `PRRT_...`; Azure DevOps's numeric thread id). A finding with no review thread (GitHub conversation comment, review body, rejecting vote) is a `to-build` entry with `author` and `comment` and no `path` or `thread`.
+- The required-pipeline paragraph: when `pr-ready` is refused for a missing reply, post it unless a reply of ours since its `since` is already there, record `posted`, resolve, then stay in the turn until `story.prOwed` is empty and send `pr-ready` again. The wait is at most ten minutes; after that, or when a reply cannot be posted, record a `question` naming each thread still owed and why.
 - Lesson PR paragraph: an answer asking for more than a small fix still becomes a follow-up story internally. The reply says it will be handled separately, linking the tracking issue when one exists.
 
 ### skills/greploop/SKILL.md, skills/jarvis/SKILL.md, RUNBOOK.md

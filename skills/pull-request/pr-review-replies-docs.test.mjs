@@ -80,3 +80,25 @@ test('Jarvis staffs a CI worker when pr-ready is refused for a missing reply', (
     assert.match(flat(path), /missing reply/i, path);
   }
 });
+
+test('publishing also replies to sent-back findings that have no thread id', () => {
+  const step = between('### Publishing', 5);
+  assert.match(step, /`to-build` entr(y|ies) (that has|with) no `thread`/);
+  assert.match(step, /`return-to-build` events/);
+  assert.match(step, /readOnly:true/);
+  assert.match(step, /[Ss]kip[^.]*answered/);
+});
+
+test('step 8 lists a finding with no review thread as a to-build entry', () => {
+  const step = between('### PR review', 8);
+  assert.match(step, /review body/);
+  assert.match(step, /rejecting vote/);
+  assert.match(step, /`author` and `comment`[^.]*no `path`/);
+});
+
+test('a CI worker counts only a reply since the send-back and does not wait without limit', () => {
+  const paragraph = read(PR).split('\n').find(line => line.includes('refused for a missing reply'));
+  assert.match(paragraph, /unless a reply of yours since its `since`/);
+  assert.match(paragraph, /ten minutes/);
+  assert.match(paragraph, /`question`[^.]*still owed/);
+});

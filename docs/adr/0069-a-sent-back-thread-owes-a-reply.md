@@ -2,7 +2,7 @@
 
 A review thread sent back for a fix gets its one reply right after the fix is pushed. A fix often makes the thread outdated, and outdated threads do not block `pr-ready`, so a missed reply went unnoticed.
 
-Each `to-build` entry of a `return-to-build` from PR review carries the thread's id. The store keeps them in `prOwed` and refuses `pr-ready` until Hawkeye reports each as answered: a posted reply, or the owner's own comment in a thread someone else opened, newer than the send-back, or the thread deleted. Only such a report removes an entry.
+Each `to-build` entry of a `return-to-build` from PR review carries the thread's id. The store keeps them in `prOwed` and refuses `pr-ready` until Hawkeye reports each as answered: a posted reply, or the owner's own comment in a thread someone else opened, newer than the send-back, or the thread deleted. Only such a report removes an entry. A finding with no thread id, such as a GitHub conversation comment or a review body, is not in `prOwed`: the publisher replies to it from the `return-to-build` events, and `pr-ready` does not check it.
 
 ## Consequences
 
