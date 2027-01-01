@@ -11,7 +11,7 @@ const PR = 'https://github.com/acme/widgets/pull/1';
 const LESSONS = ['https://github.com/acme/widgets/pull/2', 'https://github.com/acme/widgets/pull/3'];
 const HEADS = ['a'.repeat(40), 'b'.repeat(40)];
 
-export const guarded = ['mode', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
+export const guarded = ['mode', 'approved', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
 export const unguarded = ['id', 'title', 'brief', 'worktree', 'revision', 'createdAt', 'updatedAt', 'activity', 'draftPlan', 'plan', 'planSeq',
   'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh'];
 
@@ -24,8 +24,9 @@ function review(blocked) {
 
 export function abstract(story) {
   if (story.deleted) return { deleted: true };
-  const state = { ...(story.mode ? { mode: story.mode } : {}), phase: story.phase, harness: story.harness, branch: story.branch,
-    questions: story.questions.map(question => ({ id: question.id, ...(question.answer || question.withdrawn ? { answer: 'Settled.' } : {}) })) };
+  const state = { ...(story.mode ? { mode: story.mode } : {}), ...(story.approved ? { approved: true } : {}), phase: story.phase, harness: story.harness, branch: story.branch,
+    questions: story.questions.map(question => ({ id: question.id, ...(question.modeChoice ? { modeChoice: true, options: question.options } : {}),
+      ...(question.answer || question.withdrawn ? { answer: 'Settled.' } : {}) })) };
   if (story.comparisonDecision) state.comparisonDecision = story.comparisonDecision;
   if (story.worker) state.worker = story.worker.session === undefined ? { id: WORKER, sessionless: true } : { id: WORKER, ...(story.worker.turn ? { turn: { pid: story.worker.turn.pid } } : {}) };
   if (story.releasedWorker) state.releasedWorker = true;
@@ -58,7 +59,7 @@ function concrete(state) {
   const { diagramDue, ...kept } = state;
   const story = { id: ID, title: 'Story', brief: 'Brief.', worktree: '/worktrees/story', revision: 1, files: [], ...kept,
     ...(diagramDue ? { diagramRequested: 'Scope.' } : {}),
-    questions: state.questions.map(question => ({ ...question, prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 })) };
+    questions: state.questions.map(question => ({ prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0, ...question })) };
   if (state.comparisonDecision) story.questions[0].options = ['Accept', 'Request changes'];
   if (state.worker) {
     const { sessionless, ...worker } = state.worker;
@@ -146,6 +147,24 @@ export function eventInputs(evidence) {
   ];
 }
 
+export function modeInputs(evidence) {
+  const around = new Set(['question', 'answer', 'withdraw-question', 'approve', 'plan-feedback', 'assign-worker', 'release-worker', 'blocked', 'resume',
+    'return-to-build', 'return-to-testing', 'replan', 'retro-start', 'pr-review-start', 'pr-opened', 'pr-ready', 'merged']);
+  const done = { detail: 'Evidence.', command: 'node --test' };
+  return [
+    ...eventInputs(evidence).filter(([type, input]) => around.has(type) && !input.comparison),
+    ['question', { question: 'q1', modeChoice: true, prompt: 'Which mode?', options: ['Fast', 'Standard', 'Strict'], recommended: 0 }],
+    ['answer', { question: 'q1', answer: 2 }],
+    ['plan', { detail: 'Plan.', comparison: false }],
+    ...['fast', 'standard', 'strict'].map(mode => ['plan', { detail: 'Plan.', comparison: false, mode }]),
+    ['replan', { detail: 'Evidence.', mode: 'strict' }],
+    ['handoff', done],
+    ['handoff', { ...done, reviewMethod: 'adversarial' }],
+    ['handoff', { ...done, counts: { passed: 1, failed: 0 } }],
+    ['handoff', { ...done, counts: { killed: 1, total: 1 } }],
+  ];
+}
+
 export const jarvisEvents = ['jarvis-woken', 'jarvis-turn-started', 'jarvis-turn-ended'];
 
 export function jarvisInputs(evidence) {
@@ -169,6 +188,7 @@ export function explore({ open = openStore, limit = 600000, mode, inputs: choose
   const store = open(path);
   const put = raw.prepare('INSERT INTO stories VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state');
   const get = raw.prepare('SELECT state FROM stories WHERE id = ?');
+  const forget = raw.prepare('DELETE FROM events WHERE story = ?');
   const inputs = choose(evidence);
   let key = 0;
   try {
@@ -187,6 +207,7 @@ export function explore({ open = openStore, limit = 600000, mode, inputs: choose
       if (node.state.deleted) continue;
       for (const [type, input] of inputs) {
         put.run(ID, JSON.stringify(concrete(node.state)));
+        forget.run(ID);
         try {
           store.record({ ...input, story: ID, type, key: 'k' + key++, revision: 1 });
         } catch (error) {

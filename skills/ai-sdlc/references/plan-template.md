@@ -21,6 +21,8 @@ Copy this skeleton for a feature, enhancement or any change that is not a bug fi
 
 Work item: <ID or none>. Branch `<branch>`, base `<commit>`. Spec: `<spec location>`.
 
+Mode: <Fast, Standard, Strict or none> (<who chose it>). Touches risky code: <yes or no, and why>.
+
 ## Problem
 
 What is missing or wrong today, and who it affects.
@@ -53,7 +55,7 @@ What this story leaves alone, including what parallel stories own.
 
 ## Plan critique
 
-Reviewers and providers, findings, and what changed; or the limitation when no second provider ran.
+Reviewers and providers, findings, and what changed; or the limitation when no second provider ran. When the critique was skipped, say it was skipped and why.
 ```
 
 ## Bug plan
@@ -64,6 +66,8 @@ Copy this skeleton when the owner reports broken existing behaviour.
 # <ID>: <the broken behaviour, fixed, in one sentence>
 
 Work item: <ID or none>. Branch `<branch>`, base `<commit>`. Spec: `<spec location>`.
+
+Mode: <Fast, Standard, Strict or none> (<who chose it>). Touches risky code: <yes or no, and why>.
 
 ## Problem
 
@@ -105,7 +109,7 @@ What this story leaves alone, including what parallel stories own.
 
 ## Plan critique
 
-Reviewers and providers, findings, and what changed; or the limitation when no second provider ran.
+Reviewers and providers, findings, and what changed; or the limitation when no second provider ran. When the critique was skipped, say it was skipped and why.
 ```
 
 ## Context pack

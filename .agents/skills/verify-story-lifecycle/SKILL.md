@@ -32,6 +32,8 @@ A `releasedWorker` is a worker released mid-turn that still has a recorded turn.
 
 `assign-worker` may be provisional; `worker-session` fills the session once. A provisional worker is a worker with no session: the model reaches it with `assign-worker` carrying `provisional: true`, and `worker-session` is accepted only for the current assignment while its session is unset, including on a blocked or cleanup story.
 
+The main exploration creates a story with no mode and sends no mode input. `modeInputs` drives a second, small exploration for a mode set while planning, with the evidence each mode's handoffs need: every mode still reaches `closed`, an approved mode only rises to `strict`, and `replan` to Strict leaves no mode question open. It needs no `SF_MODEL_CHECK`. Adding the mode inputs to the main exploration would repeat its pull request states once per mode, past the state limit. A new guard that reads `mode` needs its events in `modeInputs`. `explore` deletes the story's events before each write, so a guard that reads history, such as the approval of a story stored without `approved`, sees none; `store.test.mjs` covers it.
+
 ## Run it
 
 ```
@@ -66,7 +68,7 @@ Never weaken a property to make a change pass. If the change is meant to alter t
 - `artifact` with one valid evidence file. File validation is covered by `store.test.mjs`.
 - The dashboards' lane lists in `command-center/ui/app.js` and `mission-console/console.mjs`.
 - Events after `complete-cleanup`: a deleted story refuses everything.
-- Refusing a gates `handoff` that counts failed tests: the model sends no `counts`, and `store.test.mjs` covers it.
+- Refusing a gates `handoff` that counts failed tests: the model sends no failed count above zero, and `store.test.mjs` covers it.
 - The final gate runs in publishing and the pull request is a draft until `pr-ready`: neither adds a phase, an event or a store field, so the model does not change. A story with no required pipelines opens ready, and one the host reports no checks for waits in `ci` on the store's existing `no-checks` refusal. Hawkeye counts a skipped check as completed, so the store can accept `pr-ready` over a skipped required run; the skills tell the CI worker to report it and ask the owner, and the store does not change.
 
 ## Coverage record

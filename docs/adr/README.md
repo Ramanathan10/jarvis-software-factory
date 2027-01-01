@@ -71,3 +71,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0065](0065-publishing-runs-the-affected-final-checks.md) | Publishing runs the affected final checks |
 | [0066](0066-scouting-is-the-first-step-of-planning.md) | Scouting is the first step of planning, in the planner's session |
 | [0067](0067-a-new-assignment-starts-a-new-session.md) | A new worker assignment starts a new session |
+| [0068](0068-the-mode-answer-sets-the-mode-and-approval-locks-it.md) | The mode answer sets the mode, and approval locks it |
