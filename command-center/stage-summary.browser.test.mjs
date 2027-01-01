@@ -44,7 +44,7 @@ async function until(expression, what) {
   throw new Error('Timed out waiting for ' + what);
 }
 
-function seed(dbPath, alerts) {
+function seed(dbPath, alerts, ending) {
   const store = openStore(dbPath);
   const record = (type, input = {}) => {
     const [story] = store.snapshot();
@@ -62,6 +62,18 @@ function seed(dbPath, alerts) {
     record('handoff', { detail: 'Mutation.', command: 'stryker', counts: { killed: 58, total: 60 }, summary: {} });
     record('handoff', { detail: 'Reviewed.', summary: { verdict: 'CLEAN' } });
     record('pr-opened', { url: PR, summary: { draft: true } });
+    if (ending === 'retro') {
+      record('retro-start', { detail: 'Retro before the merge.' });
+      record('handoff', { detail: 'Retro.', summary: { lessons: ['Name the test for each rule.'], followups: [] } });
+      return;
+    }
+    if (ending === 'stopped') {
+      record('assign-worker', { session: 'ci-1' });
+      const assignment = store.handover('WEB-1').story.worker.id;
+      record('turn-started', { assignment, pid: 1, log: join(root, 'turn.log') });
+      record('turn-ended', { assignment, outcome: 'failed', code: 1, detail: 'Worker turn failed (exit code 1).\n' + 'e'.repeat(300) });
+      return;
+    }
     record('pr-observed', { url: PR, observation: { head: 'a'.repeat(40), status: 'running', failedCount: 0, failures: [],
       checks: Array.from({ length: 30 }, (_, n) => ({ name: 'q'.repeat(97) + (n + 10), result: 'running' })) } });
     if (alerts) {
@@ -73,10 +85,10 @@ function seed(dbPath, alerts) {
   }
 }
 
-async function page(alerts) {
+async function page(alerts, ending) {
   const folder = mkdtempSync(join(root, 'daemon-'));
   const dbPath = join(folder, 'console.sqlite');
-  seed(dbPath, alerts);
+  seed(dbPath, alerts, ending);
   const center = await start({ port: 0, dbPath, checkout: folder, codeCheckMs: 0, models: () => ({}), adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
   centers.push(center);
   return center.url;
@@ -101,7 +113,13 @@ async function measure(url, stage, width) {
     const overlaps = blocks.slice(1).filter((rect, index) => rect.top < blocks[index].bottom - 1).map(rect => rect.name);
     const outside = [...pane.querySelectorAll('*')].filter(node => { const rect = node.getBoundingClientRect(); return rect.width && (rect.right > box.right + 1 || rect.left < box.left - 1); }).map(node => node.tagName + '.' + node.className);
     const wide = [document.scrollingElement, document.getElementById('detail-body'), pane].filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.tagName + '.' + node.className);
-    return { titles, overlaps, outside: [...new Set(outside)], wide };
+    const indented = [...pane.querySelectorAll('.stage-summary .summary-rows > li, .stage-notes .summary-rows > li')].filter(node => !node.closest('.stage-log') && node.getBoundingClientRect().left > node.closest('section').getBoundingClientRect().left + 1).map(node => node.textContent.slice(0, 40));
+    const size = node => parseFloat(getComputedStyle(node).fontSize);
+    const main = pane.querySelector('.stage-summary > h3');
+    const oversized = main ? [...pane.querySelectorAll('.stage-summary h4')].filter(node => size(node) > size(main)).map(node => node.textContent) : [];
+    const subheadings = pane.querySelectorAll('.stage-summary h4').length;
+    const stopped = pane.querySelector('.stage-stopped')?.textContent ?? '';
+    return { titles, overlaps, outside: [...new Set(outside)], wide, indented, oversized, subheadings, stopped };
   })`);
 }
 
@@ -157,3 +175,20 @@ for (const alerts of [false, true]) {
     }
   }
 }
+
+test('summary rows and notes line up under their headings', { skip }, async () => {
+  const now = await measure(await page(false), 'Writing tests', 1440);
+  assert.deepEqual(now.indented, []);
+});
+
+test('the Retro subheadings are no larger than the Summary heading', { skip }, async () => {
+  const now = await measure(await page(false, 'retro'), 'Retro', 1440);
+  assert.ok(now.subheadings > 0, 'Retro has subheadings');
+  assert.deepEqual(now.oversized, []);
+});
+
+test('a long unbroken failure line in the stopped notice fits a narrow window', { skip }, async () => {
+  const now = await measure(await page(false, 'stopped'), 'Pull request', 600);
+  assert.match(now.stopped, /^This stage stopped\./);
+  assert.deepEqual({ outside: now.outside, wide: now.wide }, { outside: [], wide: [] });
+});

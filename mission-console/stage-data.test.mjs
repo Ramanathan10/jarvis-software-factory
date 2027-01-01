@@ -506,3 +506,106 @@ test('a malformed check list is not stored', t => {
     assert.throws(observe(checks), { status: 400 }, JSON.stringify(checks).slice(0, 80));
   }
 });
+
+const says = message => error => error.status === 400 && error.message === message;
+const notTaken = (type, phase) => says('No summary or notes are taken by ' + type + ' in ' + phase + '.');
+
+function watching(t) {
+  const made = reach(t, 'publishing');
+  made.record('pr-opened', { detail: 'Opened.', url: PR });
+  let sent = 0;
+  const observe = (checks, extra) => made.store.record({ story: 'one', type: 'pr-observed', revision: storyOf(made.store).revision, key: 'watched-' + ++sent, ...observed(checks, extra) });
+  return { ...made, observe };
+}
+
+test('the store takes a list of 30 checks, skipped ones among them', t => {
+  const { store, observe } = watching(t);
+  const checks = Array.from({ length: 30 }, (_, n) => ({ name: 'c' + n, result: n ? 'passed' : 'skipped' }));
+  observe(checks);
+  assert.deepEqual(storyOf(store).prObservation.checks, checks);
+});
+
+test('one bad check or a bad count of further checks refuses the observation, saying which', t => {
+  const { store, observe } = watching(t);
+  const good = { name: 'Lint', result: 'passed' };
+  assert.throws(() => observe([good, { name: 'Tests', result: 'ok' }]), says('Supply a valid check list.'));
+  for (const moreChecks of [-1, 1.5, '2', null]) {
+    assert.throws(() => observe([good], { moreChecks }), says('Supply a valid count of further checks.'), String(moreChecks));
+  }
+  assert.equal(storyOf(store).prObservation, undefined);
+});
+
+test('a gates summary takes 8 checks or none, and one bad check among good ones refuses it', t => {
+  const made = reach(t, 'gates');
+  const good = { name: 'Lint', result: 'passed' };
+  assert.throws(() => send(made, 'gates', { summary: { checks: [good, { name: 'Types', result: 'ok' }] } }), because(/checks/));
+  const checks = Array.from({ length: 8 }, () => good);
+  send(made, 'gates', { summary: { checks } });
+  assert.deepEqual(last(made.store).summary, { checks });
+  const none = reach(t, 'gates');
+  send(none, 'gates', { summary: { checks: [] } });
+  assert.deepEqual(last(none.store).summary, { checks: [] });
+});
+
+test('a mutation summary that is not an object is refused, naming the empty shape', t => {
+  const made = reach(t, 'mutation');
+  for (const summary of [true, 7]) {
+    assert.throws(() => send(made, 'mutation', { summary }), says('Send the mutation summary with no fields: send {}. Every text field is at most 300 characters.'), String(summary));
+  }
+  assert.equal(storyOf(made.store).phase, 'mutation');
+});
+
+test('notes in the wrong shape are refused, saying what to send', t => {
+  const made = reach(t, 'testing');
+  assert.throws(() => send(made, 'testing', { summary: summaries.testing, notes: 'One.' }), says('Send notes as 0 to 3 strings of at most 300 characters each.'));
+});
+
+test('pr-opened outside publishing takes no summary', t => {
+  const made = reach(t, 'testing');
+  assert.throws(() => made.record('pr-opened', { url: PR, summary: summaries.publishing }), notTaken('pr-opened', 'testing'));
+});
+
+test('a handoff from publishing takes no summary', t => {
+  const made = reach(t, 'publishing');
+  assert.throws(() => made.record('handoff', { detail: 'Done.', summary: summaries.publishing }), notTaken('handoff', 'publishing'));
+});
+
+test('a release-worker takes a retro summary only in a retro whose pull request has merged', t => {
+  const open = walkTo(t, 'publishing');
+  open.record('pr-opened', { url: PR });
+  open.record('retro-start', { detail: 'Looking back.' });
+  open.record('assign-worker', { session: 'retro-session' });
+  assert.throws(() => open.record('release-worker', { assignment: storyOf(open.store).worker.id, detail: 'Released.', summary: summaries.retro }), notTaken('release-worker', 'retro'));
+  const waiting = reach(t, 'retro');
+  waiting.record('lesson-pr', { by: 'jarvis', url: 'https://github.com/acme/skills/pull/31' });
+  waiting.record('handoff', { detail: 'Lessons filed.' });
+  assert.equal(storyOf(waiting.store).phase, 'lessons');
+  waiting.record('assign-worker', { session: 'later-session' });
+  assert.throws(() => waiting.record('release-worker', { assignment: storyOf(waiting.store).worker.id, detail: 'Released.', summary: summaries.retro }), notTaken('release-worker', 'lessons'));
+});
+
+test('a return from PR review keeps the feedback summary', t => {
+  const made = reach(t, 'pr-review');
+  made.record('return-to-build', { detail: 'Fix.', summary: summaries['pr-review'] });
+  assert.deepEqual(last(made.store).summary, summaries['pr-review']);
+  assert.equal(storyOf(made.store).phase, 'building');
+});
+
+test('a hash that starts with a digit and an event number written without one space are refused', t => {
+  const made = reach(t, 'testing');
+  for (const text of ['Head 1234abc passed.', 'See event22629.', 'See event  7.', 'Approved at seq#7.']) {
+    assert.throws(() => send(made, 'testing', { summary: summaries.testing, notes: [text] }), because(/hashes and event numbers/), text);
+  }
+});
+
+test('reusedPass is kept on a mutation handoff and refused anywhere else', t => {
+  const { store, record } = toGates(t);
+  const reusedPass = 'b'.repeat(40);
+  const refusal = says('Only a mutation handoff takes reusedPass.');
+  assert.throws(() => record('handoff', { detail: 'Gates passed.', command: 'npm test', reusedPass }), refusal);
+  assert.equal(storyOf(store).phase, 'gates');
+  record('handoff', { detail: 'Gates passed.', command: 'npm test' });
+  record('handoff', { detail: 'Unchanged.', command: 'npx stryker run', reusedPass });
+  assert.equal(last(store).reusedPass, reusedPass);
+  assert.equal(storyOf(store).phase, 'review');
+});

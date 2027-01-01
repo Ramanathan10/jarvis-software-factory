@@ -444,50 +444,46 @@ const summaryShapes = {
 function summaryPhase(story, type) {
   const { phase } = story;
   if (type === 'pr-opened') return phase === 'publishing' ? phase : undefined;
-  if (type === 'release-worker') return phase === 'retro' && story.retro?.mergedAt ? phase : undefined;
-  if (type === 'handoff') return Object.hasOwn(summaryShapes, phase) && !['returned', 'publishing'].includes(phase) ? phase : undefined;
+  if (type === 'release-worker') return phase === 'retro' && story.retro.mergedAt ? phase : undefined;
+  if (type === 'handoff') return Object.hasOwn(summaryShapes, phase) && phase !== 'publishing' ? phase : undefined;
   if (type === 'return-to-build') return { gates: 'gates', review: 'returned', 'pr-review': 'pr-review' }[phase];
-  if (type === 'return-to-testing') return ['gates', 'mutation'].includes(phase) ? phase : undefined;
-  return undefined;
+  return ['gates', 'mutation'].includes(phase) ? phase : undefined;
 }
 
 const TRACE = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,64}\b|\b(?:event|seq)\s*#?\d+/i;
-const stringsIn = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
+const stringsIn = value => typeof value === 'string' ? [value] : typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
 
 function summaryOf(story, input) {
   const { type, summary, notes } = input;
   if (summary === undefined && notes === undefined) return {};
   const phase = summaryPhase(story, type);
-  requireThat(type === 'plan' ? summary === undefined : phase !== undefined,
+  requireThat(type === 'plan' || phase !== undefined,
     'No summary or notes are taken by ' + type + ' in ' + story.phase + '.');
   if (summary !== undefined) {
     const { shape, words, also } = summaryShapes[phase];
     requireThat(record(summary, shape) && (!also || also(summary)),
       'Send the ' + story.phase + ' summary with ' + words + '. Every text field is at most ' + LINE + ' characters.');
-    requireThat(summary.verdict !== 'ACCEPTED' || input.findings?.length > 0, 'An ACCEPTED verdict lists the findings left open in findings.');
+    requireThat(summary.verdict !== 'ACCEPTED' || input.findings, 'An ACCEPTED verdict lists the findings left open in findings.');
   }
   if (notes !== undefined) {
     requireThat(summary !== undefined || type === 'plan', 'Send notes only with a summary.');
     requireThat(lines(0, 3)(notes), 'Send notes as 0 to 3 strings of at most ' + LINE + ' characters each.');
   }
-  const sent = [summary, notes, ...(summary === undefined ? [] : [input.notRun, input.findings?.map(item => item?.summary)])];
+  const sent = [summary, notes, input.notRun, input.findings?.map(item => item.summary)];
   requireThat(!stringsIn(sent).some(value => TRACE.test(value)),
     'Leave commit hashes and event numbers out of summary and notes text, and out of the notRun and findings sent with them. Put them in detail.');
-  return { ...(summary === undefined ? {} : { summary }), ...(notes === undefined ? {} : { notes }) };
+  return { summary, notes };
 }
 
 function stageData(story, input) {
-  const { type } = input;
-  const ending = ['handoff', 'return-to-build'].includes(type);
-  const counted = ending || type === 'return-to-testing';
-  if (input.reusedPass !== undefined && ending) {
-    requireThat(type === 'handoff' && story.phase === 'mutation', 'Only a mutation handoff takes reusedPass.');
+  if (input.reusedPass !== undefined) {
+    requireThat(story.phase === 'mutation', 'Only a mutation handoff takes reusedPass.');
     requireThat(validHead(input.reusedPass), 'Send the full commit SHA of the previous passing mutation check.');
     requireThat(input.counts === undefined && input.notRun === undefined, 'Report reusedPass alone without counts or notRun.');
   }
   const data = {
-    ...(ending ? { reusedPass: input.reusedPass, findings: findingsOf(story, input), threads: threadsOf(story, input) } : {}),
-    ...(counted ? { counts: countsOf(story, input), notRun: notRunOf(story, input) } : {}),
+    reusedPass: input.reusedPass, findings: findingsOf(story, input), threads: threadsOf(story, input),
+    counts: countsOf(story, input), notRun: notRunOf(story, input),
     ...summaryOf(story, input),
   };
   return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));

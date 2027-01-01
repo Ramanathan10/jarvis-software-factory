@@ -836,3 +836,244 @@ test('a stage whose turn failed says it stopped, and never shows the failed mess
     }, [{ at: at(-2), text: limit }]);
   }
 });
+
+const planned = (id, ...versions) => chain(id, versions.flatMap((text, index) => [
+  ['planning', 'plan', { plan: text }], ['approval', index === versions.length - 1 ? 'approve' : 'plan-feedback', {}, false],
+]), 'testing', { plan: versions.at(-1), questions: [] });
+
+test('an approved plan with one version is not numbered, and a version with the same text is not repeated as history', async () => {
+  await render(planned('SUM-26', 'The only plan.'), 'Plan', async () => {
+    assert.match(inPane('plan-outcome')[0].textContent, /^Approved /);
+  });
+  await render(planned('SUM-27', 'Same plan.', 'Same plan.'), 'Plan', async () => {
+    assert.equal(history().length, 0);
+    assert.equal(pane().textContent.split('Same plan.').length, 2);
+  });
+});
+
+test('a plan that was sent back shows no notes from the rejected version while the planner works', async () => {
+  const made = chain('SUM-28', [['planning', 'plan', { plan: 'Draft one.', notes: ['Rejected note.'] }], ['approval', 'plan-feedback', {}, false]], 'planning', { questions: [] });
+  await render(made, 'Plan', async () => {
+    assert.ok(!titles().includes('Notes'));
+    assert.ok(!shown().includes('Rejected note.'));
+  });
+});
+
+test('a review sent back with concerns words the verdict and shows each severity and kind', async () => {
+  await render(chain('SUM-29', [['review', 'return-to-build', { summary: { verdict: 'CONCERNS' }, findings: [found[0], found[1]] }]], 'building'), 'Review', async () => {
+    assert.match(shown(), /Verdict: Concerns/);
+    assert.match(row(found[0].summary)[0].textContent, /^Bug high /);
+    assert.match(row(found[1].summary)[0].textContent, /^Test gap unrated /);
+    assert.ok(!/\b0 (critical|high|medium|low|unrated)/.test(shown()), shown());
+    assert.ok(buttonIn(pane(), 'View the changes side by side'));
+  });
+});
+
+test('a finding stays open while only other stages have passed since the review', async () => {
+  const made = chain('SUM-30', [['review', 'return-to-build', { summary: { verdict: 'BLOCK' }, findings: [found[0]] }], ['building', 'handoff']], 'gates');
+  await render(made, 'Review', async () => {
+    assert.match(row(found[0].summary)[0].textContent, /\bOpen$/);
+  });
+});
+
+test('two findings in one file are two findings, and a finding keeps the severity it was first listed with', async () => {
+  const other = { kind: 'bug', path: found[0].path, summary: 'The footer repeats.', severity: 'low' };
+  const { severity, ...unrated } = found[0];
+  const made = chain('SUM-31', [
+    ['review', 'return-to-build', { summary: { verdict: 'BLOCK' }, findings: [found[0], other] }], ['building', 'handoff'],
+    ['review', 'return-to-build', { summary: { verdict: 'BLOCK' }, findings: [unrated] }],
+  ], 'building');
+  await render(made, 'Review', async () => {
+    assert.match(shown(), /2 findings: 1 high, 1 low/);
+    assert.match(row(found[0].summary)[0].textContent, /^Bug high /);
+    assert.equal(row(other.summary).length, 1);
+  });
+});
+
+const acceptedThen = (id, ...last) => chain(id, [
+  ['review', 'handoff', { summary: { verdict: 'ACCEPTED' }, findings: [found[0]] }],
+  ['publishing', 'return-to-build'], ['building', 'handoff'], ['review', ...last],
+], 'building');
+
+test('an accepted finding is not fixed until a later review passes without it', async () => {
+  await render(acceptedThen('SUM-32', 'return-to-build', { summary: { verdict: 'BLOCK' }, findings: [found[2]] }), 'Review', async () => {
+    assert.ok(!row(found[0].summary)[0].textContent.includes('Fixed'));
+  });
+  await render(acceptedThen('SUM-33', 'handoff', { summary: { verdict: 'CLEAN' } }), 'Review', async () => {
+    assert.match(row(found[0].summary)[0].textContent, /Fixed$/);
+  });
+});
+
+test('two endings recorded at the same instant are read in the order they were recorded', async () => {
+  const made = chain('SUM-34', [['testing', 'handoff', { summary: tests }], ['red', 'handoff', { summary: red }, false]], 'building');
+  const first = made.history.find(item => item.detail.endsWith('(0).')).at;
+  made.history = made.history.map(item => item.detail.endsWith('(1).') ? { ...item, at: first } : item);
+  await render(made, 'Writing tests', async () => {
+    assert.ok(shown().includes(red.reason), shown());
+    assert.ok(shown().includes(tests.covers), shown());
+  });
+});
+
+test('a summary still shows when the history holds only the event that carries it', async () => {
+  const summary = { touches: 'The export menu.', finding: 'One owner.', risks: 'None known.' };
+  const made = chain('SUM-35', [['scout', 'handoff', { summary }]], 'planning');
+  made.story.events = [made.history[0]];
+  await render({ story: made.story, history: [] }, 'Scouting', async () => {
+    assert.ok(titles().includes('Summary'), titles().join(', '));
+    assert.ok(shown().includes(summary.touches));
+  });
+});
+
+test('Writing tests leaves out absent coverage gaps and test types with no tests', async () => {
+  const unit = { new: 2, updated: 0, types: { unit: 2, integration: 0, e2e: 0, docs: 0 }, covers: 'The writer.' };
+  await render(writing('SUM-36', unit, red, []), 'Writing tests', async () => {
+    assert.match(shown(), /2 unit/);
+    assert.ok(!/Not covered|0 integration|0 end-to-end|0 documentation/.test(shown()), shown());
+    for (const item of walk(pane()).filter(node => node.tag === 'li')) assert.notEqual(item.textContent, '', 'no empty row');
+  });
+});
+
+test('Implementation links the files changed in the pull request, and one check is listed on its own', async () => {
+  await render(chain('SUM-37', [['building', 'handoff', { summary: { changed: ['One change.'] } }]], 'gates', { pr }), 'Implementation', async () => {
+    assert.ok(walk(pane()).some(node => node.tag === 'a' && node.textContent === 'Files changed in the pull request'));
+  });
+  await render(published('SUM-38', [opened], 'ci', { prObservation: seen([ci[0]]) }), 'Pull request', async () => {
+    assert.match(row(ci[0].name)[0]?.textContent ?? '', /passed/);
+  });
+  await render(published('SUM-39', [opened], 'ci', { prObservation: { ...seen(ci), moreChecks: 2 } }), 'Pull request', async () => {
+    assert.equal(row('2 more checks').length, 1);
+  });
+});
+
+test('Pull request shows required runs, the merge conflict, the captures button and the changes button', async () => {
+  const run = { name: 'Nightly', head: 'c'.repeat(40), result: 'passed', url: 'https://ci.example.com/1', id: 1 };
+  const artifacts = [{ id: 'b', kind: 'before', path: '/e/menu-before.png', caption: 'Menu before', at: at(-399) }, { id: 'a', kind: 'after', path: '/e/menu-after.png', caption: 'Menu after', at: at(-398) }];
+  const made = published('SUM-40', [opened], 'ci', { requiredPipelines: ['Nightly'], pipelineRuns: [run], artifacts, prObservation: { ...seen(ci), merge: 'conflicting' } });
+  await render(made, 'Pull request', async () => {
+    assert.match(shown(), /Nightly: passed · link/);
+    assert.match(shown(), /Merge conflict with main/);
+    assert.ok(buttonIn(pane(), 'View before and after'));
+    assert.ok(buttonIn(pane(), 'View the changes side by side'));
+  });
+});
+
+const summaryText = () => inPane('stage-summary')[0].textContent;
+
+test('Pull request counts one open question as waiting on the owner', async () => {
+  const questions = [{ id: 'one', prompt: 'Which?', options: ['A', 'B'], recommended: 0 }];
+  await render(published('SUM-41', [opened], 'ci', { questions }), 'Pull request', async () => {
+    assert.match(summaryText(), /Waiting on you: answer 1 question/);
+  });
+});
+
+test('a merge known from Hawkeye or from the retro record reads Merged, with no changes left waiting', async () => {
+  const review = { changesRequested: ['reviewer-a'] };
+  for (const [id, extra] of [['SUM-42', { prObservation: { ...seen(ci), status: 'merged', review } }], ['SUM-43', { retro: { mergedAt: at(-1) }, prObservation: { ...seen(ci), review } }]]) {
+    await render(published(id, [opened], 'retro', extra), 'Pull request', async () => {
+      assert.match(summaryText(), /State: Merged/);
+      assert.match(summaryText(), /Waiting on you: Nothing/);
+    });
+  }
+});
+
+test('a pull request opened again as a draft is not ready because an earlier one was', async () => {
+  const made = published('SUM-44', [opened, ['ci', 'pr-ready'], ['merge', 'return-to-build'], ['building', 'handoff'], opened], 'ci');
+  await render(made, 'Pull request', async () => assert.match(summaryText(), /State: Draft/));
+});
+
+test('a return from PR review drops the Pull request summary', async () => {
+  const made = published('SUM-45', [opened, ['ci', 'handoff'], ['pr-review', 'return-to-build', { summary: { feedback: 'Rename it.' } }]], 'building', { prReview: { completedAt: at(-1) } });
+  await render(made, 'Pull request', async () => assert.ok(!titles().includes('Summary'), titles().join(', ')));
+});
+
+test('PR review counts only the outcomes it had and links the pull request', async () => {
+  const made = published('SUM-46', [['pr-review', 'handoff', { summary: { feedback: 'One import.' }, threads: [fixed] }]], 'ci', { prReview: { completedAt: at(-1) } });
+  await render(made, 'PR review', async () => {
+    assert.match(shown(), /1 fixed/);
+    assert.ok(!/\b0 /.test(shown()), shown());
+    assert.ok(walk(pane()).some(node => node.tag === 'a' && node.getAttribute('href') === pr));
+  });
+});
+
+test('Retro gives each lesson pull request its state, and says there is nothing only when there is nothing', async () => {
+  const none = { lessons: [], followups: [] };
+  const lessonPr = { url: 'https://github.com/acme/skills/pull/31', at: at(-380), observation: { status: 'merged' } };
+  await render(chain('SUM-47', [['retro', 'handoff', { summary: none }]], 'lessons', { retro: { mergedAt: at(-400), lessonPrs: [lessonPr] } }), 'Retro', async () => {
+    assert.match(row(lessonPr.url)[0].textContent, / · merged$/);
+    assert.ok(!shown().includes('No lessons or follow-ups.'));
+  });
+  await render(chain('SUM-48', [['retro', 'handoff', { summary: none }]], 'lessons', { retro: { mergedAt: at(-400) } }), 'Retro', async () => {
+    assert.ok(shown().includes('No lessons or follow-ups.'));
+  });
+});
+
+test('reopening the Stage log does not repeat the messages, and it prints no stray values', async () => {
+  await render(writing('SUM-49'), 'Writing tests', async () => {
+    const once = await stageLog();
+    const log = inPane('stage-log')[0];
+    log.open = false;
+    dispatch(log, 'toggle');
+    log.open = true;
+    dispatch(log, 'toggle');
+    await settle();
+    assert.equal(log.textContent, once);
+    assert.equal(walk(log).filter(node => node.classes().includes('stage-said')).length, 1);
+    const stray = walk(log).flatMap(node => node.children).filter(child => child === false || child === null || child === undefined);
+    assert.deepEqual(stray, [], 'a browser prints these as words');
+  });
+});
+
+test('a summarised stage keeps the captures it took', async () => {
+  const artifacts = [{ id: 's', kind: 'before', path: '/e/scout-before.png', caption: 'As found', at: at(-395) }];
+  const summary = { touches: 'The menu.', finding: 'One owner.', risks: 'None known.' };
+  await render(chain('SUM-50', [['scout', 'handoff', { summary }]], 'planning', { artifacts }), 'Scouting', async () => {
+    assert.ok(titles().includes('Captured here'), titles().join(', '));
+  });
+});
+
+test('the Gates log keeps the mutation note', async () => {
+  await render(gated('SUM-51', { counts: { passed: 1, failed: 0 } }, { counts: { killed: 1, total: 1 } }), 'Gates', async () => {
+    const log = await stageLog();
+    assert.match(log, /Mutation[^]*after event 9 \(1\)\./);
+  });
+});
+
+test('a review with findings and no summary does not repeat them as a closing note', async () => {
+  await render(chain('SUM-52', [['review', 'return-to-build', { findings: [found[0]] }]], 'building'), 'Review', async () => {
+    assert.ok(shown().includes(found[0].summary));
+    assert.ok(!titles().includes('Closing note'), titles().join(', '));
+  }, []);
+});
+
+const listed = () => walk(pane()).filter(node => node.tag === 'li').map(node => node.textContent);
+const onOneLine = (...lines) => {
+  const items = listed();
+  for (const line of lines) assert.ok(items.includes(line), 'expected one list item "' + line + '" in ' + JSON.stringify(items));
+};
+
+test('Scout puts each label and its value in one list item', async () => {
+  const summary = { touches: 'The export menu.', finding: 'One component owns it.', risks: 'Long notes may split.' };
+  await render(chain('ROW-1', [['scout', 'handoff', { summary }]], 'planning'), 'Scouting', async () => {
+    onOneLine('Touches: The export menu.', 'Main finding: One component owns it.', 'Risks: Long notes may split.');
+  });
+});
+
+test('Writing tests puts the red result and its reason in one list item', async () => {
+  for (const [id, asExpected, label] of [['ROW-2', true, 'Red run failed as expected'], ['ROW-3', false, 'Red run did not fail as expected']]) {
+    await render(writing(id, tests, { asExpected, reason: red.reason }), 'Writing tests', async () => {
+      onOneLine(label + ': ' + red.reason, 'Covers: ' + tests.covers, 'Not covered: ' + tests.notCovered);
+    });
+  }
+});
+
+test('Review puts the verdict label and its value in one list item', async () => {
+  await render(chain('ROW-4', [['review', 'handoff', { summary: { verdict: 'CLEAN' } }]], 'publishing'), 'Review', async () => {
+    onOneLine('Verdict: Clean');
+  });
+});
+
+test('Pull request puts the state and what waits on the owner in one list item each', async () => {
+  await render(published('ROW-5', [opened], 'ci'), 'Pull request', async () => {
+    onOneLine('State: Draft', 'Waiting on you: Nothing');
+  });
+});

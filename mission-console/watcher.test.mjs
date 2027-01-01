@@ -333,3 +333,32 @@ test('a long check list keeps 30 checks, never dropping a failure, and counts th
   assert.ok(summary.checks.every(check => check.name.length <= 100));
   assert.equal(summary.failedCount, 2);
 });
+
+test('skipped checks sort last, and a full list of 30 counts no extra checks', () => {
+  const summary = checksOf([run('a skipped', 'SKIPPED'), run('b running', null, 'IN_PROGRESS'), run('c passed', 'SUCCESS'), run('d failed', 'FAILURE')]);
+  assert.deepEqual(summary.checks.map(check => check.result), ['failed', 'passed', 'running', 'skipped']);
+  const full = checksOf(Array.from({ length: 30 }, (_, n) => run('check ' + n, 'SUCCESS')));
+  assert.equal(full.checks.length, 30);
+  assert.ok(!('moreChecks' in full));
+});
+
+test('a check with no name is not listed, and names are trimmed', () => {
+  assert.ok(!('checks' in checksOf([])));
+  const nameless = checksOf([null, run(undefined, 'FAILURE'), run('   ', 'FAILURE')]);
+  assert.ok(!('checks' in nameless));
+  assert.deepEqual(nameless.failures, []);
+  assert.equal(nameless.failedCount, 2);
+  assert.deepEqual(checksOf([run('  Lint  ', 'FAILURE')]).checks, [{ name: 'Lint', result: 'failed' }]);
+});
+
+test('the failure list holds the first ten failed names in order, each at most 160 characters', () => {
+  const names = Array.from({ length: 12 }, (_, n) => 'failed ' + String(n).padStart(2, '0'));
+  assert.deepEqual(checksOf([...names].reverse().map(name => run(name, 'FAILURE'))).failures, names.slice(0, 10));
+  assert.deepEqual(checksOf([run('n'.repeat(200), 'FAILURE')]).failures, ['n'.repeat(160)]);
+});
+
+test('Azure DevOps lists its failed policy types in name order', () => {
+  const policy = type => ({ status: 'rejected', configuration: { type: { displayName: type } } });
+  const data = { status: 'active', lastMergeSourceCommit: { commitId: HEAD } };
+  assert.deepEqual(watcher.summarizeAzureChecks(data, [policy('Status'), policy('Build')]).failures, ['Build', 'Status']);
+});

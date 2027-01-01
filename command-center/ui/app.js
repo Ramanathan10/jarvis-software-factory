@@ -1546,7 +1546,7 @@ function recordedOf(stage, events) {
   const visit = latestVisit(events, stage);
   if (stage === 'planning') {
     const plan = visit.findLast(event => ['plan', 'plan-feedback', 'replan'].includes(event.type));
-    return plan?.type === 'plan' ? [plan] : [];
+    return plan ? [plan] : [];
   }
   return stageById(stage).phases.flatMap(phase => visit.findLast(event => event.before === phase && event.summary) ?? []);
 }
@@ -1555,7 +1555,7 @@ const rows = (...items) => {
   const shown = items.flat().filter(Boolean);
   return shown.length > 0 && el('ul', { class: 'summary-rows' }, shown.map(item => el('li', {}, item)));
 };
-const labelled = (label, text) => text && [el('b', {}, label + ': '), text];
+const labelled = (label, text) => text && el('span', {}, el('b', {}, label + ': '), text);
 
 function gateRows(events) {
   const visit = latestVisit(events, 'gates');
