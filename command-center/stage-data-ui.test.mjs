@@ -313,7 +313,7 @@ test('once a reopened plan is approved, the approved plan leads and the reason i
     assert.equal(headings()[0], 'Approved plan');
     assert.ok(inPane('plan-approved')[0].textContent.includes('Third plan.'));
     assert.equal(inPane('stage-return').length, 0);
-    assert.equal(pane().textContent.split('The scope grew.').length, 2 + inPane('stage-log')[0].textContent.split('The scope grew.').length - 1);
+    assert.ok(!outsideOf(pane()).includes('The scope grew.'));
     assert.equal(history()[0].querySelector('summary').textContent, 'How the plan evolved · 2 earlier versions');
   });
 });
@@ -514,4 +514,325 @@ test('a reused mutation pass identifies its original commit instead of showing o
     assert.equal(inPane('stage-counts')[1].textContent, 'Mutation passed · unchanged since bbbbbbbbbbbb');
     assert.ok(!railRow('Gates').classes().includes('not-run'));
   });
+});
+
+const chain = (id, list, current, extra = {}) => {
+  const phaseAfter = index => list[index + 1]?.[0] ?? current;
+  const history = [event(-400, 'create', list[0][0], 'Created.')];
+  const steps = [];
+  list.forEach(([phase, type, data = {}, worker = true], index) => {
+    const from = -400 + index * 10;
+    steps.push(step(phase, from, part(from, 'working')));
+    if (worker) history.push(event(from + 1, 'assign-worker', phase, 'Assigned.', { worker: { id: id + '-w' + index, role: 'tester' } }));
+    history.push(event(from + 10, type, phaseAfter(index), 'Handed off at abc1234def after event 9 (' + index + ').', data));
+  });
+  const end = -400 + list.length * 10;
+  steps.push(step(current, end, part(end, 'working')));
+  return {
+    story: { ...base, id, title: 'Summaries ' + id, brief: 'Brief.', phase: current, createdAt: at(-400), plan: 'The whole plan.', events: [],
+      timeline: { start: at(-400), end: null, steps }, ...extra },
+    history: history.map((item, index) => ({ seq: index + 1, ...item })).reverse(),
+  };
+};
+const said = 'Agent closing words: released the assignment at abc1234def.';
+const render = async ({ story, history }, stage, run, turns = [{ at: at(-1), text: said }]) => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async url => String(url).startsWith('/api/message') ? reply({ turns, running: false }) : realFetch(url);
+  try { await open(story, history, stage, async () => { await settle(); await run(); }); }
+  finally { globalThis.fetch = realFetch; }
+};
+const outsideOf = node => typeof node !== 'object' ? String(node) : node.classes().includes('stage-log') ? '' : node.children.map(outsideOf).join(' ');
+const shown = () => outsideOf(pane()).replace(/\s+/g, ' ');
+const titles = () => {
+  const found = [];
+  const visit = node => {
+    if (!node || typeof node !== 'object' || node.classes().includes('stage-log')) return;
+    if (['h3', 'h4'].includes(node.tag)) found.push(node.textContent);
+    node.children.forEach(visit);
+  };
+  visit(pane());
+  return found;
+};
+const stageLog = async () => {
+  const log = inPane('stage-log')[0];
+  assert.ok(log, 'the pane has a Stage log');
+  assert.ok(!log.hasAttribute('open'), 'the Stage log starts collapsed');
+  log.setAttribute('open', '');
+  log.open = true;
+  dispatch(log, 'toggle');
+  await settle();
+  return log.textContent;
+};
+const inOrder = (text, ...marks) => {
+  const places = marks.map(mark => text.indexOf(mark));
+  assert.ok(places.every((place, index) => place >= 0 && (!index || place > places[index - 1])), 'expected in order: ' + marks.join(' | ') + ' in ' + text);
+};
+const summarised = async (notes = true) => {
+  const heads = titles();
+  assert.equal(heads.filter(title => title === 'Summary').length, 1, 'one Summary heading in ' + heads.join(', '));
+  assert.equal(heads.includes('Notes'), notes, 'Notes heading in ' + heads.join(', '));
+  if (notes) assert.ok(heads.indexOf('Summary') < heads.indexOf('Notes'));
+  assert.ok(!heads.includes('What the agent said'));
+  const text = shown();
+  assert.ok(!/abc1234|event 9|Agent closing words/.test(text), 'the summary area shows only recorded fields: ' + text);
+  const children = pane().children;
+  assert.ok(children.at(-1) === inPane('stage-log')[0], 'the Stage log comes last');
+};
+const row = text => walk(pane()).filter(node => ['li', 'tr'].includes(node.tag) && node.textContent.includes(text));
+const note = 'The README still names macOS.';
+const tests = { new: 16, updated: 3, types: { unit: 7, integration: 8, e2e: 3, docs: 1 }, covers: 'Choosing affected scenarios.', notCovered: 'The CI workflow stays unchanged.' };
+const red = { asExpected: true, reason: 'The rule does not exist yet.' };
+const writing = (id, summary = tests, redSummary = red, notes = [note]) => chain(id, [
+  ['testing', 'handoff', { summary }], ['red', 'handoff', { summary: redSummary, ...(notes ? { notes } : {}) }],
+], 'building', { questions: [{ id: 'lane', prompt: 'Which lane?', options: ['A', 'B'], recommended: 0, answer: 'Lane A' }] });
+
+test('Writing tests shows the counts, types, coverage and red result, then notes, then the log', async () => {
+  const made = writing('SUM-1');
+  made.history.splice(-2, 0, { seq: 50, ...event(-398, 'question', 'testing', 'Which lane?') });
+  await render(made, 'Writing tests', async () => {
+    await summarised();
+    const text = shown();
+    for (const pattern of [/19 tests/i, /16 new/i, /3 updated/i, /7 unit/i, /8 integration/i, /3 end-to-end/i, /1 documentation/i, /as expected/i]) assert.match(text, pattern);
+    for (const value of [tests.covers, tests.notCovered, red.reason, note]) assert.ok(text.includes(value), value);
+    inOrder(text, 'Summary', tests.covers, 'Notes', note);
+    assert.ok(!titles().includes('Verify red'));
+    assert.ok(!titles().includes('Questions and answers'), 'answered questions move into the log');
+    const log = await stageLog();
+    for (const value of ['Agent closing words', 'Verify red', 'Lane A', 'abc1234def']) assert.ok(log.includes(value), value + ' is in the log');
+  });
+});
+
+test('a red run that did not fail as expected says so, and no notes means no Notes heading', async () => {
+  const { notCovered, ...covered } = tests;
+  await render(writing('SUM-2', covered, { asExpected: false, reason: 'It failed to load.' }, []), 'Writing tests', async () => {
+    await summarised(false);
+    assert.match(shown(), /not [^.]*as expected|unexpected/i);
+    assert.ok(shown().includes('It failed to load.'));
+  });
+});
+
+test('a harness with no readable message shows the same summary, and the log keeps the closing note', async () => {
+  await render(writing('SUM-3'), 'Writing tests', async () => {
+    await summarised();
+    assert.ok(shown().includes(tests.covers));
+    assert.match(await stageLog(), /Closing note/);
+  }, []);
+});
+
+test('Scout shows what the change touches, the main finding and the risks', async () => {
+  const summary = { touches: 'The export menu.', finding: 'One component owns it.', risks: 'Long notes may split.' };
+  await render(chain('SUM-4', [['scout', 'handoff', { summary }]], 'planning'), 'Scouting', async () => {
+    await summarised(false);
+    for (const value of Object.values(summary)) assert.ok(shown().includes(value), value);
+  });
+});
+
+test('Plan shows the whole plan open, then notes, then the log, with no Summary heading', async () => {
+  for (const [id, notes] of [['SUM-5', ['The planner chose one export per note.']], ['SUM-6', undefined]]) {
+    const made = chain(id, [['planning', 'plan', { plan: '## Design\n\nExport one note.', ...(notes ? { notes } : {}) }], ['approval', 'approve', {}, false]], 'testing',
+      { plan: '## Design\n\nExport one note.', questions: [] });
+    await render(made, 'Plan', async () => {
+      const heads = titles();
+      assert.ok(!heads.includes('Summary'));
+      assert.ok(!heads.includes('What the agent said'), 'the message is in the log: ' + heads.join(', '));
+      assert.equal(heads.includes('Notes'), Boolean(notes));
+      const plan = walk(pane()).find(node => node.classes().includes('md') && node.textContent.includes('Export one note.'));
+      assert.equal(plan.closest('details'), null, 'the plan is open without a click');
+      if (notes) inOrder(shown(), 'Export one note.', 'Notes', notes[0]);
+      assert.equal(pane().children.at(-1), inPane('stage-log')[0]);
+      assert.match(await stageLog(), /Agent closing words/);
+    });
+  }
+});
+
+test('Implementation shows what changed in behaviour above the files changed', async () => {
+  const changed = ['The menu offers an export.', 'Long notes break between lines.'];
+  await render(chain('SUM-7', [['building', 'handoff', { summary: { changed } }]], 'gates'), 'Implementation', async () => {
+    await summarised(false);
+    inOrder(shown(), changed[0], changed[1], 'Files changed');
+  });
+});
+
+const checks = [{ name: 'Lint', result: 'passed' }, { name: 'Secrets scan', result: 'failed', note: 'One key in a fixture.' }, { name: 'Type check', result: 'not-run', note: 'No types here.' }];
+const gated = (id, gates, mutation) => chain(id, [['gates', 'handoff', { summary: { checks }, command: 'npm test', ...gates }], ['mutation', 'handoff', { summary: {}, command: 'stryker', ...mutation }]], 'review');
+
+test('Gates shows one row per check with its result, count and reason', async () => {
+  await render(gated('SUM-8', { counts: { passed: 415, failed: 0 } }, { counts: { killed: 58, total: 60 } }), 'Gates', async () => {
+    await summarised(false);
+    assert.match(row('Lint')[0]?.textContent ?? '', /passed/i);
+    assert.match(row('Secrets scan')[0]?.textContent ?? '', /failed[^]*One key in a fixture\.|One key in a fixture\.[^]*failed/i);
+    assert.match(row('Type check')[0]?.textContent ?? '', /not run[^]*No types here\./i);
+    assert.match(row('415')[0]?.textContent ?? '', /passed/i);
+    assert.match(row('58')[0]?.textContent ?? '', /60/);
+    assert.ok(!titles().includes('Mutation'));
+  });
+});
+
+test('Gates rows say why tests did not run and that a reused mutation pass is unchanged, with no commit', async () => {
+  await render(gated('SUM-9', { notRun: 'Documentation only.' }, { reusedPass: 'b'.repeat(40) }), 'Gates', async () => {
+    assert.ok(shown().includes('Documentation only.'));
+    assert.match(shown(), /unchanged since the last pass/i);
+    assert.ok(!shown().includes('bbbbbbb'));
+  });
+});
+
+const found = [
+  { kind: 'bug', path: 'src/a.mjs', summary: 'The header repeats.', severity: 'high' },
+  { kind: 'test-gap', path: 'src/b.mjs', summary: 'No empty list test.' },
+  { kind: 'docs', path: 'docs/c.md', summary: 'The guide is stale.', severity: 'medium' },
+];
+
+test('Review shows the verdict, findings by severity, and each finding once with whether it is fixed', async () => {
+  const made = chain('SUM-10', [
+    ['review', 'return-to-build', { summary: { verdict: 'BLOCK' }, findings: found }],
+    ['building', 'handoff'],
+    ['review', 'return-to-build', { summary: { verdict: 'CONCERNS' }, findings: [found[2]] }],
+    ['building', 'handoff'],
+    ['review', 'handoff', { summary: { verdict: 'ACCEPTED' }, findings: [found[2]] }],
+  ], 'publishing');
+  await render(made, 'Review', async () => {
+    await summarised(false);
+    const text = shown();
+    for (const pattern of [/accepted/i, /1 high/i, /1 medium/i, /1 unrated/i]) assert.match(text, pattern);
+    for (const finding of found) assert.equal(row(finding.summary).length, 1, finding.summary + ' is listed once');
+    assert.match(row(found[0].summary)[0].textContent, /Fixed/);
+    assert.match(row(found[1].summary)[0].textContent, /Fixed/);
+    assert.match(row(found[2].summary)[0].textContent, /Left open/);
+    assert.ok(!row(found[2].summary)[0].textContent.includes('Fixed'));
+  });
+});
+
+test('findings of a review that sent the story back are open', async () => {
+  await render(chain('SUM-11', [['review', 'return-to-build', { summary: { verdict: 'BLOCK' }, findings: [found[0]] }]], 'building'), 'Review', async () => {
+    assert.ok(titles().includes('Summary'));
+    assert.match(shown(), /block/i);
+    assert.match(row(found[0].summary)[0]?.textContent ?? '', /\bOpen\b/);
+    assert.ok(!/Fixed|Left open/.test(row(found[0].summary)[0].textContent));
+  });
+});
+
+test('Before and after and Architecture diagram show the capture or diagram with one line', async () => {
+  const artifacts = [
+    { id: 'b', kind: 'before', path: '/e/menu-before.png', caption: 'Menu before', at: at(-399) },
+    { id: 'a', kind: 'after', path: '/e/menu-after.png', caption: 'Menu after', at: at(-398) },
+    { id: 'd', kind: 'diagram', path: '/e/flow.png', caption: 'Flow', at: at(-389) },
+  ];
+  const made = chain('SUM-12', [['comparison', 'handoff', { summary: { differs: 'The menu gains an export.' } }], ['diagram', 'handoff', { summary: { shows: 'Where the writer sits.' } }]],
+    'publishing', { artifacts, comparisonRequested: true, diagram: { completedAt: at(-380), detail: 'Scope.' }, diagramRequested: 'Scope.' });
+  for (const [stage, line] of [['Before and after', 'The menu gains an export.'], ['Architecture diagram', 'Where the writer sits.']]) {
+    await render(made, stage, async () => {
+      await summarised(false);
+      assert.ok(shown().includes(line));
+      assert.ok(walk(pane()).some(node => node.tag === 'img'));
+    });
+  }
+});
+
+const ci = [{ name: 'Tests (linux)', result: 'passed' }, { name: 'Tests (windows)', result: 'failed' }];
+const pr = 'https://github.com/acme/one/pull/9';
+const seen = checks => ({ at: at(-1), head: 'c'.repeat(40), status: 'passed', failedCount: 0, failures: [], checks });
+const published = (id, list, current, extra = {}) => chain(id, list, current, { pr, prObservation: seen(ci), ...extra });
+const opened = ['publishing', 'pr-opened', { summary: { draft: true } }];
+
+test('Pull request shows the link, the draft state, each check and that nothing waits on the owner', async () => {
+  await render(published('SUM-13', [opened], 'ci'), 'Pull request', async () => {
+    await summarised(false);
+    assert.ok(walk(pane()).some(node => node.tag === 'a' && node.textContent === pr));
+    assert.match(shown(), /\bDraft\b/);
+    for (const check of ci) assert.match(row(check.name)[0]?.textContent ?? '', new RegExp(check.result, 'i'), check.name);
+    assert.match(shown(), /Waiting on you[^]*Nothing/i);
+  });
+});
+
+test('Pull request keeps its summary through ready and merged, whose events carry none', async () => {
+  await render(published('SUM-14', [opened, ['ci', 'pr-ready']], 'merge'), 'Pull request', async () => {
+    assert.ok(titles().includes('Summary'));
+    assert.match(shown(), /\bReady\b/);
+    assert.ok(!/\bDraft\b/.test(shown()));
+    assert.match(shown(), /Waiting on you/i);
+    assert.ok(!/Waiting on you\W*Nothing/i.test(shown()), 'the merge waits on the owner');
+  });
+  await render(published('SUM-15', [opened, ['ci', 'pr-ready'], ['merge', 'merged', {}, false]], 'retro'), 'Pull request', async () => {
+    assert.ok(titles().includes('Summary'));
+    assert.match(shown().slice(shown().indexOf('Summary')), /Merged/);
+  });
+});
+
+test('a pull request sent back to build drops its summary until it is opened again', async () => {
+  await render(published('SUM-16', [opened, ['ci', 'return-to-build']], 'building'), 'Pull request', async () => {
+    assert.ok(!titles().includes('Summary'));
+  });
+  await render(published('SUM-17', [opened, ['ci', 'return-to-build'], ['building', 'handoff'], ['publishing', 'pr-opened', { summary: { draft: false } }]], 'ci'), 'Pull request', async () => {
+    assert.ok(titles().includes('Summary'));
+    assert.match(shown(), /\bReady\b/);
+  });
+});
+
+test('a pull request with no summary still lists every observed check', async () => {
+  await render(published('SUM-18', [['publishing', 'pr-opened']], 'ci'), 'Pull request', async () => {
+    assert.ok(!titles().includes('Summary'));
+    assert.ok(titles().includes('What the agent said'));
+    for (const check of ci) assert.match(row(check.name)[0]?.textContent ?? '', new RegExp(check.result, 'i'), check.name);
+  });
+});
+
+test('PR review shows the feedback, the thread count by outcome and the threads without commits', async () => {
+  const made = published('SUM-19', [['pr-review', 'handoff', { summary: { feedback: 'Two naming comments.' }, threads: [replied, fixed, yours] }]], 'ci', { prReview: { completedAt: at(-1) } });
+  await render(made, 'PR review', async () => {
+    await summarised(false);
+    for (const pattern of [/1 fixed/i, /1 replied/i, /1 needs you/i]) assert.match(shown(), pattern);
+    inOrder(shown(), 'Two naming comments.', yours.comment);
+    for (const thread of [replied, fixed, yours]) assert.ok(shown().includes(thread.comment));
+  });
+});
+
+test('Retro shows lessons, lesson pull requests and follow-ups, from a handoff or a release-worker', async () => {
+  const summary = { lessons: ['Name the test for each layout rule.'], followups: ['Export a whole notebook.'] };
+  const lessonPr = { url: 'https://github.com/acme/skills/pull/31', at: at(-380) };
+  for (const [id, type] of [['SUM-20', 'handoff'], ['SUM-21', 'release-worker']]) {
+    await render(chain(id, [['retro', type, { summary }]], 'lessons', { retro: { mergedAt: at(-400), lessonPrs: [lessonPr] } }), 'Retro', async () => {
+      await summarised(false);
+      for (const value of [...summary.lessons, ...summary.followups]) assert.ok(shown().includes(value), value);
+      assert.ok(walk(pane()).some(node => node.tag === 'a' && node.getAttribute('href') === lessonPr.url));
+    });
+  }
+});
+
+const secondPass = (id, current, last) => chain(id, [
+  ['building', 'handoff', { summary: { changed: ['First pass behaviour.'] } }],
+  ['gates', 'return-to-build'],
+  ['building', 'handoff', last],
+].slice(0, current === 'building' ? 2 : 3), current);
+
+test('a stage running again shows no earlier summary until its new pass records one', async () => {
+  await render(secondPass('SUM-22', 'building', {}), 'Implementation', async () => {
+    assert.ok(!titles().includes('Summary'));
+    assert.ok(!shown().includes('First pass behaviour.'));
+  });
+  await render(secondPass('SUM-23', 'gates', { summary: { changed: ['Second pass behaviour.'] } }), 'Implementation', async () => {
+    assert.ok(titles().includes('Summary'));
+    assert.ok(shown().includes('Second pass behaviour.'));
+    assert.ok(!shown().includes('First pass behaviour.'));
+  });
+});
+
+const limit = "You've hit your usage limit.";
+const stopped = (id, list, current) => {
+  const made = chain(id, list, current);
+  made.story.worker = { id: id + '-late', role: 'tester', lastTurn: { outcome: 'failed', at: at(-2), code: 1 } };
+  made.story.events = [{ seq: 90, ...event(-2, 'turn-ended', current, 'Worker turn failed (exit code 1).\n' + limit) }];
+  made.history.unshift({ seq: 89, ...event(-3, 'assign-worker', current, 'Assigned.', { worker: { id: id + '-late', role: 'tester' } }) }, made.story.events[0]);
+  made.history.sort((a, b) => b.seq - a.seq);
+  return made;
+};
+
+test('a stage whose turn failed says it stopped, and never shows the failed message as its result', async () => {
+  for (const made of [stopped('SUM-24', [['planning', 'plan']], 'building'), stopped('SUM-25', [['testing', 'handoff', { summary: tests }]], 'red')]) {
+    await render(made, null, async () => {
+      assert.match(shown(), /This stage stopped/);
+      assert.ok(!titles().includes('What the agent said'), 'the failed message is not offered as the result');
+      const everything = pane().textContent + await (inPane('stage-log').length ? stageLog() : Promise.resolve(''));
+      assert.match(everything, /Last output before it stopped/);
+    }, [{ at: at(-2), text: limit }]);
+  }
 });
