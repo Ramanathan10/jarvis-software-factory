@@ -1728,7 +1728,7 @@ function stagePane(story, stage, view) {
       fullLog(log, () => messageSection(story, stage, own, view, false, true), [
         stage === 'testing' && workersOf(own).length > 0 && stepNote(view, 'red'),
         stage === 'gates' && workersOf(own).length > 0 && stepNote(view, 'mutation'),
-        stage === 'pr-review' && stageThreads(own),
+        stageThreads(own),
         questionSection(story, view, stage), documents, plan && plan.history,
       ]),
     ];
@@ -1823,7 +1823,6 @@ function openDetail(id, toEvidence, stage) {
   };
   const row = (label, value) => value ? el('div', { class: 'row' }, el('dt', {}, label), el('dd', {}, value)) : null;
   liveMessage = null;
-  observedRows = null;
   const pane = detailStage ? stagePane(story, detailStage, view) : wholeStory(story, view);
   $('detail-body').replaceChildren(...[
     el('small', {}, story.id + ' · ' + (phaseLabel(story))),
