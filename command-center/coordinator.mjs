@@ -98,7 +98,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
   }
 
   function releasing(story) {
-    if (story.worker) return false;
+    if (story.worker || story.phase === 'closed') return false;
     const history = service.store.history(story.id).filter(event => event.revision <= story.revision).sort((a, b) => a.seq - b.seq);
     const at = history.findLastIndex(event => event.type === 'release-worker');
     const turn = history[at]?.worker?.turn;

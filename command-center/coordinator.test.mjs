@@ -1793,6 +1793,15 @@ test('a release whose turn is alive and started after boot is held until the cei
   assert.equal(handledBy(wokenEvents(rig)[0]), release.seq);
 });
 
+test('waiting on a closed command-line story reads no history', t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  releasedWithTurn(rig);
+  const { coordinator } = checked(rig, { alive: () => true, bootedAt: 0 });
+  const history = t.mock.method(rig.recorder.store, 'history');
+  assert.equal(coordinator.waiting({ ...rig.story(), phase: 'closed' }), undefined);
+  assert.equal(history.mock.callCount(), 0);
+});
+
 async function checkedTwice(rig, alive) {
   const { coordinator, launched } = checked(rig, { alive, bootedAt: 0 });
   await pause(HOLD_QUIET_MS * 2);

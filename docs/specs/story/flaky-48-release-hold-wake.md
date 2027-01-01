@@ -31,11 +31,11 @@ A throwaway script drives `createCoordinator.check()` once on a story with a hel
 
 ### command-center/coordinator.mjs
 
-Decide the hold once per story per pass. In its second loop, after acknowledging and reconciling, `check` skips a command-line story that `releasing` holds, before it computes news. `needs` and `unstaffed` no longer call `releasing`. `waiting` calls it itself and returns nothing for a held story. Skipping is equivalent to today's held pass, which neither wakes Jarvis nor asks the owner.
+Decide the hold once per story per pass. In its second loop, after acknowledging and reconciling, `check` skips a command-line story that `releasing` holds, before it computes news. `needs` and `unstaffed` no longer call `releasing`. `waiting` calls it itself and returns nothing for a held story. Skipping is equivalent to today's held pass, which neither wakes Jarvis nor asks the owner. `releasing` answers no for a closed story without reading its history: a closed story is never woken, and `waiting` runs for every story on every dashboard snapshot (review round 1).
 
 ### command-center/coordinator.test.mjs
 
-Two tests, as Test level says.
+Two tests, as Test level says, and one that `waiting` on a closed command-line story reads no history (review round 1).
 
 ### docs/adr/0037-a-release-holds-the-wake-while-the-released-turn-runs.md
 
