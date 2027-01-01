@@ -80,7 +80,7 @@ Both skeletons get, under the `Work item:` line, `Mode: <Fast, Standard, Strict 
 - `skills/jarvis/RUNBOOK.md`: the Planner row adds `Planning sequence`; raise its byte limit in the test only as far as needed.
 - `mission-console/README.md`: the `question` and `plan` rows name the new fields; the mode paragraphs say the planner asks when none was named, and point to `Checks by mode`.
 - `mission-console/lifecycle-model.mjs`: inputs for the new fields; `approved` in the modeled state; `abstract` and `concrete` carry a question's `modeChoice` flag and options, or no explored answer would set a mode.
-- `docs/adr/0067`: why the answer itself sets the mode, and why approval locks it.
+- `docs/adr/0068`: why the answer itself sets the mode, and why approval locks it.
 
 ## Acceptance criteria
 

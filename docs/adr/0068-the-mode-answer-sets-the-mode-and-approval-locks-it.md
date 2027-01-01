@@ -1,4 +1,4 @@
-# 0067. The mode answer sets the mode, and approval locks it
+# 0068. The mode answer sets the mode, and approval locks it
 
 Status: Accepted
 Date: 2026-12-31
