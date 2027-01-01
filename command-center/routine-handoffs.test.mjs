@@ -28,11 +28,11 @@ after(() => {
 });
 
 async function until(what, check, ms = 8000) {
-  const deadline = Date.now() + ms;
+  const deadline = performance.now() + ms;
   for (;;) {
     const found = check();
     if (found) return found;
-    if (Date.now() > deadline) throw new Error('Timed out waiting for ' + what + '.');
+    if (performance.now() > deadline) throw new Error('Timed out waiting for ' + what + '.');
     await pause(20);
   }
 }
@@ -197,6 +197,32 @@ for (const [why, options, url] of [
   });
 }
 
+for (const [name, report] of [
+  ['a CI worker\'s release', f => {
+    f.write('assign-worker', { session: 'ci-1', by: 'jarvis' });
+    f.write('release-worker', { detail: 'No run of Release on the observed head.' });
+  }],
+  ['a resume', f => {
+    f.write('blocked', { detail: 'Waiting.' });
+    f.write('resume', { detail: 'Carry on.' });
+  }],
+]) {
+  test(name + ' after an acknowledged pr-opened wakes Jarvis and stays pending', async t => {
+    const f = factory(t);
+    f.walk.publishing();
+    f.ackAll();
+    f.write('pr-opened', { url: pr, detail: 'Opened.' });
+    await f.open();
+    await until('the acknowledgement', () => !f.pendingTypes().length);
+    assert.equal(f.woken().length, 0);
+    report(f);
+    const news = f.pendingTypes();
+    assert.ok(news.length);
+    await until('Jarvis', () => f.woken().length);
+    assert.deepEqual(f.pendingTypes(), news);
+  });
+}
+
 const observeMerge = f => f.write('pr-observed', { url: pr, observation: { head, status: 'merged', failedCount: 0, failures: [] } });
 
 for (const phase of ['ci', 'merge']) {
@@ -277,6 +303,11 @@ test('a daemon restart after a handoff and after the start gives exactly one wor
   assert.equal(f.woken().length, 0);
 });
 
+const holdClock = (t, f) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  return () => t.mock.timers.setTime(Date.parse(f.story().updatedAt) + QUIET_MS * 2);
+};
+
 const runningTestAuthor = async f => {
   f.walk.testing();
   f.keepLatest();
@@ -288,15 +319,18 @@ const runningTestAuthor = async f => {
 
 test('no Jarvis turn starts between a worker\'s two handoffs while its turn runs, and the next role starts once after it', async t => {
   const f = factory(t);
+  const afterQuiet = holdClock(t, f);
   await runningTestAuthor(f);
   f.handoff('Tests written.');
+  afterQuiet();
   await settle();
   assert.equal(f.woken().length, 0, 'Jarvis waits for the second handoff');
   f.handoff('Red: two tests fail.');
+  afterQuiet();
   await settle();
   assert.equal(f.workers().length, 1, 'the next worker waits behind the running turn');
   f.workers()[0].end(0);
-  await until('the implementer', () => f.workers().length === 2);
+  await until('the implementer', () => { afterQuiet(); return f.workers().length === 2; });
   await settle();
   assert.deepEqual(f.assigned().map(event => event.phase), ['testing', 'building']);
   assert.equal(f.woken().length, 0);
@@ -304,12 +338,14 @@ test('no Jarvis turn starts between a worker\'s two handoffs while its turn runs
 
 test('a worker that ends its turn without the second handoff leaves the story to Jarvis', async t => {
   const f = factory(t);
+  const afterQuiet = holdClock(t, f);
   await runningTestAuthor(f);
   f.handoff('Tests written.');
+  afterQuiet();
   await settle();
   assert.equal(f.woken().length, 0);
   f.workers()[0].end(0);
-  await until('Jarvis', () => f.woken().length);
+  await until('Jarvis', () => { afterQuiet(); return f.woken().length; });
   assert.equal(f.assigned().length, 1);
 });
 

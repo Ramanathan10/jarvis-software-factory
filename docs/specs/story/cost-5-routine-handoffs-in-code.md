@@ -30,8 +30,8 @@ It leaves the news to Jarvis unless all of these hold: command-line harness; not
 | Case | Condition | Action |
 |---|---|---|
 | Next role | No worker, no open question. Phase is `planning`, `testing`, `building`, `gates`, `review`, `comparison`, `diagram` or `publishing`. The entry event is a `handoff`, `return-to-build`, `return-to-testing`, `diagram-start` or `plan-feedback` that does not carry `by: "jarvis"`. No `assign-worker` or start failure follows it | Start the phase's role |
-| Plan submitted | Phase `approval`, entry `plan`, no worker | Acknowledge |
-| PR opened | Phase `ci`, entry `pr-opened`, no worker, no open question, tracker `none`, and a PR host Hawkeye watches | Acknowledge |
+| Plan submitted | Phase `approval`, entry `plan`, no worker, no pending news recorded after the entry event | Acknowledge |
+| PR opened | Phase `ci`, entry `pr-opened`, no worker, no pending news recorded after the entry event, no open question, tracker `none`, and a PR host Hawkeye watches | Acknowledge |
 | PR merged | Phase `ci` or `merge`, no worker, tracker `none`, the story's own PR observed `merged` | Record `merged` with `by: "jarvis"`; if the story is now in `retro`, start the retro worker |
 
 Everything else goes to Jarvis as today, including `red`, `mutation`, `comparison-choice`, `ci` observations, `pr-review`, `lessons`, a bare release and a story with no news.

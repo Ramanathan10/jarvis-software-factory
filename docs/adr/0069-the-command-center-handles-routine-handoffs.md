@@ -9,7 +9,7 @@ Background Jarvis took a model turn for every handoff: about 23 turns and $3.09 
 
 ## Decision
 
-For command-line stories, `command-center/router.mjs` decides from stored facts, before Jarvis is woken, whether the news needs a judgement. Code starts the next role after a `handoff`, `return-to-build`, `return-to-testing`, `diagram-start` or `plan-feedback` that Jarvis did not record, acknowledges a submitted plan and an opened pull request, and records a merge and starts the retro. An opened pull request or a merge is routine only when the repository's tracker is `none`. `command-center/kickoff.mjs` writes the worker's kickoff from the story. PR ready, retro close and PR review stay with Jarvis.
+For command-line stories, `command-center/router.mjs` decides from stored facts, before Jarvis is woken, whether the news needs a judgement. Code starts the next role after a `handoff`, `return-to-build`, `return-to-testing`, `diagram-start` or `plan-feedback` that Jarvis did not record, acknowledges a submitted plan and an opened pull request, and records a merge and starts the retro. A submitted plan or an opened pull request is acknowledged only while nothing pending was recorded after it, so a later release or resume still wakes Jarvis. An opened pull request or a merge is routine only when the repository's tracker is `none`. `command-center/kickoff.mjs` writes the worker's kickoff from the story. PR ready, retro close and PR review stay with Jarvis.
 
 The store's checks replace Jarvis's reading of evidence, so the test author records the `red` handoff and the gates worker records the `mutation` handoff.
 

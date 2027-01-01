@@ -196,7 +196,7 @@ Run only when the story's `diagramRequested` is set or the spec says the PR desc
 
 ## 8. Pull request
 
-Hawkeye's workers run this phase. Read and follow the `pull-request` skill (`skills/pull-request/SKILL.md` in the factory checkout at the preflight check's `commandCenter.path`; on the GitHub Copilot app, the installed `pull-request` skill): Publishing when Jarvis starts `publishing`, the required-pipelines and rerun rules in `ci` and `merge`, and PR review when Jarvis starts `pr-review`. Finish PR review only after the owner has answered or settled every review question. A new review blocker sends a ready story back to CI, even on the same head.
+Hawkeye's workers run this phase. Read and follow the `pull-request` skill (`skills/pull-request/SKILL.md` in the factory checkout at the preflight check's `commandCenter.path`; on the GitHub Copilot app, the installed `pull-request` skill): Publishing when `publishing` starts (the Command Center starts it on command-line harnesses, Jarvis in the GitHub Copilot app), the required-pipelines and rerun rules in `ci` and `merge`, and PR review when Jarvis starts `pr-review`. Finish PR review only after the owner has answered or settled every review question. A new review blocker sends a ready story back to CI, even on the same head.
 
 ## 9. Retro
 

@@ -81,6 +81,18 @@ test('the kickoff quotes the runbook\'s limit, exceptions and kickoff rules', t 
   assert.deepEqual([limit, ...exceptions.map(line => line.slice(2)), ...rules.map(line => line.slice(2))].filter(part => !text.includes(part)), []);
 });
 
+test('the kickoff rules carry the console-write rules and say when a full mutation request is spent', t => {
+  const rig = fixture(t);
+  toBuilding(rig);
+  const rules = rig.build().split('\n\nRules:\n')[1].split('\n');
+  const needed = [
+    'One console write per command', 'confirm it printed a `seq` before the next one', 'never chain `release-worker`',
+    'Build the JSON in a file or with `JSON.stringify`', 'with the Write and Edit tools, never inside a script\'s string literal',
+    'A full mutation run request is spent once a `handoff` or `pr-opened` reports a passing full run for it',
+  ];
+  assert.deepEqual(needed.filter(part => !rules.some(line => line.startsWith('- ') && line.includes(part))), []);
+});
+
 test('each phase gets its own row of sections', t => {
   const rig = fixture(t);
   toBuilding(rig);

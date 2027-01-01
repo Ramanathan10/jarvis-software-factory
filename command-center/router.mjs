@@ -24,8 +24,9 @@ export function route({ story, history, pending, tracker, failed, releasing }) {
   let at = ordered.length - 1;
   while (at > 0 && ordered[at - 1].phase === story.phase) at -= 1;
   const entry = ordered[at];
-  if (story.phase === 'approval' && entry.type === 'plan') return { action: 'acknowledge' };
-  if (story.phase === 'ci' && entry.type === 'pr-opened' && tracker === 'none' && watchedHosts.has(pullRequestUrl(story.pr)?.kind)) return { action: 'acknowledge' };
+  const quiet = !pending.some(event => event.seq > entry.seq);
+  if (quiet && story.phase === 'approval' && entry.type === 'plan') return { action: 'acknowledge' };
+  if (quiet && story.phase === 'ci' && entry.type === 'pr-opened' && tracker === 'none' && watchedHosts.has(pullRequestUrl(story.pr)?.kind)) return { action: 'acknowledge' };
   const tried = ordered.slice(at + 1).some(event => event.type === 'assign-worker' || (event.by === 'jarvis' && event.detail?.startsWith(startFailure)));
   return nextRole.has(story.phase) && entries.has(entry.type) && entry.by !== 'jarvis' && !tried ? { action: 'start' } : left;
 }

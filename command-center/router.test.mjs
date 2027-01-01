@@ -145,6 +145,24 @@ test('only acknowledges an opened pull request on a watched host with no tracker
   assert.equal(rig.decide({ tracker: 'github' }), 'jarvis');
 });
 
+const laterNews = {
+  'a CI worker\'s release naming a failure': rig => { rig.assign(); rig.write('release-worker', { detail: 'CI failed on the observed head.' }); },
+  'a block and resume': rig => { rig.write('blocked', { detail: 'Waiting.' }); rig.write('resume', { detail: 'Carry on.' }); },
+};
+
+for (const [name, report] of Object.entries(laterNews)) {
+  for (const phase of name === 'a block and resume' ? ['approval', 'ci'] : ['ci']) {
+    test('leaves it to Jarvis: ' + name + ' after entering ' + phase, t => {
+      const rig = fixture(t);
+      rig.walk[phase]();
+      rig.settle();
+      report(rig);
+      assert.equal(rig.story().phase, phase);
+      assert.equal(rig.decide(), 'jarvis');
+    });
+  }
+}
+
 test('leaves a pull request on a host Hawkeye does not watch to Jarvis', t => {
   const rig = fixture(t, { url: 'https://gitlab.example.com/owner/repo/-/merge_requests/7' });
   rig.walk.ci();
