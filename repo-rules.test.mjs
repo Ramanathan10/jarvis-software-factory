@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
 import { posix } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,7 @@ const allowedSignalByPid = {
   'demo/daemon.mjs': 1,
   'demo/turn-proof.mjs': 1,
   'e2e/rig.mjs': 1,
+  'evals/ablation/owned-process.mjs': 1,
 };
 
 const retryOption = /\bmaxRetries\s*:/g;
@@ -62,9 +64,12 @@ const hostImports = {
   'adapters/copilot/extension.mjs': '@github/copilot-sdk/extension',
   'skills/self-improvement/hooks/openclaw/handler.ts': 'openclaw/hooks',
 };
-const packagesOf = text => [...text.matchAll(/^\s*(?:import|export)\s+(?:[^'"\n]*?\s+from\s+)?['"]([^'"\n]+)['"];?\s*$/gm)]
-  .map(match => match[1])
-  .filter(name => !name.startsWith('node:') && !name.startsWith('.'));
+const staticModule = /^[ \t]*(?:import|export)\s+(?:[\w$,*{}\s]+?\s+from\s+)?(['"])([^'"\r\n]+)\1/gm;
+const loadedModule = /\b(?:import|require)\s*\(\s*(['"])([^'"\r\n]+)\1/g;
+const packageName = /^(?:@[\w.-]+\/)?[\w][\w.-]*(?:\/[\w.@*-]+)*$/;
+const packagesOf = text => [...text.matchAll(staticModule), ...text.matchAll(loadedModule)]
+  .map(match => match[2])
+  .filter(name => packageName.test(name) && !isBuiltin(name));
 
 const skillProblems = (yaml, explicitOnly) => [
   ...['display_name', 'short_description'].filter(field => !new RegExp(`\\b${field}:\\s*\\S`).test(yaml)).map(field => 'no ' + field),
@@ -135,6 +140,8 @@ test('each rule catches what it names', () => {
   assert.deepEqual(Object.keys(counts([['x.ps1', 'Remove-Item "$env:TEMP\\story-*" -Recurse']], powershellTempGlob)), ['x.ps1']);
   assert.deepEqual(counts([['x.ps1', 'Remove-Item -Recurse -LiteralPath $ownedFolder']], powershellTempGlob), {});
   assert.deepEqual(packagesOf("import a from 'left-pad';\nimport b from './b.mjs';\nimport c from 'node:fs';"), ['left-pad']);
+  assert.deepEqual(packagesOf("import {\n  read,\n} from '@vendor/client';\nimport('here/pkg'); require('thing'); require('fs'); import('./local.mjs');"),
+    ['@vendor/client', 'here/pkg', 'thing']);
   assert.deepEqual(privateAdapterImports('command-center/ui/x.js',
     "import('../../adapters/copilot/extension.mjs'); import('../../adapters/harnesses.mjs');"), ['adapters/copilot/extension.mjs']);
   assert.deepEqual(skillProblems('display_name: "X"', true), ['no short_description', 'needs allow_implicit_invocation: false']);

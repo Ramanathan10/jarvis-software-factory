@@ -1,17 +1,20 @@
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { runOwned } from './owned-process.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const repo = resolve(here, '..', '..');
-const [command, root, base = '26c9035', only] = process.argv.slice(2);
-if (!root || !['run', 'run-codex', 'retry', 'retry-codex', 'grade', 'grade-codex', 'audit', 'stress'].includes(command)) {
+const [command, outputDirectory, base = '26c9035', only] = process.argv.slice(2);
+if (!outputDirectory || !['run', 'run-codex', 'retry', 'retry-codex', 'grade', 'grade-codex', 'audit', 'stress'].includes(command)) {
   console.error('Usage: node evals/ablation/run.mjs <run|retry|grade|audit|stress> <output directory> [base commit] [run IDs]');
   process.exit(2);
 }
+const root = resolve(outputDirectory);
 const codex = command.endsWith('-codex');
 const codexWorker = 'gpt-6.1-terra';
 const codexJudge = 'gpt-6.2-sol';
@@ -103,7 +106,7 @@ function codexOptions(sandbox) {
     ...(process.platform === 'win32' && sandbox === 'workspace-write' ? ['-c', 'windows.sandbox="unelevated"'] : [])];
 }
 
-function agent(run) {
+async function agent(run) {
   const box = join(root, run.id);
   const work = join(box, 'repo');
   build(run.arm, work);
@@ -114,21 +117,21 @@ function agent(run) {
     '--output-format', 'stream-json', '--verbose',
     '--allowedTools', 'Read,Edit,Write,Glob,Grep,Skill,Bash(node *),Bash(git diff *),Bash(git status *),Bash(git grep *),PowerShell(node *),PowerShell(git diff *),PowerShell(git status *)',
     '--disallowedTools', 'WebSearch,WebFetch,Agent,Task,Workflow,CronCreate,ScheduleWakeup,SendMessage,Artifact,ArtifactData,RemoteTrigger,PushNotification'];
-  return new Promise(done => {
-    const out = createWriteStream(join(box, 'transcript.jsonl'));
-    const started = Date.now();
-    const child = spawn(codex ? 'codex' : 'claude', args, { cwd: work, env: environment(box), stdio: ['ignore', 'pipe', 'pipe'] });
-    const timer = setTimeout(() => child.kill(), 25 * 60000);
-    child.stdout?.pipe(out);
-    child.stderr?.on('data', chunk => writeFileSync(join(box, 'stderr.log'), chunk, { flag: 'a' }));
-    child.on('error', error => writeFileSync(join(box, 'stderr.log'), String(error), { flag: 'a' }));
-    child.on('close', code => {
-      clearTimeout(timer);
-      git(work, 'add', '-A');
-      writeFileSync(join(box, 'diff.patch'), git(work, 'diff', '--cached', '--binary', 'HEAD'));
-      done({ ...run, code, minutes: Math.round((Date.now() - started) / 6000) / 10 });
-    });
+  const out = createWriteStream(join(box, 'transcript.jsonl'));
+  const written = finished(out);
+  const started = Date.now();
+  const result = await runOwned(codex ? 'codex' : 'claude', args, {
+    cwd: work, env: environment(box), timeout: 25 * 60000,
+    onOutput: chunk => out.write(chunk),
+    onError: chunk => writeFileSync(join(box, 'stderr.log'), chunk, { flag: 'a' }),
   });
+  out.end();
+  await written;
+  if (!result.cleanupIncomplete) {
+    git(work, 'add', '-A');
+    writeFileSync(join(box, 'diff.patch'), git(work, 'diff', '--cached', '--binary', 'HEAD'));
+  }
+  return { ...run, ...result, minutes: Math.round((Date.now() - started) / 6000) / 10 };
 }
 
 function capture(executable, args, options, input) {
@@ -214,11 +217,12 @@ function readEvents(run) {
 }
 
 function infrastructureError(run, events = readEvents(run)) {
+  if (run.cleanupIncomplete || run.code === 127) return true;
   if (run.code === 0) return false;
   const log = join(root, run.id, 'stderr.log');
   return events.some(event => (event.is_error && event.api_error_status) ||
     /rate.limit|quota exceeded|service unavailable|error communicating with|failed to start the session/i.test(event.message ?? '')) ||
-    (existsSync(log) && /spawn .+ ENOENT|sandbox setup failed/i.test(readFileSync(log, 'utf8')));
+    (existsSync(log) && /spawn .+ ENOENT|sandbox setup failed|process containment failed/i.test(readFileSync(log, 'utf8')));
 }
 
 function audit(run, events) {
