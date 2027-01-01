@@ -30,7 +30,11 @@ function replacementProblem(phase, name, skills, harness) {
   if (typeof name !== 'string' || !skillName.test(name)) return 'it is not a skill folder name';
   if (factorySkills.includes(name.toLowerCase())) return 'it is a factory skill';
   if (!skills) return harness ? 'an older Command Center names no skills folder for this harness' : 'it was not looked up without a harness';
-  return statSync(join(skills, name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? null : `it is not installed in ${skills}`;
+  try {
+    if (statSync(join(skills, name, 'SKILL.md')).isFile()) return null;
+  } catch {
+  }
+  return `it is not installed in ${skills}`;
 }
 
 function replacementSkills(machine, repoProfile, env, harness) {

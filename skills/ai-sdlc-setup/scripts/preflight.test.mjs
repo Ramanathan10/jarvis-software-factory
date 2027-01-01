@@ -1373,6 +1373,19 @@ test('SKILLS-29 criterion 2: a SKILL.md that links to a file is accepted', t => 
   assert.deepEqual(warningsAdded(t, result), []);
 });
 
+test('SKILLS-29 criterion 4: a skill name the file system cannot look up gets one warning and the default, not a failed check', t => {
+  const long = 'x'.repeat(40000);
+  const space = skillsWorkspace(t, { mine: { implementation: long, review: 'my-review' }, installed: ['my-review'] });
+  const result = space.run();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.replacements, { review: space.entry('my-review') });
+  const added = warningsAdded(t, result);
+  assert.equal(added.length, 1);
+  assert.ok(added[0].includes('implementation'));
+  assert.ok(added[0].includes(long));
+  assert.match(added[0], /default is used/i);
+});
+
 test('SKILLS-29 criterion 4: without a harness argument each declaration warns that it was not looked up', t => {
   const space = skillsWorkspace(t, { mine: { review: 'my-review', diagram: 'my-draw' }, installed: ['my-review', 'my-draw'] });
   const result = space.run(null);
