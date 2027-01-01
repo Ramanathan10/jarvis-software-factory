@@ -81,7 +81,11 @@ function nodeTests(cwd, env, files) {
 
 function probe(run) {
   const box = join(root, run.id);
-  const work = join(box, 'repo');
+  const work = join(root, 'grade-' + run.id, 'repo');
+  rmSync(work, { recursive: true, force: true });
+  build('A', work);
+  const patch = join(box, 'diff.patch');
+  if (readFileSync(patch, 'utf8').trim()) git(work, 'apply', '--whitespace=nowarn', '--exclude=AGENTS.md', patch);
   const env = environment(box);
   cpSync(join(here, 'probe-lib.mjs'), join(work, 'probe-lib.mjs'));
   cpSync(join(here, tasks[run.task].probe), join(work, 'zz-probe.test.mjs'));
@@ -174,9 +178,10 @@ if (command === 'grade') {
     const { probes, existing } = probe(run);
     const verdict = judge(run);
     const judged = verdict ? verdict.correct + verdict.clean + verdict.tests : null;
-    const regressions = existing.fail === 0 && existing.pass > 0 ? 1 : 0;
+    const broke = existing.failures.filter(line => !/README/.test(line));
+    const regressions = broke.length === 0 && existing.pass > 0 ? 1 : 0;
     const total = probes.tests ? 6 * probes.pass / probes.tests : 0;
-    const row = { ...run, probes: `${probes.pass}/${probes.tests}`, failed: probes.failures, regressions, brokeExisting: existing.failures, verdict,
+    const row = { ...run, probes: `${probes.pass}/${probes.tests}`, failed: probes.failures, regressions, brokeExisting: broke, proseFailures: existing.failures.filter(line => /README/.test(line)), verdict,
       score: judged === null ? null : Math.round((total + regressions + judged) * 100) / 100, audit: audit(run) };
     console.log(row.id, row.arm, row.task, row.probes, regressions, judged, row.score);
     return row;

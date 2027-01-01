@@ -24,3 +24,6 @@ Per task, take the median of the three scores; average the two task medians.
 1. Keep the text B adds over C only if B's average is at least 2.0 points above C's.
 2. Keep the text A adds over the winner of 1 only if A's average is at least 2.0 points above it.
 Text that fails is deleted. Shipped product skills under `skills/` are outside this rule: these tasks cannot exercise them.
+
+## Amendment 1, after one unscored pilot, before any scored run
+Probes and regression tests run on a fresh base tree with the run's diff applied (`AGENTS.md` hunks excluded), so a test that reads a removed document cannot fail an arm. Regression failures whose test name mentions the README are reported but not scored: arm C has no README to update. The pilot scored 9 of 10 on the smallest arm, so a ceiling is likely.
