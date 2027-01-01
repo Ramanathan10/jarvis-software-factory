@@ -12,6 +12,8 @@ const intakeGrace = 12;
 const notDelivered = "The Command Center could not deliver the owner's ";
 const choices = ['Done - Jarvis can run again', 'Hold - not now'];
 const seen = ['Seen - nothing more to do', 'Seen - I will follow up myself'];
+const conflictStop = 'The pull request conflicts with main, so the Command Center stopped this worker turn.';
+const watched = new Set(['ci', 'merge', 'publishing', 'pr-review']);
 const reasons = {
   'turn-ended': 'a worker turn needs a look',
   answer: 'the owner answered',
@@ -42,7 +44,7 @@ export const commandLine = story => {
 export const sentence = text => text + (text.endsWith('.') ? '' : '.');
 
 export function createCoordinator({ service, launch, adapters, kickoff, busy = () => false, quietMs = 10000, alive = isAlive,
-  bootedAt = Date.now() - uptime() * 1000, log = console.error }) {
+  bootedAt = Date.now() - uptime() * 1000, log = console.error, stop }) {
   const waking = new Set();
   const owned = new Set();
   const wakes = new Set();
@@ -102,7 +104,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
     const history = service.store.history(story.id).filter(event => event.revision <= story.revision).sort((a, b) => a.seq - b.seq);
     const at = history.findLastIndex(event => event.type === 'release-worker');
     const turn = history[at]?.worker?.turn;
-    return Boolean(turn) && alive(turn.pid) && Date.parse(turn.at) >= bootedAt && Date.now() - Date.parse(history[at].at) < quietMs * intakeGrace &&
+    return Boolean(turn) && history[at].detail !== conflictStop && alive(turn.pid) && Date.parse(turn.at) >= bootedAt && Date.now() - Date.parse(history[at].at) < quietMs * intakeGrace &&
       history.slice(at + 1).every(event => owns(story, event));
   }
 
@@ -243,6 +245,17 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
     }
   }
 
+  function halt(story, pending) {
+    if (!stop || !watched.has(story.phase) || story.blocked || story.cleanup || !story.worker?.turn) return;
+    const conflict = pending.findLast(event => event.story === story.id && event.type === 'pr-observed' && event.conflict === true && event.url === undefined);
+    if (!conflict || conflict.observation?.head !== story.conflictHead) return;
+    if (service.store.history(story.id).some(event => event.type === 'return-to-build' && event.seq > conflict.seq)) return;
+    const stopping = stop(story.id, conflictStop).catch(error => log('The worker on ' + story.id + ' could not be stopped (' + error.message + ').'));
+    if (find(story.id)?.worker?.id !== story.worker.id) owed.add(conflict.seq);
+    wakes.add(stopping);
+    stopping.finally(() => wakes.delete(stopping));
+  }
+
   function reconcile(story) {
     const jarvis = story.jarvis;
     if (jarvis?.waking && !jarvis.turn && !waking.has(story.id)) {
@@ -281,6 +294,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
         if (!commandLine(story)) continue;
         for (const event of pending) if (event.story === story.id && held(story, event)) service.ack(event.seq);
         reconcile(story);
+        halt(story, pending);
       }
       for (const story of service.snapshot()) {
         if (commandLine(story) && releasing(story)) continue;

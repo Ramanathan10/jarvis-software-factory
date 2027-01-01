@@ -265,6 +265,28 @@ function lessonEntry(story, url, recorded = false) {
   return holds && found ? story.retro.lessonPrs?.find(item => item.url === found.canonical) : undefined;
 }
 
+function trackConflict(story, head, merge) {
+  if (merge === 'conflicting') story.conflictHead = head;
+  else if (merge && story.conflictHead === head) delete story.conflictHead;
+}
+
+function observePublishing(story, observation) {
+  requireThat(validHead(observation?.head), 'Supply the observed PR head.');
+  requireThat(observation.merge === undefined || ['conflicting', 'behind', 'clean'].includes(observation.merge), 'Supply a valid merge answer.');
+  const { head, status, merge } = observation;
+  const known = story.conflictHead === head;
+  const conflict = merge === 'conflicting';
+  if (conflict ? known : !known || !merge) return null;
+  trackConflict(story, head, merge);
+  const detail = 'Hawkeye · ' + head.slice(0, 12) + (conflict ? ' · Merge conflict with main' : ' · Merge conflict cleared');
+  return { detail, feedback: false, conflict, wake: conflict, observation: { head, status, merge } };
+}
+
+function dropRound(story) {
+  if (story.phase !== 'pr-review' || !story.prReview?.conflicted) return;
+  story.prSeen = (story.prSeen ?? []).filter(key => !story.prReview.keys?.includes(key));
+}
+
 function observePr(story, input, now) {
   const lesson = lessonEntry(story, input.url);
   requireThat(lesson || (story.phase !== 'closed' && story.pr && input.url === story.pr),
@@ -273,6 +295,7 @@ function observePr(story, input, now) {
   const seenKey = lesson ? 'seen' : 'prSeen';
   const watching = Boolean(lesson) || ['ci', 'merge', 'pr-review'].includes(story.phase);
   const observation = input.observation;
+  if (!lesson && story.phase === 'publishing' && !['merged', 'closed'].includes(observation?.status)) return observePublishing(story, observation);
   if (!watching && !['merged', 'closed'].includes(observation?.status)) return null;
   requireThat(validHead(observation?.head), 'Supply the observed PR head.');
   const { head, status, failedCount, failures } = observation;
@@ -307,7 +330,7 @@ function observePr(story, input, now) {
   }
   const feedback = fresh.length > 0 || newlyBlocked;
   const said = fresh.length ? ' · New feedback · ' + fresh.length + (fresh.length === 1 ? ' item' : ' items') : newlyBlocked ? ' · Review blocks readiness' : '';
-  const conflict = (lesson || ['ci', 'merge'].includes(story.phase)) && merge === 'conflicting' && (previous?.merge !== 'conflicting' || newHead);
+  const conflict = (lesson || ['ci', 'merge', 'pr-review'].includes(story.phase)) && merge === 'conflicting' && (previous?.merge !== 'conflicting' || newHead);
   const shown = merge === 'conflicting' ? ' · Merge conflict with main' : merge === 'behind' ? ' · Behind main' : '';
   const stuck = rebase === 'conflicting' && merge !== 'conflicting'
     ? ' · Rebase and merge would conflict: use ' + (safe === 'squash' ? 'Squash and merge' : 'a merge commit') : '';
@@ -321,7 +344,10 @@ function observePr(story, input, now) {
   }
   if (!lesson && ['ci', 'merge'].includes(story.phase)) {
     if (merge === 'conflicting') story.conflictFresh = [...new Set([...(story.conflictFresh ?? []), ...fresh])];
+    if (fresh.length) story.feedbackKeys = [...new Set([...(story.feedbackKeys ?? []), ...fresh])].slice(-1000);
   }
+  if (!lesson && watching) trackConflict(story, head, observation.merge);
+  if (reviewing && merge === 'conflicting') story.prReview = { ...story.prReview, conflicted: true };
   const passing = value => value === 'passed' || (value === 'no-checks' && story.requiredPipelines?.length > 0);
   const checks = !checksSame && (lesson ? ['failed', 'merged', 'closed'].includes(status) : newHead || reconcileReady || ['failed', 'merged', 'closed'].includes(status) || passing(status) ||
     Boolean(previous && (['failed', 'closed'].includes(previous.status) || passing(previous.status))));
@@ -686,7 +712,8 @@ function apply(story, input, now, reviewRoundLimit) {
       return 'Retro started.';
     case 'pr-review-start':
       requireThat(['ci', 'merge'].includes(story.phase) && story.pr, 'Start PR review while the pull request is open.', 409);
-      story.prReview = { returnPhase: 'ci', startedAt: now, detail: string(input.detail, 'review feedback') };
+      story.prReview = { returnPhase: 'ci', startedAt: now, detail: string(input.detail, 'review feedback'), keys: story.feedbackKeys ?? [] };
+      delete story.feedbackKeys;
       delete story.readyHead;
       delete story.conflictFresh;
       story.phase = 'pr-review';
@@ -705,6 +732,8 @@ function apply(story, input, now, reviewRoundLimit) {
         story.reviewRounds = (story.reviewRounds ?? 0) + 1;
         endReviewLimit(story);
       }
+      dropRound(story);
+      delete story.feedbackKeys;
       if (story.phase === 'pr-review') markSeen(story, input.seen);
       story.phase = 'building';
       return string(input.detail, 'review finding');
@@ -727,6 +756,8 @@ function apply(story, input, now, reviewRoundLimit) {
         'This phase cannot reopen planning.', 409);
       requireThat(!story.retro?.mergedAt, 'The pull request has merged; finish the retro.', 409);
       if (['ci', 'merge'].includes(story.phase) && story.conflictFresh) story.prSeen = (story.prSeen ?? []).filter(key => !story.conflictFresh.includes(key));
+      dropRound(story);
+      delete story.feedbackKeys;
       story.phase = 'planning';
       if (story.prObservation?.merge === 'conflicting') delete story.prObservation;
       delete story.conflictFresh;
@@ -1010,6 +1041,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
         let feedback = false;
         let conflict = false;
         let lessonWake;
+        let observedAs;
         let releasedEnd;
         let note;
         let extra;
@@ -1069,6 +1101,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
             }
             ({ detail, wake, feedback, conflict } = observed);
             lessonWake = observed.url ? observed : undefined;
+            observedAs = observed.observation;
           } else {
             if (story.cleanup && input.type === 'release-worker') {
               requireThat(worker && worker.id === input.assignment, 'Current assignment does not match.', 409);
@@ -1095,7 +1128,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
         if (note) detail += ' · ' + note;
         const event = { at: now, type: input.type, phase: story.phase, revision: story.revision, detail };
         if (input.type === 'pr-observed') {
-          event.observation = lessonWake ? lessonWake.observation : story.prObservation;
+          event.observation = observedAs ?? story.prObservation;
           if (lessonWake) event.url = lessonWake.url;
         }
         if (feedback) event.feedback = true;

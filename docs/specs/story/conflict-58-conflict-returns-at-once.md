@@ -33,6 +33,7 @@ A story in `ci` with a worker turn running receives a conflicting observation. T
 - `ci` and `merge` set `conflict` as today. `pr-review` sets it by the same rule.
 - `publishing` is not watched today (`observePr` line 274 drops its observations). It gets its own narrow path: record an event with `conflict: true` only when `merge` is `conflicting` and the head is not `conflictHead`; record the clearing of `conflictHead` without waking. It never touches `prObservation` or `prSeen` and reports no feedback or check news, so review feedback still arrives in `ci`.
 - `feedbackKeys` collects the keys reported as new in `ci` and `merge`. `pr-review-start` moves them to `prReview.keys`.
+- `return-to-build` and `replan`, from any phase, clear `feedbackKeys`, so a later round holds only its own items.
 - A conflict observed in `pr-review` sets `prReview.conflicted`, even if it clears before the return.
 - `return-to-build` from `pr-review` with `prReview.conflicted` removes `prReview.keys` from `prSeen`, so only the items that opened this round are reported again in `ci`. Items arriving during the round were never marked seen. `replan` removes them the same way; a `handoff` from `pr-review` keeps them seen.
 
@@ -57,6 +58,8 @@ Carry `conflictHead`, `feedbackKeys` and the `prReview` additions in the model's
 - no `return-to-build` was recorded after that event.
 
 After the release it marks the event owed, so Jarvis is woken even if an earlier turn already counted it. With no running turn, behaviour is unchanged.
+
+That release does not hold Jarvis back as a worker's own release does while its process ends: no report follows it.
 
 ### skills/jarvis (BACKGROUND.md, RUNBOOK.md, SKILL.md)
 

@@ -424,7 +424,7 @@ function settled(child, { harness, log, ms = SETTLE_MS }) {
     const timer = setTimeout(resolve, ms);
     child.once('close', (code, signal) => {
       clearTimeout(timer);
-      if (!code && !signal) return resolve();
+      if (child.halted || (!code && !signal)) return resolve();
       const reason = signal ? `signal ${signal}` : `exit code ${code}`;
       let tail = '';
       try { tail = readFileSync(log, 'utf8').trim().split(/\r?\n/).slice(-3).join('\n'); } catch {}
@@ -451,7 +451,7 @@ export async function messageWorker({ harness, session, worktree, prompt, phase 
     const child = run(invocation, { harness, launchEnv: options.launchEnv, worktree, prompt, log, phase, spawnProcess: options.spawnProcess });
     child.once('close', finish).once('error', finish);
     const ended = exit(child);
-    if (child.pid) options.onTurn?.({ session, pid: child.pid, log, ended });
+    if (child.pid) options.onTurn?.({ session, pid: child.pid, log, ended, stop: () => halt(child, options) });
     await started(child);
     await settled(child, { harness, log, ms: options.settleMs });
     child.unref?.();
@@ -475,6 +475,11 @@ function stopTree(child, ms = STOP_MS) {
   return Promise.race([closed, new Promise(resolve => setTimeout(() => resolve(false), ms).unref())]);
 }
 
+function halt(child, options) {
+  child.halted = true;
+  return (options.stopProcess ?? stopTree)(child);
+}
+
 export async function startWorker({ harness, worktree, prompt, phase, session: given }, options = {}) {
   const entry = row(harness);
   if (entry.workers === 'in-app') {
@@ -489,8 +494,7 @@ export async function startWorker({ harness, worktree, prompt, phase, session: g
   const ended = exit(child);
   const turn = ended.then(() => {});
   if (!entry.sessionFrom) turns.set(session, turn);
-  const stop = () => (options.stopProcess ?? stopTree)(child);
-  options.onSpawn?.({ pid: child.pid, log, ended, stop });
+  options.onSpawn?.({ pid: child.pid, log, ended, stop: () => halt(child, options) });
   const running = found => {
     if (entry.sessionFrom) {
       turns.set(found, turn);
@@ -506,9 +510,10 @@ export async function startWorker({ harness, worktree, prompt, phase, session: g
   for (let waited = 0; waited < (options.waitMs ?? 60000); waited += 250) {
     const found = entry.sessionFrom(readFileSync(log, 'utf8'));
     if (found) return running(found);
+    if (child.halted) return { log };
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  const stopped = await stop().then(result => result !== false, () => false);
+  const stopped = await halt(child, options).then(result => result !== false, () => false);
   throw Object.assign(new Error(`${harness} did not report a session id, so its process ${child.pid} ` + (stopped ? 'was stopped' : 'may still be running after being asked to stop') + `. See ${log}.`), { stopped });
 }
 

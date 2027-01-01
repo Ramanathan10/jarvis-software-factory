@@ -73,3 +73,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0067](0067-a-new-assignment-starts-a-new-session.md) | A new worker assignment starts a new session |
 | [0068](0068-the-mode-answer-sets-the-mode-and-approval-locks-it.md) | The mode answer sets the mode, and approval locks it |
 | [0069](0069-a-profile-can-replace-a-phase-skill.md) | A profile can replace a phase skill |
+| [0070](0070-a-merge-conflict-stops-the-running-worker.md) | A merge conflict stops the running worker |
