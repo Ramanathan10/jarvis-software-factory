@@ -106,9 +106,11 @@ test('the gates and publishing kickoffs quote the testing handoff that last ente
   rig.handoff('STALE-TESTING: first round.');
   rig.handoff('Red.');
   rig.write('return-to-testing', { detail: 'A test is invalid.' });
-  rig.handoff('Tests fixed.\nCould not run: e2e/scenarios/export.mjs.');
+  const tested = rig.handoff('Tests fixed.\nCould not run: e2e/scenarios/export.mjs.');
+  assert.equal(rig.story().phase, 'red');
+  rig.write('activity', { detail: 'Verifying the tests are red.' });
   rig.handoff('RED-AGAIN.');
-  const quote = 'Tests fixed.\nCould not run: e2e/scenarios/export.mjs.';
+  const quote = 'The testing handoff (event seq ' + tested.seq + '). Cover each test it says it could not run:\nTests fixed.\nCould not run: e2e/scenarios/export.mjs.';
   assert.ok(!rig.build().includes(quote), 'building');
   rig.handoff('Built.');
   assert.equal(rig.story().phase, 'gates');
