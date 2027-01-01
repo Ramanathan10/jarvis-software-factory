@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -98,4 +100,124 @@ test('a publishing kickoff points at the pull-request skill, and a retro kickoff
   rig.write('merged', { by: 'jarvis', detail: 'MERGE-NOTE: merged at abc123.' });
   assert.equal(rig.story().phase, 'retro');
   assert.ok(rig.build().includes('MERGE-NOTE: merged at abc123.'));
+});
+
+const factoryPath = path => fileURLToPath(new URL('../' + path, import.meta.url));
+const bulletsAfter = marker => runbook.slice(runbook.indexOf(marker) + marker.length).split(/\n(?:#{1,4} |\|)/)[0]
+  .split('\n').filter(line => line.startsWith('- ')).join('\n');
+const quoted = {
+  limit: /^The limit, quoted in the kickoff: "(.+)"$/m.exec(runbook)[1],
+  exceptions: bulletsAfter('The exceptions, quoted in the kickoff:'),
+  rules: bulletsAfter('# Rules quoted in the kickoff\n'),
+};
+
+const made = (phase, fields = {}) => ({ id: 'kk-9', phase, brief, repo: 'owner/repo', worktree: '/work/kk-9', branch: 'story/kk-9', questions: [], ...fields });
+const recorded = (seq, type, phase, detail, fields = {}) => ({ seq, type, phase, detail, ...fields });
+
+function expected(story, { seq, detail, answers, notes, repo = 'owner/repo', extra = [] }) {
+  return [
+    'You are ' + roles[phases[story.phase][0]].alias + ', the dedicated worker for console story kk-9 in ' + story.phase + '. Jarvis directs; you do this phase through the ai-sdlc skill.',
+    'Work item, verbatim:\n' + brief,
+    'What moved the story here (event seq ' + seq + '). Verify what it says is done rather than redoing it:\n' + detail,
+    ...(answers ? ['Owner\'s answers, verbatim:\n' + answers] : []),
+    ...(notes ? ['Notes from Jarvis:\n' + notes] : []),
+    'Repository: ' + repo + '\nWorktree: /work/kk-9\nBranch: story/kk-9\nFetch first, and record assign-worktree if the story does not have it.',
+    'Console CLI: node ' + factoryPath('mission-console/jarvis.mjs') + ' snapshot|record <db>, or handover <db> kk-9\nConsole database: /work/stories.sqlite\nUse the current revision and a fresh key on every write. The approved plan is the spec and `story.plan` in the handover.',
+    'AI SDLC skill: ' + factoryPath('skills/ai-sdlc/SKILL.md') + '\nSections to read: ' + row(story.phase) + '\n' + quoted.limit + '\nExceptions:\n' + quoted.exceptions,
+    ...extra,
+    'Rules:\n' + quoted.rules,
+  ].join('\n\n');
+}
+
+const built = (story, history) => workerKickoff({ story, history, dbPath: '/work/stories.sqlite' });
+
+test('the whole kickoff, with answers and notes, in event order', () => {
+  const story = made('building', { questions: [
+    { id: 'rows', prompt: 'Which rows?', answer: 'Selected' },
+    { id: 'action-jarvis-4', prompt: 'Jarvis failed.', answer: 'Done' },
+    { id: 'open', prompt: 'Still open?' },
+    { id: 'format', prompt: 'Which format?', answer: 'CSV' },
+  ] });
+  const history = [
+    recorded(5, 'activity', 'building', 'Second note.', { by: 'jarvis' }),
+    recorded(1, 'create', 'planning', 'Export'),
+    recorded(2, 'handoff', 'building', 'Red: one test fails.'),
+    recorded(3, 'activity', 'building', 'A worker\'s own note.'),
+    recorded(4, 'activity', 'building', 'First note: The Command Center could not be blamed.', { by: 'jarvis' }),
+    recorded(6, 'answer', 'building', 'Not a note.', { by: 'jarvis' }),
+    recorded(7, 'activity', 'building', 'The Command Center could not start the implementer.', { by: 'jarvis' }),
+  ];
+  assert.equal(built(story, history), expected(story, { seq: 2, detail: 'Red: one test fails.',
+    answers: 'Which rows?\n=> Selected\n\nWhich format?\n=> CSV',
+    notes: 'First note: The Command Center could not be blamed.\nSecond note.' }));
+});
+
+test('the whole kickoff for a story with no repository, entered by its first event', () => {
+  const story = made('planning', { repo: undefined });
+  const history = [recorded(1, 'create', 'planning', 'Export'), recorded(2, 'activity', 'planning', 'Scouting.')];
+  assert.equal(built(story, history), expected(story, { seq: 1, detail: 'Export', repo: '(read the worktree remote)' }));
+});
+
+test('the whole publishing kickoff', () => {
+  const story = made('publishing');
+  assert.equal(built(story, [recorded(1, 'handoff', 'publishing', 'Reviewed.')]), expected(story, { seq: 1, detail: 'Reviewed.',
+    extra: ['Publish through the pull-request skill: ' + factoryPath('skills/pull-request/SKILL.md')] }));
+});
+
+test('the whole retro kickoff quotes the merge note, or the entry event when there is none', () => {
+  const history = [recorded(1, 'merged', 'retro', 'Merged at abc.')];
+  for (const [retro, note] of [[{ mergeDetail: 'Merged at def.' }, 'Merged at def.'], [{}, 'Merged at abc.'], [undefined, 'Merged at abc.']]) {
+    const story = made('retro', { retro });
+    assert.equal(built(story, history), expected(story, { seq: 1, detail: 'Merged at abc.', extra: ['The pull request has merged: ' + note] }));
+  }
+});
+
+function withRunbook(t, lines) {
+  const real = fs.readFileSync;
+  const mocked = t.mock.method(fs, 'readFileSync', (path, ...rest) => (String(path).endsWith('RUNBOOK.md') ? lines.join('\r\n') : real(path, ...rest)));
+  syncBuiltinESMExports();
+  t.after(() => {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return built(made('building'), [recorded(1, 'handoff', 'building', 'Red.')]);
+}
+
+const tables = [
+  'It is not The limit, quoted in the kickoff: "WRONG-PREFIX"',
+  'The limit, quoted in the kickoff: "WRONG-SUFFIX" and more',
+  'A prose line | x | `building` |',
+  '|',
+  '| Rebuild | `rebuilding` | WRONG-REBUILDING |',
+  '| Tool | `building-tool` | WRONG-TOOL |',
+  '| Build | `gates`, `building` |  THE-SECTIONS  |',
+  '',
+  'The limit, quoted in the kickoff: "THE-LIMIT"',
+];
+
+test('the kickoff reads the phase\'s row, the limit and only the bullets of each list from a CRLF runbook', t => {
+  const text = withRunbook(t, [...tables,
+    'The exceptions, quoted in the kickoff:',
+    '',
+    '- first exception',
+    'prose with - a dash that is no bullet',
+    '- second exception',
+    '## A later heading',
+    '- not an exception',
+    '',
+    '### Rules quoted in the kickoff',
+    '',
+    '- first rule',
+    '- second rule',
+    '| a | table | ends the list |',
+    '- not a rule',
+  ]);
+  assert.ok(text.includes('\nSections to read: THE-SECTIONS\nTHE-LIMIT\nExceptions:\n- first exception\n- second exception\n\n'), text);
+  assert.ok(text.endsWith('\n\nRules:\n- first rule\n- second rule'), text);
+});
+
+test('a runbook list with no bullets is quoted as empty', t => {
+  const text = withRunbook(t, [...tables, 'The exceptions, quoted in the kickoff:', 'None.', '### Rules quoted in the kickoff', 'None.']);
+  assert.ok(text.includes('\nExceptions:\n\n\n'), text);
+  assert.ok(text.endsWith('\n\nRules:\n'), text);
 });

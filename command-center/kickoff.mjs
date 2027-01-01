@@ -7,7 +7,7 @@ const daemonNotice = /^The Command Center could not /;
 
 function runbookRules(phase) {
   const runbook = readFileSync(factoryFile('skills/jarvis/RUNBOOK.md'), 'utf8').replace(/\r\n/g, '\n');
-  const bullets = from => (from.split(/\n(?:#{1,4} |\|)/)[0].match(/^- .+$/gm) ?? []).join('\n');
+  const bullets = from => (from.split(/\n(?:#{1,4} |\|)/)[0].match(/^- .+/gm) ?? []).join('\n');
   const after = marker => runbook.slice(runbook.indexOf(marker) + marker.length);
   const row = runbook.split('\n').find(line => line.startsWith('|') && line.split('|')[2]?.includes('`' + phase + '`'));
   return {

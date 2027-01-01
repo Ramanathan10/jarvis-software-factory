@@ -15,7 +15,7 @@ export function route({ story, history, pending, tracker, failed, releasing }) {
     pending.some(event => failed.has(event.seq) || event.type === 'turn-ended' || owner.has(event.type))) return left;
   if (observed.length) {
     const merged = !story.worker && tracker === 'none' && ['ci', 'merge'].includes(story.phase) && story.prObservation?.status === 'merged' &&
-      observed.some(event => event.url === undefined && event.observation?.status === 'merged');
+      observed.some(event => event.url === undefined && event.observation.status === 'merged');
     return merged ? { action: 'merge' } : left;
   }
   if (story.worker) return left;

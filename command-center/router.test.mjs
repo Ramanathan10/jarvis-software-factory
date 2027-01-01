@@ -173,3 +173,74 @@ test('leaves a merge observed in any other phase to Jarvis', t => {
   rig.write('pr-observed', { url: pr, observation: merged });
   assert.equal(rig.decide(), 'jarvis');
 });
+
+const decided = ({ story = {}, history, pending, tracker = 'none', releasing = false }) => route({
+  story: { harness: 'Claude Code', phase: 'gates', questions: [], pr, ...story },
+  history, pending: pending ?? history.slice(-1), tracker, failed: new Set(), releasing,
+}).action;
+const event = (seq, type, phase, fields = {}) => ({ seq, type, phase, detail: 'Done.', ...fields });
+const handedOff = [event(1, 'handoff', 'gates')];
+
+for (const [name, later] of Object.entries({
+  'a worker\'s progress note': event(2, 'activity', 'gates'),
+  'a note from Jarvis': event(2, 'activity', 'gates', { by: 'jarvis', detail: 'Owner asked for a full run.' }),
+  'a worker quoting the start failure': event(2, 'activity', 'gates', { detail: 'The Command Center could not start the gates worker.' }),
+  'a Jarvis event with no detail': { seq: 2, type: 'jarvis-woken', phase: 'gates', by: 'jarvis' },
+})) {
+  test('still starts the next role after ' + name, () => {
+    assert.equal(decided({ history: [...handedOff, later] }), 'start');
+  });
+}
+
+test('a worker assigned and released before the entry event does not count as a start for it', () => {
+  assert.equal(decided({ history: [event(1, 'assign-worker', 'building'), event(2, 'handoff', 'gates')] }), 'start');
+});
+
+test('the history is read in event order, whatever order it arrives in', () => {
+  assert.equal(decided({ history: [event(2, 'handoff', 'gates'), event(1, 'handoff', 'building', { by: 'jarvis' })], pending: [event(2, 'handoff', 'gates')] }), 'start');
+});
+
+test('an answered or withdrawn question does not hold the next role', () => {
+  for (const closed of [{ answer: 'One' }, { withdrawn: { reason: 'Moot.' } }]) {
+    assert.equal(decided({ story: { questions: [{ id: 'scope', ...closed }] }, history: handedOff }), 'start');
+  }
+});
+
+test('an owner\'s comparison choice is left to Jarvis', () => {
+  assert.equal(decided({ history: handedOff, pending: [event(1, 'comparison-choice', 'gates')] }), 'jarvis');
+});
+
+test('an opened Azure DevOps pull request is only acknowledged', () => {
+  const url = 'https://dev.azure.com/org/project/_git/repo/pullrequest/7';
+  assert.equal(decided({ story: { phase: 'ci', pr: url }, history: [event(1, 'pr-opened', 'ci')] }), 'acknowledge');
+});
+
+for (const [name, phase, entry] of [
+  ['approval entered by something other than a plan', 'approval', 'handoff'],
+  ['a plan entry outside approval', 'lessons', 'plan'],
+  ['ci entered by something other than an opened pull request', 'ci', 'handoff'],
+  ['an opened pull request entry outside ci', 'lessons', 'pr-opened'],
+]) {
+  test('leaves it to Jarvis: ' + name, () => {
+    assert.equal(decided({ story: { phase }, history: [event(1, entry, phase)] }), 'jarvis');
+  });
+}
+
+test('a watcher already assigned in ci leaves the opened pull request to Jarvis', () => {
+  assert.equal(decided({ story: { phase: 'ci', worker: { id: 'w' } }, history: [event(1, 'pr-opened', 'ci'), event(2, 'assign-worker', 'ci')] }), 'jarvis');
+});
+
+test('a story with a worker is not waited on between handoffs', () => {
+  assert.equal(decided({ story: { phase: 'red', worker: { id: 'w' } }, history: [event(1, 'handoff', 'red')], releasing: true }), 'jarvis');
+});
+
+const observed = (status, fields = {}) => event(1, 'pr-observed', 'ci', { observation: { head, status }, ...fields });
+const mergeDecision = (pending, prObservation) => decided({ story: { phase: 'ci', prObservation }, history: pending, pending });
+
+test('records a merge only when the story\'s own pull request is observed merged', () => {
+  assert.equal(mergeDecision([observed('failed'), observed('merged')], { status: 'merged' }), 'merge');
+  assert.equal(mergeDecision([observed('merged', { url: 'https://github.com/owner/lessons/pull/1' })], { status: 'merged' }), 'jarvis');
+  assert.equal(mergeDecision([observed('failed')], { status: 'merged' }), 'jarvis');
+  assert.equal(mergeDecision([observed('merged')], { status: 'running' }), 'jarvis');
+  assert.equal(mergeDecision([observed('merged')], undefined), 'jarvis');
+});

@@ -106,7 +106,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
     const at = history.findLastIndex(event => event.type === 'release-worker');
     const turn = history[at]?.worker?.turn;
     if (turn && alive(turn.pid) && Date.parse(turn.at) >= bootedAt && Date.now() - Date.parse(history[at].at) < quietMs * intakeGrace) {
-      return { worker: history[at].worker.id, since: history.slice(at + 1) };
+      return { since: history.slice(at + 1) };
     }
   }
 
@@ -114,15 +114,13 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
 
   function turnRunning(story) {
     const found = released(story);
-    return Boolean(found) && !found.since.some(event => event.type === 'turn-ended' && event.worker?.id === found.worker);
+    return Boolean(found) && !found.since.some(event => event.type === 'turn-ended');
   }
 
   function tracker(story) {
     try {
       return readProfile()?.repos?.[story.repo]?.readiness?.tracker;
-    } catch {
-      return undefined;
-    }
+    } catch {}
   }
 
   const asked = (id, own) => id + ':' + Math.max(0, ...own.map(event => event.seq));
@@ -134,10 +132,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
   }
 
   function acknowledge(events) {
-    for (const event of events) {
-      owed.delete(event.seq);
-      service.ack(event.seq);
-    }
+    for (const event of events) service.ack(event.seq);
   }
 
   async function staff(id, own) {
@@ -152,7 +147,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, startRol
       const worker = find(id)?.worker;
       try {
         record({ story: id, type: 'activity', by: 'jarvis', ...(worker ? { assignment: worker.id } : {}),
-          detail: (startFailure + ' the ' + (phases[story.phase]?.[1] ?? story.phase).toLowerCase() + ' worker: ' + sentence(String(error.message))).slice(0, 3900) });
+          detail: (startFailure + ' the ' + phases[story.phase][1].toLowerCase() + ' worker: ' + sentence(String(error.message))).slice(0, 3900) });
       } catch (failure) {
         log('The failed start on ' + id + ' could not be recorded (' + failure.message + ').');
       }
