@@ -72,3 +72,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0066](0066-scouting-is-the-first-step-of-planning.md) | Scouting is the first step of planning, in the planner's session |
 | [0067](0067-a-new-assignment-starts-a-new-session.md) | A new worker assignment starts a new session |
 | [0068](0068-the-mode-answer-sets-the-mode-and-approval-locks-it.md) | The mode answer sets the mode, and approval locks it |
+| [0069](0069-a-stage-summary-is-recorded-on-the-event-that-ends-it.md) | A stage summary is recorded on the event that ends it |

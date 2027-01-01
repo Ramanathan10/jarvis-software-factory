@@ -528,6 +528,10 @@ dialog.viewer .viewer-caption { flex: 1; min-width: 0; font: 13px var(--mono); o
 .stage-threads [data-outcome="needs-owner"] .chip { border-color: var(--amber); color: var(--amber); }
 .stage-threads [data-outcome="fixed"] .chip { border-color: var(--green); }
 .thread-author { color: var(--muted); }
+.summary-rows { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; }
+.stage-summary, .stage-notes { min-width: 0; overflow-wrap: anywhere; }
+.stage-summary h4 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
+.stage-stopped { margin: 0 0 10px; color: var(--amber); overflow-wrap: anywhere; }
 .plan-version { margin: 10px 0 14px 14px; }
 .current-file img, .current-file video { max-width: 100%; }
 .plan-outcome { color: var(--muted); font-size: 12px; }

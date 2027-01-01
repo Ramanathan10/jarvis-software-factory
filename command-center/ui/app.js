@@ -1253,14 +1253,14 @@ function stageFindings(own) {
   ]));
 }
 
-function stageThreads(own) {
+function stageThreads(own, commits = true) {
   const rank = Object.keys(THREAD_OUTCOMES);
   const threads = own.flatMap(event => event.threads ?? []).map((item, index) => ({ item, index }))
     .sort((a, b) => rank.indexOf(a.item.outcome) - rank.indexOf(b.item.outcome) || a.index - b.index).map(entry => entry.item);
   return threads.length > 0 && el('section', { class: 'stage-threads' }, el('h3', {}, 'Review threads'),
     el('ul', {}, threads.map(item => el('li', { 'data-outcome': item.outcome }, el('span', { class: 'chip' }, THREAD_OUTCOMES[item.outcome] ?? item.outcome), ' ',
       el('span', { class: 'thread-author' }, item.author), ' ', item.path && el('code', {}, placeOf(item)), ' ',
-      el('span', { class: 'thread-comment' }, item.comment), ' ', item.commit && el('code', {}, item.commit.slice(0, 12))))));
+      el('span', { class: 'thread-comment' }, item.comment), ' ', commits && item.commit && el('code', {}, item.commit.slice(0, 12))))));
 }
 
 function planVersions(events) {
@@ -1283,22 +1283,24 @@ const planHistory = versions => versions.length > 0 && el('details', { class: 'p
 
 function planSections(story, events) {
   const versions = planVersions(events);
-  if (story.phase === 'approval') return [planHistory(versions.slice(1))];
+  if (story.phase === 'approval') return { body: [], history: planHistory(versions.slice(1)) };
   if (story.phase === 'planning') {
     const feedback = versions[0]?.outcome?.type === 'plan-feedback' && versions[0].outcome.detail;
-    return [
-      feedback && el('section', { class: 'plan-asked' }, el('h3', {}, 'What you asked to change'), el('p', { class: 'stage-note' }, feedback)),
-      story.draftPlan && el('section', {}, el('h3', {}, 'Working plan (draft)'), md(story.draftPlan.text)),
-      versions.length ? planHistory(versions) : story.plan && el('details', { class: 'plan-history' }, el('summary', {}, 'Plan being replaced'), md(story.plan)),
-    ];
+    return {
+      body: [
+        feedback && el('section', { class: 'plan-asked' }, el('h3', {}, 'What you asked to change'), el('p', { class: 'stage-note' }, feedback)),
+        story.draftPlan && el('section', {}, el('h3', {}, 'Working plan (draft)'), md(story.draftPlan.text)),
+      ],
+      history: versions.length ? planHistory(versions) : story.plan && el('details', { class: 'plan-history' }, el('summary', {}, 'Plan being replaced'), md(story.plan)),
+    };
   }
   const approved = versions.find(version => version.outcome?.type === 'approve');
   const text = approved?.text ?? story.plan;
-  return [
-    text && el('section', { class: 'plan-approved' }, el('h3', {}, 'Approved plan'),
+  return {
+    body: text && el('section', { class: 'plan-approved' }, el('h3', {}, 'Approved plan'),
       approved && el('p', { class: 'plan-outcome' }, (versions.length > 1 ? 'Version ' + approved.number + ' · ' : '') + 'Approved ' + new Date(approved.outcome.at).toLocaleString()), planButton(story), md(text)),
-    planHistory(versions.filter(version => version !== approved && version.text !== text)),
-  ];
+    history: planHistory(versions.filter(version => version !== approved && version.text !== text)),
+  };
 }
 
 function returnSection(story, stage, view) {
@@ -1431,6 +1433,7 @@ function pullRequestSection(story) {
     story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
     seen && el('p', { class: 'stage-checks' }, 'Last seen ', el('time', { 'data-at': seen.at }, ago(seen.at)), ' · ' + (seen.status === 'merged' ? 'merged' : seen.status === 'closed' ? 'closed without merge' : 'checks ' + seen.status) + ' · ' + seen.head.slice(0, 7)
       + (seen.failures?.length ? ' · ' + seen.failures.join(', ') : '')),
+    checkList(seen),
     reviewState(story),
     hasSidedCapture(story) && el('p', {}, el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id, false, 'comparison') }, 'View before and after')),
     runs && el('div', { class: 'stage-runs' }, runs),
@@ -1472,7 +1475,7 @@ function refreshMessage() {
   });
 }
 
-function messageSection(story, stage, own, view, noted) {
+function messageSection(story, stage, own, view, noted, logged) {
   const ending = noted ? null : endingOf(own);
   const last = visitsOf(view.spans, stage).at(-1);
   const workers = workersOf(own);
@@ -1483,13 +1486,14 @@ function messageSection(story, stage, own, view, noted) {
   const fallback = () => section.replaceChildren(...(unattended ? [] : [note('Closing note')]).filter(Boolean));
   const [newest, ...earlier] = workers;
   const holder = el('div', { class: 'said' }, el('p', { class: 'hint' }, 'Loading…'));
-  section.append(el('h3', {}, 'What the agent said'), el('p', { class: 'stage-origin' }, alias(newest.role) + ' · started ' + new Date(newest.at).toLocaleString()), holder);
+  const failed = story.worker?.id === newest.id && Boolean(failureOf(story));
+  section.append(el('h3', {}, failed ? 'Last output before it stopped' : 'What the agent said'), el('p', { class: 'stage-origin' }, alias(newest.role) + ' · started ' + new Date(newest.at).toLocaleString()), holder);
   const running = story.worker?.id === newest.id && Boolean(story.worker.turn);
   if (running) liveMessage = { story, worker: newest, holder, at: Date.now() };
   loadMessage(story, newest).then(found => {
     if (found.turns.length) showMessage(holder, found);
     else if (running) holder.replaceChildren(el('p', { class: 'hint' }, 'Nothing said yet.'));
-    else if (earlier.length) holder.replaceChildren(...[ending?.detail && !unattended ? cut(ending.detail) : el('p', { class: 'hint' }, 'No message was kept.')]);
+    else if (earlier.length && !logged) holder.replaceChildren(...[ending?.detail && !unattended ? cut(ending.detail) : el('p', { class: 'hint' }, 'No message was kept.')]);
     else fallback();
   });
   if (earlier.length) section.append(el('details', { class: 'earlier-agents' }, el('summary', {}, plural(earlier.length, 'earlier agent', 'earlier agents')), earlier.map(worker => {
@@ -1511,6 +1515,152 @@ function stepNote(view, phase) {
   return ending?.detail && el('section', { class: 'stage-step-note' }, el('h3', {}, meta.phases[phase][1]), cut(ending.detail));
 }
 
+const VERDICTS = { CLEAN: 'Clean', APPROVE: 'Approved', ACCEPTED: 'Accepted', CONCERNS: 'Concerns', BLOCK: 'Block' };
+const CHECK_RESULTS = { passed: 'passed', failed: 'failed', 'not-run': 'not run' };
+const SEVERITIES = ['critical', 'high', 'medium', 'low', 'unrated'];
+const TEST_TYPES = [['unit', 'unit'], ['integration', 'integration'], ['e2e', 'end-to-end'], ['docs', 'documentation']];
+
+const checkList = seen => seen?.checks?.length > 0 && el('ul', { class: 'summary-rows' },
+  seen.checks.map(check => el('li', {}, check.name, ' · ', check.result)),
+  seen.moreChecks > 0 && el('li', {}, plural(seen.moreChecks, 'more check', 'more checks')));
+
+const endedIn = (view, events) => {
+  const ordered = [...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.seq - b.seq);
+  return ordered.map((event, index) => ({ ...event, before: index ? ordered[index - 1].phase : phaseAt(view.spans, event.at) }));
+};
+
+function latestVisit(events, stage) {
+  let visit = [];
+  for (const event of events) {
+    if (stageOf(event.phase) === stage && stageOf(event.before) !== stage) visit = [];
+    if (stageOf(event.before) === stage) visit.push(event);
+  }
+  return visit;
+}
+
+function recordedOf(stage, events) {
+  if (stage === 'publishing') {
+    const opened = events.findLast(event => ['pr-opened', 'return-to-build', 'replan'].includes(event.type));
+    return opened?.type === 'pr-opened' && opened.summary ? [opened] : [];
+  }
+  const visit = latestVisit(events, stage);
+  if (stage === 'planning') {
+    const plan = visit.findLast(event => ['plan', 'plan-feedback', 'replan'].includes(event.type));
+    return plan?.type === 'plan' ? [plan] : [];
+  }
+  return stageById(stage).phases.flatMap(phase => visit.findLast(event => event.before === phase && event.summary) ?? []);
+}
+
+const rows = (...items) => {
+  const shown = items.flat().filter(Boolean);
+  return shown.length > 0 && el('ul', { class: 'summary-rows' }, shown.map(item => el('li', {}, item)));
+};
+const labelled = (label, text) => text && [el('b', {}, label + ': '), text];
+
+function gateRows(events) {
+  const visit = latestVisit(events, 'gates');
+  const checks = visit.findLast(event => event.before === 'gates' && event.summary)?.summary.checks ?? [];
+  const ran = phase => visit.findLast(event => event.before === phase && (event.counts || event.notRun || event.reusedPass));
+  const counted = (kind, event) => event && (event.reusedPass ? 'Mutation passed · unchanged since the last pass' : countsText({ kind, ...event }));
+  return rows(counted('tests', ran('gates')), counted('mutants', ran('mutation')),
+    checks.map(check => check.name + ' · ' + CHECK_RESULTS[check.result] + (check.note ? ' · ' + check.note : '')));
+}
+
+function reviewRows(events, { verdict }) {
+  const rounds = events.filter(event => event.before === 'review' && ['handoff', 'return-to-build'].includes(event.type));
+  const found = new Map();
+  rounds.forEach((round, index) => {
+    for (const item of round.findings ?? []) {
+      const key = JSON.stringify([item.path, item.summary]);
+      found.set(key, { ...item, severity: item.severity ?? found.get(key)?.severity, index });
+    }
+  });
+  const passedAfter = index => rounds.slice(index + 1).some(round => round.type === 'handoff');
+  const status = ({ index }) => index === rounds.length - 1 && rounds[index].type === 'handoff' ? 'Left open' : passedAfter(index) ? 'Fixed' : 'Open';
+  const findings = [...found.values()];
+  const bySeverity = SEVERITIES.map(severity => [severity, findings.filter(item => (item.severity ?? 'unrated') === severity).length]).filter(([, n]) => n);
+  return [
+    rows(labelled('Verdict', VERDICTS[verdict]), plural(findings.length, 'finding', 'findings') + (bySeverity.length ? ': ' + bySeverity.map(([severity, n]) => n + ' ' + severity).join(', ') : '')),
+    findings.length > 0 && el('ul', { class: 'findings' }, findings.map(item => el('li', { 'data-kind': item.kind },
+      el('span', { class: 'chip' }, FINDING_KINDS[item.kind] ?? item.kind), ' ', el('span', { class: 'chip' }, item.severity ?? 'unrated'), ' ',
+      el('code', {}, placeOf(item)), ' ', el('span', { class: 'finding-summary' }, item.summary), ' ', el('span', { class: 'chip' }, status(item))))),
+  ];
+}
+
+function pullRequestRows(story, events, opened) {
+  const seen = story.prObservation;
+  const merged = story.retro?.mergedAt || seen?.status === 'merged' || events.some(event => event.type === 'merged');
+  const ready = !opened.summary.draft || events.some(event => event.type === 'pr-ready' && event.seq > opened.seq);
+  const waiting = [
+    openQuestions(story).length > 0 && 'answer ' + plural(openQuestions(story).length, 'question', 'questions'),
+    !merged && seen?.review?.changesRequested.length > 0 && 'changes requested by ' + seen.review.changesRequested.join(', '),
+    story.phase === 'merge' && 'review and merge the pull request',
+  ].filter(Boolean);
+  return [
+    story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
+    rows(labelled('State', merged ? 'Merged' : ready ? 'Ready' : 'Draft'), labelled('Waiting on you', waiting.join('; ') || 'Nothing')),
+    checkList(seen),
+    story.requiredPipelines?.length > 0 && el('div', { class: 'stage-runs' }, story.requiredPipelines.map(name => {
+      const run = runOnHead(story, name);
+      return el('div', {}, name + ': ' + (run ? run.result + ' · ' : 'no run yet'), run && el('a', { href: run.url, target: '_blank', rel: 'noopener' }, 'link'));
+    })),
+    reviewState(story),
+    hasSidedCapture(story) && el('p', {}, el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id, false, 'comparison') }, 'View before and after')),
+    changesButton(story),
+  ];
+}
+
+function summaryRows(story, stage, events, recorded) {
+  const of = phase => recorded.find(event => event.before === phase)?.summary;
+  const first = recorded[0]?.summary;
+  if (stage === 'scout') return rows(labelled('Touches', first.touches), labelled('Main finding', first.finding), labelled('Risks', first.risks));
+  if (stage === 'testing') {
+    const tests = of('testing');
+    const red = of('red');
+    return rows(
+      tests && [plural(tests.new + tests.updated, 'test', 'tests') + ' · ' + tests.new + ' new, ' + tests.updated + ' updated',
+        TEST_TYPES.filter(([key]) => tests.types[key]).map(([key, name]) => tests.types[key] + ' ' + name).join(', '),
+        labelled('Covers', tests.covers), labelled('Not covered', tests.notCovered)],
+      red && labelled(red.asExpected ? 'Red run failed as expected' : 'Red run did not fail as expected', red.reason));
+  }
+  if (stage === 'building') return [rows(first.changed), changesSection(story),
+    story.pr && el('p', {}, el('a', { href: prFiles(story.pr), target: '_blank', rel: 'noopener' }, 'Files changed in the pull request'))];
+  if (stage === 'gates') return gateRows(events);
+  if (stage === 'review') return [reviewRows(events, first), changesButton(story)];
+  if (stage === 'comparison') return [rows(first.differs), evidenceSection(story)];
+  if (stage === 'diagram') return [rows(first.shows), diagramSection(story)];
+  if (stage === 'publishing') return pullRequestRows(story, events, recorded[0]);
+  if (stage === 'pr-review') {
+    const threads = latestVisit(events, stage).flatMap(event => event.threads ?? []);
+    const counted = Object.entries(THREAD_OUTCOMES).map(([outcome, name]) => [threads.filter(item => item.outcome === outcome).length, name.toLowerCase()]).filter(([n]) => n);
+    return [story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
+      rows(first.feedback, counted.map(([n, name]) => n + ' ' + name).join(' · ')), stageThreads([{ threads }], false)];
+  }
+  const lessonPrs = story.retro?.lessonPrs ?? [];
+  return [
+    first.lessons.length > 0 && [el('h4', {}, 'Lessons'), rows(first.lessons)],
+    lessonPrs.length > 0 && [el('h4', {}, 'Lesson pull requests'), rows(lessonPrs.map(item => [el('a', { href: item.url, target: '_blank', rel: 'noopener' }, item.url), ' · ' + lessonState(item)]))],
+    first.followups.length > 0 && [el('h4', {}, 'Follow-ups not filed'), rows(first.followups)],
+    first.lessons.length + first.followups.length + lessonPrs.length === 0 && el('p', {}, 'No lessons or follow-ups.'),
+  ];
+}
+
+function notesSection(recorded) {
+  const notes = recorded.flatMap(event => event.notes ?? []);
+  return notes.length > 0 && el('section', { class: 'stage-notes' }, el('h3', {}, 'Notes'), rows(notes));
+}
+
+function fullLog(events, message, kept) {
+  const holder = el('div', {});
+  let loaded = false;
+  const log = el('details', { class: 'stage-log', ontoggle: () => {
+    if (!log.open || loaded) return;
+    loaded = true;
+    holder.append(...[message()].flat(Infinity).filter(Boolean));
+  } }, el('summary', {}, 'Stage log · ' + plural(events.length, 'event', 'events')), holder, ...kept.flat(Infinity).filter(Boolean), eventList(events, 'stage-events'));
+  return log;
+}
+
 function stagePane(story, stage, view) {
   const entry = stageById(stage);
   const current = currentStage(story) === stage;
@@ -1522,7 +1672,12 @@ function stagePane(story, stage, view) {
   const review = stage === 'review' && stageFindings(own);
   const lessons = stage === 'retro' ? retroSection(story, view.events, view.spans) : [];
   const log = own.filter(event => !isPlumbing(event));
-  return [
+  const events = endedIn(view, view.events);
+  const recorded = recordedOf(stage, events);
+  const plan = stage === 'planning' && planSections(story, view.events);
+  const summarised = stage === 'planning' || recorded.some(event => event.summary);
+  const stopped = failure && el('p', { class: 'stage-stopped' }, 'This stage stopped. ' + failureNote(failure));
+  const head = [
     el('header', { class: 'stage-head' }, el('strong', {}, stageName(entry)),
       current && entry.phases.length > 1 && meta.phases[story.phase]?.[1] !== stageName(entry) && el('span', { class: 'stage-step' }, phaseLabel(story)),
       el('span', { class: 'stage-state' }, current ? stageStatus(story) : outcome.label),
@@ -1531,7 +1686,23 @@ function stagePane(story, stage, view) {
     failure && el('div', { class: 'stage-alert' }, el('p', {}, failure.head), failure.tail.map(line => el('div', {}, line))),
     current && windowDecisions(story),
     (stage !== 'planning' || current) && returnSection(story, stage, view),
-    stage === 'planning' && planSections(story, view.events),
+    stopped,
+  ];
+  if (summarised) {
+    const [captures, documents] = producedSection(story, stage, view);
+    return [
+      head,
+      plan ? [plan.body, captures] : [el('section', { class: 'stage-summary' }, el('h3', {}, 'Summary'), [summaryRows(story, stage, events, recorded)].flat(Infinity).filter(Boolean)), captures],
+      notesSection(recorded),
+      fullLog(log, () => messageSection(story, stage, own, view, false, true), [
+        stage === 'testing' && workersOf(own).length > 0 && stepNote(view, 'red'),
+        stage === 'gates' && workersOf(own).length > 0 && stepNote(view, 'mutation'),
+        questionSection(story, view, stage), documents, plan && plan.history,
+      ]),
+    ];
+  }
+  return [
+    head,
     results.map(result => el('p', { class: 'stage-counts' }, countsText(result))),
     stage === 'review' && current && story.reviewRounds > 0 && el('p', {}, 'Review round ' + (story.reviewRounds + 1)),
     review,
@@ -1541,7 +1712,7 @@ function stagePane(story, stage, view) {
     ['review', 'publishing'].includes(stage) && (current || time) && changesButton(story),
     stage === 'pr-review' && [story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)), stageThreads(own), current && stageNote('New feedback', story.prReview?.detail)],
     lessons,
-    messageSection(story, stage, own, view, stage === 'planning' || Boolean(review) || lessons.some(Boolean)),
+    messageSection(story, stage, own, view, Boolean(review) || lessons.some(Boolean)),
     stage === 'testing' && workersOf(own).length > 0 && stepNote(view, 'red'),
     stage === 'gates' && workersOf(own).length > 0 && stepNote(view, 'mutation'),
     questionSection(story, view, stage),
