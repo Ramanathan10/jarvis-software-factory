@@ -985,6 +985,13 @@ test('Pull request separates the things waiting on the owner with semicolons', a
   });
 });
 
+test('a review with no changes requested leaves nothing waiting on the owner', async () => {
+  const review = { changesRequested: [] };
+  await render(published('SUM-58', [opened], 'ci', { prObservation: { ...seen(ci), review } }), 'Pull request', async () => {
+    assert.match(summaryText(), /Waiting on you: Nothing/);
+  });
+});
+
 test('a merge known from Hawkeye or from the retro record reads Merged, with no changes left waiting', async () => {
   const review = { changesRequested: ['reviewer-a'] };
   for (const [id, extra] of [['SUM-42', { prObservation: { ...seen(ci), status: 'merged', review } }], ['SUM-43', { retro: { mergedAt: at(-1) }, prObservation: { ...seen(ci), review } }]]) {
