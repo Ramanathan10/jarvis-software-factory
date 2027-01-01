@@ -114,4 +114,6 @@ Use this persona map when coordinating. Accept a skill name or a role name as a 
 | Hawkeye | Factory and PR watcher | Opens the pull request; routes the owner's console decisions to workers; observes CI, merge status and review feedback; runs PR review; its workers follow the `pull-request` skill |
 | Fury | Human approver | The owner makes the plan and workflow decisions |
 
+The skills in this table are the defaults; `Replacement skills` in `ai-sdlc` says how the owner's own take their place.
+
 The console's own labels come from `roles.mjs`, beside the `console` file.

@@ -75,3 +75,9 @@ test('a Fast test author writes failing tests for behavior changes and replans S
   assert.match(own, /Strict replanning[^.]*risky code|risky code[^.]*Strict replanning/);
   assert.doesNotMatch(own, /replanning if behavior changes/);
 });
+
+test('SKILLS-29 criterion 9: the test-author kickoff allows the passages its sections send it to', async t => {
+  const line = (await kickoffFor(t)).split('\n').find(text => text.startsWith('Read only the "2. Test-first handoff" and "Gates" sections'));
+  assert.ok(line, 'the kickoff names the sections to read');
+  assert.match(line, /and any passage they send you to/);
+});

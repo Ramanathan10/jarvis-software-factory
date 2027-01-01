@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import fs, { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { syncBuiltinESMExports } from 'node:module';
 import { delimiter, isAbsolute, join } from 'node:path';
@@ -1209,4 +1209,104 @@ test('PROFQ-1 criterion 7: with no workerPermissions saved, both command-line ha
   assert.ok(args('Claude Code', held).join(' ').includes('--permission-mode acceptEdits'));
   assert.ok(args('Codex', held).includes('sandbox_mode="workspace-write"'));
   assert.ok(!args('Codex', held).includes('--dangerously-bypass-approvals-and-sandbox'));
+});
+
+function replacementHome(t, profile) {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), 'factory-replacements-')));
+  const saved = { AI_SDLC_HOME: process.env.AI_SDLC_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+  t.after(() => {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(directory, { recursive: true, force: true });
+  });
+  Object.assign(process.env, { AI_SDLC_HOME: directory, CLAUDE_CONFIG_DIR: join(directory, 'claude') });
+  writeFileSync(join(directory, 'profile.json'), JSON.stringify(profile));
+  const skills = join(directory, 'claude', 'skills');
+  mkdirSync(skills, { recursive: true });
+  const linked = name => {
+    const target = join(directory, 'sources', name);
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'SKILL.md'), '# ' + name);
+    symlinkSync(target, join(skills, name), 'junction');
+    return [adapter.readRule(join(skills, name)), adapter.readRule(target)];
+  };
+  return { directory, skills, linked };
+}
+
+const readRules = (harness, kind, settings) => commandFor(harness, kind, { session: 'S-1' }, settings).args.filter(arg => arg.startsWith('Read('));
+
+test('SKILLS-29 criterion 8: a restricted Claude Code worker may read each declared replacement, by its link and its target', t => {
+  const { linked } = replacementHome(t, {
+    workerPermissions: 'restricted',
+    replacementSkills: { review: 'my-review', diagram: null },
+    repos: { 'a/b': { gates: {}, replacementSkills: { implementation: 'team-build', review: null } } },
+  });
+  const expected = [...linked('my-review'), ...linked('team-build')].sort();
+  linked('undeclared');
+  for (const kind of ['start', 'message']) {
+    assert.deepEqual(readRules('Claude Code', kind, workerSettings()).sort(), expected, kind);
+  }
+});
+
+test('SKILLS-29 criterion 8: a bad name or a skill that is not installed adds no read rule and the command is still built', t => {
+  const { skills, linked } = replacementHome(t, {
+    workerPermissions: 'restricted',
+    replacementSkills: { planInterview: '*', testFirst: '..', implementation: 'nested/skill', review: 'my-review', beforeAndAfter: 'absent-skill', diagram: '.' },
+    repos: { 'a/b': { gates: {}, replacementSkills: { planInterview: 42, testFirst: '', implementation: '-lead' } }, 'c/d': { gates: {}, replacementSkills: 'my-review' } },
+  });
+  for (const name of ['nested/skill', '-lead']) mkdirSync(join(skills, name), { recursive: true });
+  const expected = linked('my-review').sort();
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()).sort(), expected);
+});
+
+test('SKILLS-29 criterion 8: only a whole skill folder name is a replacement, even when a SKILL.md sits at the joined path', t => {
+  const bad = ['nested/skill', 'my skill', '../outside', '-lead', '_lead', '.hidden', '..', '.', 'trail/'];
+  const { skills, linked } = replacementHome(t, {
+    workerPermissions: 'restricted',
+    replacementSkills: Object.fromEntries([...bad, '*x', 'My.skill_2-b'].map((name, index) => ['phase' + index, name])),
+  });
+  for (const name of bad) {
+    mkdirSync(join(skills, name), { recursive: true });
+    writeFileSync(join(skills, name, 'SKILL.md'), '# ' + name);
+  }
+  const expected = linked('My.skill_2-b').sort();
+  assert.deepEqual(workerSettings().replacements, ['My.skill_2-b']);
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()).sort(), expected);
+});
+
+test('SKILLS-29 criterion 8: replacementSkills written as a string grants nothing', t => {
+  const { linked } = replacementHome(t, {
+    workerPermissions: 'restricted',
+    replacementSkills: 'abc',
+    repos: { 'a/b': { gates: {}, replacementSkills: 'abc' } },
+  });
+  for (const name of ['a', 'b', 'c']) linked(name);
+  assert.equal(workerSettings().replacements, undefined);
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), []);
+});
+
+test('SKILLS-29 criterion 8: a declared skill folder with no SKILL.md adds no read rule', t => {
+  const { skills } = replacementHome(t, { workerPermissions: 'restricted', replacementSkills: { review: 'hollow' } });
+  mkdirSync(join(skills, 'hollow'));
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), []);
+});
+
+test('SKILLS-29 criterion 8: a declared replacement that is a plain folder gets one read rule, not two', t => {
+  const { skills } = replacementHome(t, { workerPermissions: 'restricted', replacementSkills: { review: 'my-review' } });
+  const folder = join(skills, 'my-review');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'SKILL.md'), '# my-review');
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), [adapter.readRule(folder)]);
+});
+
+test('SKILLS-29 criterion 8: replacements leave unrestricted and Codex command lines as they were', t => {
+  const { directory, linked } = replacementHome(t, { workerPermissions: 'unrestricted', replacementSkills: { review: 'my-review' } });
+  linked('my-review');
+  const built = () => ['Claude Code', 'Codex'].map(harness => commandFor(harness, 'start', { session: 'S-1' }, workerSettings()));
+  const restrictedCodex = () => commandFor('Codex', 'start', { session: 'S-1' }, { ...workerSettings(), permissions: 'restricted' });
+  const withReplacement = [...built(), restrictedCodex()];
+  writeFileSync(join(directory, 'profile.json'), JSON.stringify({ workerPermissions: 'unrestricted' }));
+  assert.deepEqual(withReplacement, [...built(), restrictedCodex()]);
 });
