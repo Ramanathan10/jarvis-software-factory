@@ -1793,6 +1793,44 @@ test('a release whose turn is alive and started after boot is held until the cei
   assert.equal(handledBy(wokenEvents(rig)[0]), release.seq);
 });
 
+test('waiting on a closed command-line story reads no history', t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  releasedWithTurn(rig);
+  const { coordinator } = checked(rig, { alive: () => true, bootedAt: 0 });
+  const history = t.mock.method(rig.recorder.store, 'history');
+  assert.equal(coordinator.waiting({ ...rig.story(), phase: 'closed' }), undefined);
+  assert.equal(history.mock.callCount(), 0);
+});
+
+async function checkedTwice(rig, alive) {
+  const { coordinator, launched } = checked(rig, { alive, bootedAt: 0 });
+  await pause(HOLD_QUIET_MS * 2);
+  coordinator.check();
+  coordinator.check();
+  await until('the wake', () => launched.length);
+  return wokenEvents(rig).map(handledBy);
+}
+
+test('a released process that exits during a check wakes Jarvis once, for the release', async t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  const release = releasedWithTurn(rig);
+  let reads = 0;
+  assert.deepEqual(await checkedTwice(rig, () => ++reads === 1), [release.seq]);
+});
+
+test('a ceiling that passes during a check wakes Jarvis once, for the release', async t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  const release = releasedWithTurn(rig);
+  const ceiling = atOf(rig, release) + HOLD_CEILING_MS;
+  const sleep = new Int32Array(new SharedArrayBuffer(4));
+  let reads = 0;
+  const alive = () => {
+    if (++reads === 2) while (Date.now() < ceiling) Atomics.wait(sleep, 0, 0, ceiling - Date.now());
+    return true;
+  };
+  assert.deepEqual(await checkedTwice(rig, alive), [release.seq]);
+});
+
 for (const [late, openDelayMs] of openings) test('a daemon restart keeps the hold, which is read from the story history' + late, async t => {
   const rig = coordinated(t, { quietMs: HOLD_QUIET_MS, openDelayMs });
   const release = releasedWithTurn(rig);
