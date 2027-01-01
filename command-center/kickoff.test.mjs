@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { roles, phases } from '../mission-console/roles.mjs';
+import { openStore } from '../mission-console/store.mjs';
+import { workerKickoff } from './kickoff.mjs';
+
+const runbook = readFileSync(new URL('../skills/jarvis/RUNBOOK.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const link = 'https://github.com/owner/repo/issues/5';
+const brief = link + '\n\nExport selected rows.\nKeep unselected rows private.';
+const pr = 'https://github.com/owner/repo/pull/7';
+
+function fixture(t) {
+  const folder = mkdtempSync(join(tmpdir(), 'factory-worker-kickoff-'));
+  const dbPath = join(folder, 'stories.sqlite');
+  const store = openStore(dbPath);
+  t.after(() => {
+    store.close();
+    rmSync(folder, { recursive: true, force: true });
+  });
+  let key = 0;
+  const story = () => store.snapshot()[0];
+  const write = (type, fields = {}) => store.record({ story: 'kk-1', type, key: 'k' + (key += 1), ...(type === 'create' ? {} : { revision: story().revision }), ...fields });
+  write('create', { title: 'Export', detail: brief, branch: 'story/kk-1-export', worktree: folder, harness: 'Claude Code', repo: 'owner/repo' });
+  write('question', { question: 'rows', prompt: 'Which rows should be exported?', options: ['All rows', 'Selected rows only'], recommended: 1 });
+  write('answer', { question: 'rows', answer: 'Selected rows only' });
+  write('plan', { detail: 'PLAN-TEXT-NOT-PASTED', comparison: false });
+  write('approve');
+  const handoff = detail => write('handoff', { detail, command: 'node --test' });
+  const build = () => workerKickoff({ story: story(), history: store.history('kk-1'), dbPath });
+  return { folder, dbPath, story, write, handoff, build };
+}
+
+const toBuilding = rig => {
+  rig.handoff('Tests written.');
+  rig.handoff('RED-EVIDENCE: 3 tests fail.\nThe export function is missing.');
+};
+
+const row = phase => {
+  const line = runbook.split('\n').find(text => text.startsWith('|') && text.split('|')[2]?.includes('`' + phase + '`'));
+  return line.split('|')[3].trim();
+};
+
+test('the kickoff names the role, the story, the work item and every stored fact a worker needs', t => {
+  const rig = fixture(t);
+  toBuilding(rig);
+  rig.write('activity', { by: 'jarvis', detail: 'Owner asked in chat for a full mutation run.' });
+  rig.write('activity', { by: 'jarvis', detail: 'The Command Center could not start the implementer: NOISE-FAILURE.' });
+  rig.write('activity', { by: 'jarvis', detail: 'The Command Center could not deliver the owner\'s answer (event seq 1) to this worker: NOISE-DELIVERY. It stays pending, and Jarvis is being woken.' });
+  const text = rig.build();
+  const needed = [
+    roles[phases.building[0]].alias, 'kk-1', link, brief,
+    'RED-EVIDENCE: 3 tests fail.\nThe export function is missing.',
+    'Which rows should be exported?', 'Selected rows only',
+    'Owner asked in chat for a full mutation run.',
+    'owner/repo', rig.folder, 'story/kk-1-export', rig.dbPath,
+    fileURLToPath(new URL('../mission-console/jarvis.mjs', import.meta.url)),
+    fileURLToPath(new URL('../skills/ai-sdlc/SKILL.md', import.meta.url)),
+    row('building'),
+  ];
+  assert.deepEqual(needed.filter(part => !text.includes(part)), []);
+  assert.match(text, /verify/i);
+  assert.doesNotMatch(text, /NOISE-|PLAN-TEXT-NOT-PASTED/);
+});
+
+test('the kickoff quotes the runbook\'s limit, exceptions and kickoff rules', t => {
+  const rig = fixture(t);
+  toBuilding(rig);
+  const text = rig.build();
+  const limit = /^The limit, quoted in the kickoff: "(.+)"$/m.exec(runbook)[1];
+  const exceptions = runbook.slice(runbook.indexOf('The exceptions, quoted in the kickoff:')).split('\n|')[0].split('\n').filter(line => line.startsWith('- '));
+  const heading = /^#{2,4} Rules quoted in the kickoff$/m.exec(runbook);
+  assert.ok(heading, 'the runbook has a "Rules quoted in the kickoff" heading');
+  const rules = runbook.slice(heading.index + heading[0].length).split(/\n#{1,4} /)[0].split('\n').filter(line => line.startsWith('- '));
+  assert.ok(rules.length && exceptions.length);
+  assert.deepEqual([limit, ...exceptions.map(line => line.slice(2)), ...rules.map(line => line.slice(2))].filter(part => !text.includes(part)), []);
+});
+
+test('each phase gets its own row of sections', t => {
+  const rig = fixture(t);
+  toBuilding(rig);
+  rig.handoff('Built.');
+  assert.equal(rig.story().phase, 'gates');
+  assert.ok(rig.build().includes(row('gates')));
+});
+
+test('a publishing kickoff points at the pull-request skill, and a retro kickoff says the PR merged', t => {
+  const rig = fixture(t);
+  toBuilding(rig);
+  for (const detail of ['Built.', 'Gates passed.', 'Mutants killed.', 'Reviewed.']) rig.handoff(detail);
+  assert.equal(rig.story().phase, 'publishing');
+  const skill = fileURLToPath(new URL('../skills/pull-request/SKILL.md', import.meta.url));
+  assert.ok(rig.build().includes(skill));
+  rig.write('pr-opened', { url: pr, detail: 'Opened.' });
+  rig.write('merged', { by: 'jarvis', detail: 'MERGE-NOTE: merged at abc123.' });
+  assert.equal(rig.story().phase, 'retro');
+  assert.ok(rig.build().includes('MERGE-NOTE: merged at abc123.'));
+});

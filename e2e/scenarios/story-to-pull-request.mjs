@@ -3,10 +3,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { workerPhases } from '../../mission-console/store.mjs';
 import { expect } from '../rig.mjs';
 
-export const title = 'With no CI to wait for, a feature story runs from planning to an open pull request, with scripted workers doing every phase\'s git work and the owner deciding only in the console';
+export const title = 'With no CI to wait for, a feature story runs from planning to an open pull request, with scripted workers doing every phase\'s git work, the Command Center starting each next role with no Jarvis turn, and the owner deciding only in the console';
 
 const exec = promisify(execFile);
 const slashes = path => path.replaceAll('\\', '/');
@@ -117,8 +116,8 @@ function playbook(rig) {
       { run: ['git', 'commit', '-q', '-m', 'Test the farewell greeting'] },
       { ack: ['approve'] },
       ...handoff('E2E test for farewell written.'),
+      { record: { type: 'handoff', detail: 'E2E red: farewell is not exported yet.', command: 'node --test' } },
     ] },
-    { role: 'coordinator', phase: 'red', turn: 'first', steps: handoff('E2E red: farewell is not exported yet.', 'node --test') },
     { role: 'implementer', phase: 'building', turn: 'first', steps: [
       { write: 'greet.mjs', text: farewellCode },
       { run: ['node', '--test'] },
@@ -126,8 +125,11 @@ function playbook(rig) {
       { run: ['git', 'commit', '-q', '-m', 'Add the farewell greeting'] },
       ...handoff('E2E green: node --test passes.', 'node --test'),
     ] },
-    { role: 'implementer', phase: 'gates', turn: 'first', steps: [{ run: ['node', '--test'] }, ...handoff('E2E gates: node --test passed.', 'node --test')] },
-    { role: 'tester', phase: 'mutation', turn: 'first', steps: handoff('E2E mutation: the profile has no mutation gate.', 'none: no mutation gate in the profile') },
+    { role: 'implementer', phase: 'gates', turn: 'first', steps: [
+      { run: ['node', '--test'] },
+      ...handoff('E2E gates: node --test passed.', 'node --test'),
+      { record: { type: 'handoff', detail: 'E2E mutation: the profile has no mutation gate.', command: 'none: no mutation gate in the profile' } },
+    ] },
     { role: 'reviewer', phase: 'review', turn: 'first', steps: [
       ...handoff('E2E review: no findings.'),
     ] },
@@ -140,13 +142,8 @@ function playbook(rig) {
       { record: { type: 'release-worker', detail: 'Pull request opened; the publisher is idle.' } },
       { record: { type: 'pr-opened', url: '{{pr}}', detail: 'Pull request opened.' } },
     ] },
-    { role: 'watcher', phase: 'ci', turn: 'first', steps: [{ record: { type: 'activity', detail: 'E2E watching the pull request checks.' } }] },
   ] });
 }
-
-const staff = rig => rig.start(story, kickoff).catch(error => {
-  if (!/already has a worker|already in progress|already queued/.test(error.message)) throw error;
-});
 
 const turnsStarted = rig => rig.history(story).filter(item => item.type === 'turn-started');
 const idle = rig => turnsStarted(rig).every(item => rig.processEnded(item.worker.turn.pid));
@@ -163,26 +160,18 @@ async function drive(rig, done, limit, tally) {
     const open = current.questions.filter(item => !item.answer);
     const action = open.find(item => item.id.startsWith('action-'));
     expect(!action, 'The worker needs the owner to act outside the console: ' + action?.prompt);
-    let last = rig.history(story).at(-1);
-    let waiting = 'a worker turn to take the decision';
+    const turns = turnsStarted(rig).length;
+    let waiting = 'the worker the Command Center starts for ' + current.phase;
     if (open.length) {
-      for (const item of open) last = await rig.decide({ story, type: 'answer', question: item.id, answer: item.recommended });
-      if (!rig.snapshot(story).worker) {
-        await staff(rig);
-        await rig.deliver(story);
-      }
+      for (const item of open) await rig.decide({ story, type: 'answer', question: item.id, answer: item.recommended });
+      waiting = 'a worker turn to take the decision';
     } else if (current.phase === 'approval') {
-      last = await rig.decide({ story, type: 'approve', planSeq: current.planSeq });
+      await rig.decide({ story, type: 'approve', planSeq: current.planSeq });
       waiting = 'the Command Center to start the test author after approval';
-    } else if (!current.worker && workerPhases.has(current.phase)) {
-      if (current.phase !== 'publishing') await staff(rig);
-      waiting = 'the worker Jarvis started for ' + current.phase;
-    } else {
-      throw new Error('The worker ended its turn in ' + current.phase + ' with nothing for the owner or Jarvis to do. Its log ends:\n' + rig.lastLog());
     }
     await rig.until(waiting, () => {
       expect(!rig.snapshot(story).blocked, 'The story was blocked while waiting for ' + waiting + ': ' + rig.snapshot(story).blocked);
-      return turnsStarted(rig).some(item => item.seq > last.seq);
+      return turnsStarted(rig).length > turns || done(rig.snapshot(story));
     }, 120000);
   }
 }
@@ -211,6 +200,10 @@ export async function run(rig) {
     const current = rig.snapshot(story);
     return idle(rig) && !current.jarvis?.turn && !current.jarvis?.waking && Date.now() - Date.parse(current.updatedAt) > rig.quietMs * 5;
   }, limit));
+
+  await rig.step('the Command Center started every role itself, and Jarvis was never woken', () => {
+    expect(!rig.jarvisWakes(story).length, 'Jarvis was woken ' + rig.jarvisWakes(story).length + ' times.');
+  });
 
   await rig.step('the console records every lifecycle phase in order, and every owner decision was acknowledged', () => {
     const visited = [];
