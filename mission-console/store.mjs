@@ -431,7 +431,7 @@ function oweReplies(story, threads) {
   const since = story.prObservation?.review?.lastActivityAt;
   for (const { thread, author, path, line } of threads) {
     if (thread === undefined) continue;
-    const entry = kept({ thread: thread.trim(), author, path, line, since });
+    const entry = kept({ thread, author, path, line, since });
     story.prOwed = [...(story.prOwed ?? []).filter(item => item.thread !== entry.thread), entry];
   }
 }

@@ -201,7 +201,7 @@ export async function readGitHubPr(url, signal, posted = [], { run: runner = run
   };
   const repository = await readPage(reviewQuery);
   await completeReview(repository.pullRequest, readPage);
-  const review = summarizeReview(repository?.pullRequest, { head: checks.head, posted, owed });
+  const review = summarizeReview(repository.pullRequest, { head: checks.head, posted, owed });
   return { ...checks, ...rebaseOf(checks, repository, repository.pullRequest.canBeRebased), review };
 }
 
@@ -277,7 +277,7 @@ export function summarizeAzureReview(data, threads, { canonical, posted = [], ow
   const times = [data.creationDate, ...threads.flatMap(thread => spoken(thread).flatMap(comment => [comment.publishedDate, comment.lastUpdatedDate]))]
     .filter(time => typeof time === 'string');
   const owner = account?.toLowerCase();
-  const byOwner = comment => owner !== undefined && String(comment?.author?.uniqueName ?? '').toLowerCase() === owner;
+  const byOwner = comment => String(comment.author?.uniqueName ?? '').toLowerCase() === owner;
   const answered = owed.filter(({ thread: id, since }) => {
     const thread = threads.find(item => String(item?.id) === id);
     if (!thread || thread.isDeleted === true) return true;
