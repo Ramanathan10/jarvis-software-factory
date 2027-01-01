@@ -147,7 +147,7 @@ function addQuestion(story, input) {
   if (input.modeChoice !== undefined) {
     samePhase(story, 'planning');
     requireThat(!story.approved, 'The owner approved this story; its mode can only change to strict.', 409);
-    requireThat(input.modeChoice === true && options.length === 3 && ['Fast', 'Standard', 'Strict'].every(mode => options.includes(mode)) && input.recommended === 0,
+    requireThat(input.modeChoice === true && ['Fast', 'Standard', 'Strict'].every(mode => options.includes(mode)) && input.recommended === 0,
       'A mode question needs modeChoice: true, the options Fast, Standard and Strict, and recommended: 0.');
   }
   requireThat(input.reviewLimit === undefined || input.reviewLimit === true, 'reviewLimit can only be true.');
