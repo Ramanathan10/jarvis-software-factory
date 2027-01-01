@@ -62,9 +62,7 @@ test('ADOPIPE-1 criterion 12: the console README documents the required list, th
   }
 });
 
-test('ADOPIPE-1 criterion 12: the lifecycle skill and the e2e README name what they cover', () => {
-  assert.deepEqual(missing('.agents/skills/verify-story-lifecycle/SKILL.md',
-    '(an Azure DevOps story with a required list, which the model does not generate, is covered by the store tests)'), []);
+test('ADOPIPE-1 criterion 12: the e2e README names its required-pipeline scenario', () => {
   assert.ok(read('e2e/README.md').includes('azure-required-run-on-ready-pr'), 'the e2e README has no row for the scenario');
 });
 

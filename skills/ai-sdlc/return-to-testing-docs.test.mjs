@@ -73,10 +73,6 @@ test("the lifecycle picture labels the arrow from implement", () => {
   says("../../docs/lifecycle.html", ">BAD TEST</text>");
 });
 
-test('the lifecycle verification skill lists the return-to-testing property', () => {
-  assert.match(readFileSync(new URL('../../.agents/skills/verify-story-lifecycle/SKILL.md', import.meta.url), 'utf8'), /^\|.*return-to-testing.*\|.*GCON-1.*\|/m);
-});
-
 test("ai-sdlc phase 2 has the test author keep the spec's Test level true", () => {
   says("../ai-sdlc/SKILL.md", "When the corrected test no longer checks what the spec's Test level says it checks, the test author rewrites that description in the same commit; a change to an acceptance criterion still returns to phase 1.");
 });

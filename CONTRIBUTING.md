@@ -28,17 +28,6 @@ The initial test above skips the longest model checks. Run `node affected-tests.
 
 `node ./demo/run.mjs` runs a staged Command Center demo with scripted workers and no repository; `node ./command-center/serve.mjs` runs the Command Center against your own console database.
 
-## Rules for a change
-
-[AGENTS.md](AGENTS.md) holds the rules for people and agents alike. The ones that most often matter:
-
-- Stage new files with `git add` before testing. The installer copies only tracked files. Review `git diff --cached` for private data.
-- Keep the application free of package dependencies unless the change adds one deliberately and says why.
-- Keep the story store and Command Center harness-neutral. Anything specific to one agent harness goes under `adapters/`, as one row in `adapters/harnesses.mjs`.
-- When the `ai-sdlc` phases change, update the console's phases, the store's transitions and the Jarvis phase table in the same change.
-- Skills say "the owner" for the person running the session. Do not name a person, organization or private repository anywhere in the repository.
-- Never commit a profile or a story database.
-
 ## Third-party skills
 
 An imported skill stays self-contained in its own folder. Vet an exact upstream revision before importing or updating one, record the source and the revision, and keep the upstream license file in the skill's folder. Update [third-party notices](THIRD_PARTY_NOTICES.md).

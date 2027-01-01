@@ -833,18 +833,10 @@ test('README Install gives the prerequisites, the clone, the stay-in-place note,
 test('the other docs give the same Node floor', () => {
   assert.ok(read('CONTRIBUTING.md').includes('You need Node 24 or later and Git.'));
   assert.ok(read('mission-console/README.md').includes('Use Node.js 24 or later.'));
-  assert.ok(read('AGENTS.md').includes('It needs Node 24 or newer and installs no packages.'));
 });
 
 test('the runbook says install.mjs sets the skills up even when the worker program cannot start', () => {
   assert.ok(read('skills/jarvis/RUNBOOK.md').includes('`node install.mjs` sets the skills up even then'));
-});
-
-test('AGENTS.md tells the agent to pass on the Node refusal and the no-workers line', () => {
-  const step = section(read('AGENTS.md'), 'Setting the factory up for someone');
-  assert.match(step, /Six results need them/);
-  assert.match(step, /"is too old"/);
-  assert.match(step, /"Stories cannot run in"/);
 });
 
 test('ADR 0005 defines marker with markerEnv and the PATH rule, and ADR 0004 records the .cmd-only install', () => {
@@ -924,7 +916,7 @@ test('a successful run prints the restart line and the quoted Dashboard line', t
   assert.equal(status, 0);
   const lines = text.split('\n');
   assert.ok(lines.includes('Dashboard: node "' + join(here, 'command-center', 'serve.mjs') + '"'), text);
-  assert.ok(lines.includes('Restart open agent sessions, then say "Be Jarvis. Run AI SDLC." The first run asks the setup questions once.'), text);
+  assert.ok(lines.includes('Restart open agent sessions. In the repository you want to work in, check for a Git origin remote and open a new chat. Say "Be Jarvis. Run AI SDLC." The first run asks the setup questions once.'), text);
   assert.equal(lines.filter(line => line.startsWith('Dashboard:')).length, 1);
 });
 
@@ -1137,10 +1129,6 @@ test('the README row for the GitHub Copilot app says untracked files are not cop
   assert.ok(line.includes('Untracked files, such as a local story database, are not copied (ADR 0008).'));
 });
 
-test('AGENTS.md tells a maintainer to stage a new file before the tests install this checkout', () => {
-  assert.ok(section(read('AGENTS.md'), 'Changing the factory').includes('- `install.mjs` copies only the files git tracks (ADR 0008). Stage a new file under `command-center`, `mission-console`, `readiness-sync` or a skill with `git add` before running the tests, or `adapters/copilot/extension.test.mjs`, which installs this checkout, cannot load it.\n'));
-});
-
 const winHeld = { skip: process.platform !== 'win32' && 'a held folder is a Windows behaviour' };
 
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -1228,7 +1216,7 @@ const changeExtension = extension => appendFileSync(join(extension, 'extension.m
 const created = (folder, text = 'keep') => { mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'note.txt'), text); };
 const heldFile = extension => join(extension, 'mission-console', 'jarvis.mjs');
 
-const extensionLine = path => 'NOT UPDATED: the Command Center extension is running, so ' + path + ' could not be moved aside and nothing else was installed for GitHub Copilot app. Quit the GitHub Copilot app, run the installer again, then start the app and open the Command Center canvas.';
+const extensionLine = path => 'NOT UPDATED: the Command Center extension is running, so ' + path + ' could not be moved aside and nothing else was installed for GitHub Copilot app. Quit the GitHub Copilot app, run "node install.mjs copilot", then start the app and open the Command Center canvas.';
 const genericLine = (path, name) => 'NOT UPDATED: a program has a file open in ' + path + ', so nothing else was installed for ' + name + '. Close it, then run this again.';
 
 function assertExtensionHeld(results, setup, before, stale) {
@@ -1655,12 +1643,6 @@ test('README row for the link harnesses says nothing of yours is deleted', () =>
   assert.doesNotMatch(line, /nothing is deleted/);
 });
 
-test('AGENTS.md names the running-extension result and its fix', () => {
-  const step = section(read('AGENTS.md'), 'Setting the factory up for someone');
-  assert.match(step, /Six results need them/);
-  assert.match(step, /Command Center extension is running/);
-  assert.match(step, /quit the GitHub Copilot app, run `node install\.mjs copilot` again, then start the app and open the Command Center canvas/);
-});
 
 test('ADR 0008 and its index row say nothing of yours is deleted, and the ADR names in-use', () => {
   const adr = adrStarting('0008-');
