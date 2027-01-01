@@ -24,6 +24,8 @@ description: Check a change to how the owner's decisions reach a story worker, o
 
 A decision handed again after a restart is allowed, and so is one handed again after its carrying turn ended without an acknowledgement. The new daemon cannot know what the old one sent, and the worker acknowledges each decision only after acting on it, so it is still pending.
 
+The model does not cover routine handoffs, which the Command Center staffs without Jarvis (ADR 0069); `command-center/routine-handoffs.test.mjs` and the e2e scenarios check those.
+
 ## Run it
 
 ```

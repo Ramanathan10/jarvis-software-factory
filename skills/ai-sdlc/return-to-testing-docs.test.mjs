@@ -54,7 +54,7 @@ test("the console README gives the order of history", () => {
 });
 
 test("the e2e README lists the scenario", () => {
-  says("../../e2e/README.md", "| `invalid-test-returns-to-testing` | A story in building whose implementer finds an invalid test releases and records `return-to-testing`. The story reaches testing, the scripted background Jarvis staffs the next test author, and its turn starts. On unchanged code the store refuses the return. |");
+  says("../../e2e/README.md", "| `invalid-test-returns-to-testing` | A story in building whose implementer finds an invalid test releases and records `return-to-testing`. The story reaches testing, the Command Center starts the next test author, and its turn starts. On unchanged code the store refuses the return. |");
 });
 
 test("the lifecycle picture description covers an invalid test", () => {

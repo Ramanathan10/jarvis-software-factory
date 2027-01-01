@@ -60,6 +60,7 @@ Never weaken a property to make a change pass. If the change is meant to alter t
 
 ## What it does not cover
 
+- Which handoffs the Command Center staffs without Jarvis. That is `command-center/router.mjs` (ADR 0069), checked by `router.test.mjs`, `routine-handoffs.test.mjs` and the e2e scenarios.
 - When a worker turn wakes Jarvis. A clean worker turn that leaves its worker assigned with nothing waiting (no open question, blocker, cleanup or undelivered decision, and not in `ci`) wakes Jarvis once for that assignment; when Jarvis's turn leaves it that way, or the same assignment stalls again, the card asks the owner with Done and Hold. That is the daemon's rule in `supervisor.mjs` and `coordinator.mjs`, checked by their tests and the `worker-ends-turn-with-only-activity` scenario, not by the model.
 - The model treats unread threads as a blocking review. `store.test.mjs` checks the PR-specific question ID guard at handoff and readiness and distinguishes unread blocker pages from older conversation pages.
 - One story at a time. Concurrency between processes recording on the same story is not modeled here; the store serializes each `record` in one `BEGIN IMMEDIATE` transaction and rejects a stale `revision`.

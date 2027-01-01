@@ -11,6 +11,7 @@ import { InputError, workerPhases } from '../mission-console/store.mjs';
 import { watchOnce } from '../mission-console/watcher.mjs';
 import { createConsoleService, DEFAULT_DB_PATH } from './console-service.mjs';
 import { commandLine, createCoordinator, sentence } from './coordinator.mjs';
+import { workerKickoff } from './kickoff.mjs';
 import { createSupervisor } from './supervisor.mjs';
 import { isMain } from '../mission-console/is-main.mjs';
 import { readStdin } from '../mission-console/read-stdin.mjs';
@@ -170,7 +171,7 @@ function testingKickoff(story, seqs, dbPath) {
     story.mode === 'fast'
       ? 'Write only tests and necessary fixtures: no production implementation, PR, deployment, database mutation or unrelated edits. For behavior changes, write failing tests and verify red. For approved prose-only work with no applicable automated check, use editorial evidence. Run a read-only inspection command against the original text, record the command, actual text and expected wording. Hand off that evidence in testing and verify the mismatch in red. Do not edit the target text. Keep required repository checks. If a check applies to prose, write only tests and fixtures and verify red. Stop for Strict replanning if the change affects behavior the plan did not include, or touches risky code.'
       : 'Write tests and necessary fixtures only. No production implementation, PR, deployment, database mutation or unrelated edits. Run the focused tests against unchanged production behavior and record valid red, not an environment/import failure.',
-    'You are a separate session from the planner. Do not implement production code in this test-author session. After ' + (story.mode === 'fast' ? 'documenting the original mismatch or verifying red' : 'authoring and verifying red') + ', release your assignment when no longer writing, THEN record the test handoff with evidence; the store requires release before a phase transition. End the turn for Jarvis to staff the next phase.',
+    'You are a separate session from the planner. Do not implement production code in this test-author session. After ' + (story.mode === 'fast' ? 'documenting the original mismatch or verifying red' : 'authoring and verifying red') + ', release your assignment when no longer writing, THEN record the testing handoff and then the red handoff, with the command and what failed; the store requires release before a phase transition. Then end the turn.',
     'Acknowledge only handled events. Ask any newly required owner decision through a console question and end the turn; do not infer approval or ask in chat.',
     'Brief:\n' + story.brief,
     'Approved plan (use only if the spec file is missing):\n' + story.plan,
@@ -314,7 +315,7 @@ export async function start({ port = DEFAULT_PORT, dbPath = DEFAULT_DB_PATH, ada
       }).catch(() => {});
     }
     const behind = queuedStarts.get(input.story);
-    if (behind !== undefined && !input.automatic) {
+    if (behind !== undefined && !input.automatic && !input.awaited) {
       starts.get(input.story).catch(error => console.error('A queued start on ' + input.story + ' failed (' + error.message + ').'));
       return { story: input.story, queued: true, behind: { pid: behind } };
     }
@@ -414,6 +415,8 @@ export async function start({ port = DEFAULT_PORT, dbPath = DEFAULT_DB_PATH, ada
     const server = await service.startServer(port);
     const stopSupervisor = supervisor.start(turnPollMs);
     coordinator = createCoordinator({ service, launch, adapters, quietMs, busy: id => starts.has(id),
+      startRole: async story => beginWorker({ story: story.id, expectedPhase: story.phase, awaited: true,
+        prompt: workerKickoff({ story, history: service.store.history(story.id), dbPath }) }),
       kickoff: (story, news, { resumed = false } = {}) => {
         const skills = skillsFingerprint(join(checkout, 'skills'));
         const before = lastSkills.get(story.id);

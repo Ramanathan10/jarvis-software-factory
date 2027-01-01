@@ -3,6 +3,8 @@ import { uptime } from 'node:os';
 import { row } from '../adapters/harnesses.mjs';
 import { harnessKey, phases } from '../mission-console/roles.mjs';
 import { wakes as wakeTypes, workerPhases } from '../mission-console/store.mjs';
+import { readProfile } from '../mission-console/profile.mjs';
+import { route, startFailure } from './router.mjs';
 import { isAlive, stallOf, waitsOnSomebody } from './supervisor.mjs';
 
 const decisions = new Set(['answer', 'approve', 'plan-feedback', 'comparison-choice', 'request-cleanup']);
@@ -41,7 +43,7 @@ export const commandLine = story => {
 
 export const sentence = text => text + (text.endsWith('.') ? '' : '.');
 
-export function createCoordinator({ service, launch, adapters, kickoff, busy = () => false, quietMs = 10000, alive = isAlive,
+export function createCoordinator({ service, launch, adapters, kickoff, startRole, busy = () => false, quietMs = 10000, alive = isAlive,
   bootedAt = Date.now() - uptime() * 1000, log = console.error }) {
   const waking = new Set();
   const owned = new Set();
@@ -50,6 +52,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
   const owed = new Set();
   const failed = new Map();
   const reported = new Set();
+  const refused = new Set();
   let stopped = false;
   const find = id => service.snapshot().find(story => story.id === id);
 
@@ -97,13 +100,77 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
     }
   }
 
-  function releasing(story) {
-    if (story.worker) return false;
+  function released(story) {
+    if (story.worker) return;
     const history = service.store.history(story.id).filter(event => event.revision <= story.revision).sort((a, b) => a.seq - b.seq);
     const at = history.findLastIndex(event => event.type === 'release-worker');
     const turn = history[at]?.worker?.turn;
-    return Boolean(turn) && alive(turn.pid) && Date.parse(turn.at) >= bootedAt && Date.now() - Date.parse(history[at].at) < quietMs * intakeGrace &&
-      history.slice(at + 1).every(event => owns(story, event));
+    if (turn && alive(turn.pid) && Date.parse(turn.at) >= bootedAt && Date.now() - Date.parse(history[at].at) < quietMs * intakeGrace) {
+      return { worker: history[at].worker.id, since: history.slice(at + 1) };
+    }
+  }
+
+  const releasing = story => Boolean(released(story)?.since.every(event => owns(story, event)));
+
+  function turnRunning(story) {
+    const found = released(story);
+    return Boolean(found) && !found.since.some(event => event.type === 'turn-ended' && event.worker?.id === found.worker);
+  }
+
+  function tracker(story) {
+    try {
+      return readProfile()?.repos?.[story.repo]?.readiness?.tracker;
+    } catch {
+      return undefined;
+    }
+  }
+
+  const asked = (id, own) => id + ':' + Math.max(0, ...own.map(event => event.seq));
+
+  function routed(story, pending) {
+    const own = pending.filter(event => event.story === story.id && !held(story, event));
+    if (!startRole || refused.has(asked(story.id, own))) return { action: 'jarvis', own };
+    return { ...route({ story, history: service.store.history(story.id), pending: own, tracker: tracker(story), failed, releasing: turnRunning(story) }), own };
+  }
+
+  function acknowledge(events) {
+    for (const event of events) {
+      owed.delete(event.seq);
+      service.ack(event.seq);
+    }
+  }
+
+  async function staff(id, own) {
+    waking.add(id);
+    const story = find(id);
+    try {
+      await startRole(story);
+      if (!stopped) acknowledge(own);
+    } catch (error) {
+      if (stopped) return;
+      refused.add(asked(id, own));
+      const worker = find(id)?.worker;
+      try {
+        record({ story: id, type: 'activity', by: 'jarvis', ...(worker ? { assignment: worker.id } : {}),
+          detail: (startFailure + ' the ' + (phases[story.phase]?.[1] ?? story.phase).toLowerCase() + ' worker: ' + sentence(String(error.message))).slice(0, 3900) });
+      } catch (failure) {
+        log('The failed start on ' + id + ' could not be recorded (' + failure.message + ').');
+      }
+    } finally {
+      waking.delete(id);
+    }
+  }
+
+  function handle(story, { action, own }) {
+    if (action === 'jarvis') return false;
+    if (action === 'acknowledge') acknowledge(own);
+    if (action === 'start') staff(story.id, own);
+    if (action === 'merge') {
+      record({ story: story.id, type: 'merged', by: 'jarvis', detail: 'Hawkeye observed the merge of ' + story.pr + ' at ' + story.prObservation.head + '.' });
+      if (find(story.id).phase === 'retro') staff(story.id, own);
+      else acknowledge(own);
+    }
+    return true;
   }
 
   const unstaffed = (story, pending) => commandLine(story) && !releasing(story) && workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker && !story.blocked &&
@@ -266,7 +333,9 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
     waiting(story) {
       let news;
       try {
-        news = unhandled(story, needs(story, service.store.pendingFor(story.id)));
+        const pending = service.store.pendingFor(story.id);
+        news = unhandled(story, needs(story, pending));
+        if (news.length && routed(story, pending).action !== 'jarvis') return undefined;
       } catch {
         return undefined;
       }
@@ -287,6 +356,11 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
         const urgent = news.some(event => failed.has(event.seq));
         if (!urgent && Date.now() - Date.parse(story.updatedAt) < (intake ? quietMs * intakeGrace : quietMs)) continue;
         const handled = unhandled(story, news).length;
+        try {
+          if (handled && handle(story, routed(story, pending))) continue;
+        } catch (error) {
+          log('The handoff on ' + story.id + ' could not be routed (' + error.message + ').');
+        }
         const stall = handled ? undefined : stalled(story);
         if (!handled && !stall && !unstaffed(story, pending)) continue;
         const pendingWake = handled ? wake(story, news) : stall ? ask(story.id, stall, '', 'Action for you: the ' + story.worker.role + ' on ' + story.id +
