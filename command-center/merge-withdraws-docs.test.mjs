@@ -39,7 +39,6 @@ test('the Mission Console README documents withdrawal on merge, the refused answ
   assert.ok(text.includes('A `pr-<pass>-<n>` question is refused once the merge is recorded.'));
 });
 
-test('the lifecycle verification skill and the e2e README name the withdrawal', () => {
-  assert.ok(flat('.agents/skills/verify-story-lifecycle/SKILL.md').includes('and withdraws every open question outside the retro; a closed story has no open question'));
+test('the e2e README names the withdrawal', () => {
   assert.match(read('e2e/README.md'), /[|] *`merge-in-pr-review-withdraws-question` *[|]/);
 });

@@ -249,7 +249,7 @@ export function main(args, { env = process.env, home = homedir(), version = proc
     }
     for (const result of mine.filter(result => result.state === 'in-use')) {
       console.log(result.skill === 'extension'
-        ? '  NOT UPDATED: the Command Center extension is running, so ' + result.path + ' could not be moved aside and nothing else was installed for ' + name + '. Quit the ' + name + ', run the installer again, then start the app and open the Command Center canvas.'
+        ? '  NOT UPDATED: the Command Center extension is running, so ' + result.path + ' could not be moved aside and nothing else was installed for ' + name + '. Quit the ' + name + ', run "node install.mjs ' + harnesses[name].id + '", then start the app and open the Command Center canvas.'
         : '  NOT UPDATED: a program has a file open in ' + result.path + ', so nothing else was installed for ' + name + '. Close it, then run this again.');
     }
     for (const result of mine.filter(result => result.state === 'blocked')) {
@@ -261,7 +261,7 @@ export function main(args, { env = process.env, home = homedir(), version = proc
     console.log('\nSome skills are blocked by ones already there. Run "node install.mjs --replace" to move those aside (into each harness\'s ai-sdlc-backups folder, nothing of yours is deleted) and install these.');
   }
   if (check || unusable.length) return unusable.length ? 1 : 0;
-  console.log('\nRestart open agent sessions, then say "Be Jarvis. Run AI SDLC." The first run asks the setup questions once.');
+  console.log('\nRestart open agent sessions. In the repository you want to work in, check for a Git origin remote and open a new chat. Say "Be Jarvis. Run AI SDLC." The first run asks the setup questions once.');
   console.log('Dashboard: node "' + join(repo, 'command-center', 'serve.mjs') + '"');
   return 0;
 }

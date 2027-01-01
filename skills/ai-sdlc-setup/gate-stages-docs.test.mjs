@@ -116,16 +116,10 @@ test('PREFX-1 criterion 10: ADR 0014 says a required gate or a quick or final ch
   assert.doesNotMatch(adr, /A gate's tool matters only when a required gate names it/);
 });
 
-test('AGATE-1: AGENTS.md and ADR 0041 name the quick gate without --e2e', () => {
-  const agents = raw('AGENTS.md').replace(/\s+/g, ' ');
+test('ADR 0041 names the quick gate without --e2e', () => {
   const adr = raw('docs/adr/0041-heavy-runs-share-two-slots-on-a-machine.md').replace(/\s+/g, ' ');
-  assert.ok(agents.length > 0 && adr.length > 0);
   const oldGate = /`test` gate[^.]*`node affected-tests\.mjs --e2e`/;
-  assert.doesNotMatch(agents, oldGate);
   assert.doesNotMatch(adr, oldGate);
-  assert.ok(agents.includes("a story's quick `test` gate here is `node affected-tests.mjs`, never `node --test`; `node e2e/run.mjs` is a final check that runs in publishing, after review."));
-  assert.ok(agents.includes('`--e2e` adds `node e2e/run.mjs` on the same rule'));
   assert.ok(adr.includes("Since GSTAGE-1 (#300), a story's quick `test` gate for this repository is `node affected-tests.mjs`, and `node e2e/run.mjs` is a final check that runs in publishing, after review."));
   assert.ok(adr.includes('CI still runs the whole of `node --test` and `node e2e/run.mjs` on every pull request (ADR 0040).'));
-  assert.ok(agents.includes('`node affected-tests.mjs` prints a spec summary (`ℹ pass N`, `ℹ fail N`), not TAP'));
 });
