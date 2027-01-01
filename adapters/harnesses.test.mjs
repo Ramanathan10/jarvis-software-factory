@@ -1293,6 +1293,14 @@ test('SKILLS-29 criterion 8: a declared skill folder with no SKILL.md adds no re
   assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), []);
 });
 
+test('SKILLS-29 criterion 8: a declared replacement that is a plain folder gets one read rule, not two', t => {
+  const { skills } = replacementHome(t, { workerPermissions: 'restricted', replacementSkills: { review: 'my-review' } });
+  const folder = join(skills, 'my-review');
+  mkdirSync(folder);
+  writeFileSync(join(folder, 'SKILL.md'), '# my-review');
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), [adapter.readRule(folder)]);
+});
+
 test('SKILLS-29 criterion 8: replacements leave unrestricted and Codex command lines as they were', t => {
   const { directory, linked } = replacementHome(t, { workerPermissions: 'unrestricted', replacementSkills: { review: 'my-review' } });
   linked('my-review');
