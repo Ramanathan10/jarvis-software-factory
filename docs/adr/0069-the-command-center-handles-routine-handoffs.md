@@ -19,4 +19,4 @@ There is no setting to turn this off. The GitHub Copilot app keeps its wakes, be
 
 ## Consequences
 
-A red or mutation handoff no longer gets an independent reading before the next phase. A kickoff written by code carries no judgement Jarvis would add, such as a decision shared from another story. A restart between a recorded merge and the retro start leaves Jarvis to staff the retro. The change takes effect when the Command Center restarts on it.
+A red or mutation handoff no longer gets an independent reading before the next phase. A kickoff written by code carries no judgement Jarvis would add, such as a decision shared from another story. A restart between a recorded merge and the retro start leaves Jarvis to staff the retro. The delivery and lifecycle models do not cover which handoffs code staffs; `router.test.mjs`, `routine-handoffs.test.mjs` and the e2e scenarios check that. The change takes effect when the Command Center restarts on it.

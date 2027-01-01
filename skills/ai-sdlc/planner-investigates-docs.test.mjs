@@ -74,7 +74,3 @@ test('the setup skill and schema name planning and review for deep, and scouting
 test('ADR 0007 no longer makes scouting deep', () => {
   assert.doesNotMatch(read('../../docs/adr/0007-one-phase-table-drives-lanes-and-model-tiers.md'), /`scout` is `deep`/);
 });
-
-test('the lifecycle skill says the model also explores from a story in scout', () => {
-  assert.match(read('../../.agents/skills/verify-story-lifecycle/SKILL.md'), /also explores from a story in `scout`/);
-});

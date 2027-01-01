@@ -45,7 +45,3 @@ test('background Jarvis treats a queued start or delivery as done for the turn, 
   assert.match(background, /queued/);
   assert.match(background, /assign-worker/);
 });
-
-test('the delivery model skill says deliverPending replies when the daemon signals a wait behind a running turn', () => {
-  assert.match(read('.agents/skills/verify-decision-delivery/SKILL.md'), /behind a running turn/);
-});

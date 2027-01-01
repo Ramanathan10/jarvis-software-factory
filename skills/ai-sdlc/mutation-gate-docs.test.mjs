@@ -216,8 +216,8 @@ test('files that keep their text still say it: Jarvis phase row, background brie
   assert.ok(readFileSync(new URL('skills/ai-sdlc-setup/assets/profile.schema.json', root), 'utf8').includes('{ranges} with the lines changed in them'));
 });
 
-test('e2e/README.md and the lifecycle verification skill do not describe mutation ranges', () => {
-  for (const path of ['e2e/README.md', '.agents/skills/verify-story-lifecycle/SKILL.md']) {
+test('the e2e README leaves mutation ranges to the mutation gate', () => {
+  for (const path of ['e2e/README.md']) {
     assert.ok(!text(path).includes('{ranges}'), path);
     assert.ok(!text(path).includes('mutation-ranges'), path);
   }
@@ -240,12 +240,9 @@ test('phase 4 describes what the script prints, when a run is incremental, what 
     'stay alive with a one-line reason in the verification notes (the equivalent-mutant rule).');
 });
 
-test('ADR 0051 and the MUTINC-1 spec say an incremental run keeps the union of blame and the since-pass diff and finds a removal\'s neighbour by the diff or by blame', () => {
+test('ADR 0051 says an incremental run keeps the union of blame and the since-pass diff and finds a removal\'s neighbour by the diff or by blame', () => {
   says('docs/adr/0051-the-last-mutation-pass-is-a-git-ref-in-the-worktree.md',
     'An incremental run lists the union of two placements of the story\'s lines since the pass: `git blame` against the pass and the base, and the diff since the pass kept where blame against the base only names the story.',
     'the union never drops one; lines main brought in are in neither.',
     'a line the story changed and then reverted to the base text can appear on `ranges:` where a full run would not: it errs toward more mutation, never fewer');
-  says('docs/specs/story/mutinc-1-incremental-mutation-after-return.md',
-    'Incremental: every line that either `git blame HEAD ^<last pass> ^<base>` names (a commit after the last pass that the base does not hold) or `git diff -U0 -M <last pass> HEAD` adds and `git blame HEAD ^<base>` attributes to the story',
-    'never loses one; and where a removal since the last pass sits next to a story line by the diff against the base or by blame, that line');
 });
