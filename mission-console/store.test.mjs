@@ -2433,18 +2433,19 @@ test('a merged or closed observation stores no merge answer and is no conflict',
   }
 });
 
-test('a conflict seen in pr-review is stored and does not wake', t => {
+test('a conflict seen in pr-review is stored and wakes Jarvis with conflict: true', t => {
   const store = fixture(t)();
   const record = toCi(store, 'review-conflict');
   record('pr-observed', mergeObserved('clean'));
   record('pr-review-start', { detail: 'One new thread.' });
   const result = record('pr-observed', mergeObserved('conflicting'));
   assert.ok(result.seq && !result.unchanged, 'the conflict is recorded');
-  assert.equal(result.wake, false);
-  assert.equal(pendingOf(store, 'review-conflict', result)?.conflict, undefined);
+  assert.equal(result.wake, true);
+  assert.equal(pendingOf(store, 'review-conflict', result)?.conflict, true);
   const story = store.handover('review-conflict').story;
   assert.equal(story.phase, 'pr-review');
   assert.equal(story.prObservation.merge, 'conflicting');
+  assert.equal(story.conflictHead, REVIEW_HEAD);
 });
 
 test('readiness is refused while the observed head conflicts, and accepted when it is behind, clean or unanswered', t => {
@@ -4623,4 +4624,171 @@ test('a gates handoff with failed tests is refused, one with none moves on, and 
   assert.equal(phase('green-gate'), 'mutation');
   writer(store, 'red-gate')('return-to-build', { detail: 'Two tests fail.' });
   assert.equal(phase('red-gate'), 'building');
+});
+
+const conflictHeadOf = (store, id) => store.handover(id).story.conflictHead;
+
+test('conflictHead is the head last seen conflicting: kept while unknown and across phases, removed when that head reads clean or behind', t => {
+  const store = fixture(t)();
+  for (const merge of ['clean', 'behind']) {
+    const id = 'head-' + merge;
+    const record = toCi(store, id);
+    record('pr-observed', mergeObserved('clean'));
+    assert.equal(conflictHeadOf(store, id), undefined);
+    record('pr-observed', mergeObserved('conflicting'));
+    assert.equal(conflictHeadOf(store, id), REVIEW_HEAD);
+    record('pr-observed', mergeObserved(undefined));
+    assert.equal(conflictHeadOf(store, id), REVIEW_HEAD, 'an unknown answer keeps it');
+    record('return-to-build', { detail: RESOLVE });
+    assert.equal(conflictHeadOf(store, id), REVIEW_HEAD, 'the return keeps it');
+    rebuildAndReopen(record);
+    assert.equal(conflictHeadOf(store, id), REVIEW_HEAD, 'republishing keeps it');
+    record('pr-observed', mergeObserved(merge));
+    assert.equal(conflictHeadOf(store, id), undefined, merge);
+  }
+});
+
+test('a conflict seen in merge sets conflictHead, and a Rebase and merge conflict alone sets neither it nor conflict', t => {
+  const store = fixture(t)();
+  const merging = toCi(store, 'head-merge');
+  merging('pr-observed', mergeObserved('clean'));
+  merging('pr-ready', { head: REVIEW_HEAD, detail: 'Passed.' });
+  merging('pr-observed', mergeObserved('conflicting'));
+  assert.equal(conflictHeadOf(store, 'head-merge'), REVIEW_HEAD);
+  for (const phase of ['ci', 'pr-review', 'publishing']) {
+    const id = 'rebase-only-' + phase;
+    const record = toCi(store, id);
+    record('pr-observed', mergeObserved('clean'));
+    if (phase === 'pr-review') record('pr-review-start', { detail: 'One new thread.' });
+    if (phase === 'publishing') republishable(record);
+    const seen = record('pr-observed', mergeObserved('clean', { rebase: 'conflicting', safe: 'squash' }));
+    assert.equal(seen.conflict, undefined, phase);
+    assert.equal(conflictHeadOf(store, id), undefined, phase);
+  }
+});
+
+function republishable(record) {
+  record('return-to-build', { detail: 'A larger change.' });
+  record('handoff', { detail: 'Built.', command: 'npm test' });
+  record('handoff', { detail: 'Gates passed.', command: 'node --test' });
+  record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
+  record('handoff', { detail: 'Reviewed.' });
+}
+
+test('in publishing a conflicting head wakes with conflict: true and stores nothing else from the observation', t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'publishing-conflict');
+  record('pr-observed', observed(['PRRT_1:PRRC_1']));
+  republishable(record);
+  const before = store.handover('publishing-conflict').story;
+  assert.equal(before.phase, 'publishing');
+  const seen = record('pr-observed', mergeObserved('conflicting', { review: review(['PRRT_1:PRRC_1', 'IC_2']) }));
+  assert.equal(seen.wake, true);
+  assert.equal(seen.conflict, true);
+  assert.equal(seen.feedback, undefined);
+  assert.equal(pendingOf(store, 'publishing-conflict', seen).conflict, true);
+  const story = store.handover('publishing-conflict').story;
+  assert.equal(story.conflictHead, REVIEW_HEAD);
+  assert.deepEqual(story.prObservation, before.prObservation);
+  assert.deepEqual(story.prSeen, before.prSeen);
+  assert.equal(story.phase, 'publishing');
+});
+
+test('in publishing an observation that does not conflict records nothing and wakes nobody', t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'publishing-quiet');
+  republishable(record);
+  for (const merge of ['clean', 'behind', undefined]) {
+    assert.ok(record('pr-observed', mergeObserved(merge, { review: review(['IC_1']) })).unchanged, String(merge));
+  }
+  record('pr-opened', { url: REVIEW_PR });
+  const after = record('pr-observed', mergeObserved('clean', { review: review(['IC_1']) }));
+  assert.equal(pendingOf(store, 'publishing-quiet', after).feedback, true, 'feedback still arrives in ci');
+});
+
+test('in publishing a head already known to conflict does not count again, and a new conflicting head does', t => {
+  const store = fixture(t)();
+  for (const unknownFirst of [false, true]) {
+    const id = 'republish-' + unknownFirst;
+    const record = toCi(store, id);
+    record('pr-observed', mergeObserved('conflicting'));
+    record('return-to-build', { detail: RESOLVE });
+    record('handoff', { detail: 'Resolved.', command: 'npm test' });
+    record('handoff', { detail: 'Gates passed.', command: 'node --test' });
+    record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
+    record('handoff', { detail: 'Reviewed.' });
+    const old = record('pr-observed', mergeObserved('conflicting'));
+    assert.ok(old.unchanged, 'the old pushed head does not count again');
+    if (unknownFirst) record('pr-observed', onHead(mergeObserved(undefined), OTHER_HEAD));
+    const next = record('pr-observed', onHead(mergeObserved('conflicting'), OTHER_HEAD));
+    assert.equal(next.conflict, true);
+    assert.equal(next.wake, true);
+    assert.equal(conflictHeadOf(store, id), OTHER_HEAD);
+  }
+});
+
+test('in publishing the known head reading clean clears conflictHead without waking, and conflicting again counts', t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'publishing-clears');
+  republishable(record);
+  record('pr-observed', mergeObserved('conflicting'));
+  const cleared = record('pr-observed', mergeObserved('clean'));
+  assert.ok(cleared.seq, 'the clearing is recorded');
+  assert.equal(cleared.wake, false);
+  assert.equal(conflictHeadOf(store, 'publishing-clears'), undefined);
+  assert.equal(record('pr-observed', mergeObserved('conflicting')).conflict, true);
+});
+
+function secondRound(store, id) {
+  const record = toCi(store, id);
+  record('pr-observed', mergeObserved('clean', { review: review(['IC_A']) }));
+  record('pr-review-start', { detail: 'One comment.' });
+  record('handoff', { detail: 'Answered.', seen: ['IC_A'] });
+  record('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
+  record('pr-review-start', { detail: 'One more comment.' });
+  return record;
+}
+
+const reportedAfterRepublish = (store, id, record) => {
+  const after = record('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
+  return pendingOf(store, id, after);
+};
+
+test('a conflict return from pr-review reports the items that opened that round again, not ones settled earlier', t => {
+  const store = fixture(t)();
+  for (const cleared of [false, true]) {
+    const id = 'reask-' + cleared;
+    const record = secondRound(store, id);
+    record('pr-observed', mergeObserved('conflicting', { review: review(['IC_A', 'IC_B']) }));
+    if (cleared) record('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
+    record('return-to-build', { detail: RESOLVE });
+    rebuildAndReopen(record);
+    const event = reportedAfterRepublish(store, id, record);
+    assert.equal(event?.feedback, true, id);
+    assert.match(event.detail, /New feedback · 1 item\b/, id);
+  }
+});
+
+test('a replan from pr-review after a conflict also reports that round again', t => {
+  const store = fixture(t)();
+  const record = secondRound(store, 'reask-replan');
+  record('pr-observed', mergeObserved('conflicting', { review: review(['IC_A', 'IC_B']) }));
+  record('replan', { detail: 'Scope decision.' });
+  rebuildAndReopen(record, true);
+  const event = reportedAfterRepublish(store, 'reask-replan', record);
+  assert.equal(event?.feedback, true);
+  assert.match(event.detail, /New feedback · 1 item\b/);
+});
+
+test('a handoff from pr-review keeps the round seen after a conflict, and a return without a conflict does too', t => {
+  const store = fixture(t)();
+  const handed = secondRound(store, 'kept-handoff');
+  handed('pr-observed', mergeObserved('conflicting', { review: review(['IC_A', 'IC_B']) }));
+  handed('handoff', { detail: 'Answered.' });
+  const afterHandoff = handed('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
+  assert.equal(pendingOf(store, 'kept-handoff', afterHandoff)?.feedback, undefined);
+  const returned = secondRound(store, 'kept-return');
+  returned('return-to-build', { detail: 'A larger change.' });
+  rebuildAndReopen(returned);
+  assert.equal(reportedAfterRepublish(store, 'kept-return', returned)?.feedback, undefined);
 });

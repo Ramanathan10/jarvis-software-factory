@@ -960,3 +960,79 @@ test('a deliberately stopped failed startup drops the held signal without a seco
   assert.equal(story().releasedWorker, undefined);
   assert.ok(!service.pending().some(event => event.type === 'turn-ended'));
 });
+
+function stoppable(service, story, changes = {}) {
+  const running = turn(8100);
+  const stops = [];
+  const stop = async () => {
+    stops.push({ worker: story().worker });
+    return true;
+  };
+  return { ...running, stop, stops, ...changes };
+}
+
+const REASON = 'The pull request conflicts with main.';
+
+for (const [name, exit] of [['an exit code', 1], ['a signal', { signal: 'SIGKILL' }]]) {
+  test('stop releases the worker as Jarvis before it stops the process, and the end with ' + name + ' wakes nobody', async t => {
+    const { service, supervisor, story } = fixture(t, { verdict: turnVerdict });
+    for (const event of service.pending()) service.ack(event.seq);
+    const running = stoppable(service, story);
+    supervisor.track(running);
+    await supervisor.stop('tl-1', REASON);
+    assert.equal(running.stops.length, 1);
+    assert.equal(running.stops[0].worker, undefined, 'the release is recorded before the process is stopped');
+    assert.equal(story().worker, undefined);
+    assert.equal(story().releasedWorker?.turn.pid, 8100);
+    const released = service.store.history('tl-1').find(event => event.type === 'release-worker');
+    assert.equal(released.by, 'jarvis');
+    assert.ok(released.detail.includes(REASON), released.detail);
+    assert.equal(supervisor.waitingOn('tl-1'), 8100, 'a new start waits for the stopped process');
+    await running.end(exit);
+    const ended = service.store.history('tl-1').find(event => event.type === 'turn-ended');
+    assert.equal(ended.worker.lastTurn.outcome, 'ended');
+    assert.equal(ended.worker.lastTurn.code, undefined);
+    assert.equal(ended.worker.lastTurn.signal, undefined);
+    assert.equal(story().releasedWorker, undefined);
+    assert.equal(supervisor.waitingOn('tl-1'), undefined);
+    assert.deepEqual(service.pending(), []);
+  });
+}
+
+test('stop keeps the released turn when the process does not stop', async t => {
+  const { service, supervisor, story } = fixture(t);
+  const running = stoppable(service, story, { stop: async () => false });
+  supervisor.track(running);
+  await supervisor.stop('tl-1', REASON);
+  assert.equal(story().worker, undefined);
+  assert.equal(story().releasedWorker?.turn.pid, 8100);
+  assert.equal(supervisor.waitingOn('tl-1'), 8100);
+});
+
+test('stop reaches a turn that is tracked on hold and not yet followed', async t => {
+  const { service, supervisor, story } = fixture(t);
+  const running = stoppable(service, story);
+  const held = supervisor.track(running, { hold: true });
+  await supervisor.stop('tl-1', REASON);
+  assert.equal(running.stops.length, 1);
+  assert.equal(story().worker, undefined);
+  held.follow();
+  await running.end(1);
+  assert.equal(story().releasedWorker, undefined);
+});
+
+test('stop does nothing for a turn with no handle, an adopted turn, or no turn', async t => {
+  const { service, supervisor, story } = fixture(t, { alive: () => true, bootedAt: 0 });
+  const assigned = story().worker.id;
+  await supervisor.stop('tl-1', REASON);
+  assert.equal(story().worker?.id, assigned, 'no turn');
+  service.recordEvent({ story: 'tl-1', type: 'turn-started', assignment: assigned, pid: 7003, log: '/logs/old.log' });
+  await supervisor.stop('tl-1', REASON);
+  assert.equal(story().worker?.id, assigned, 'adopted turn');
+  service.recordEvent({ story: 'tl-1', type: 'turn-ended', assignment: assigned, outcome: 'ended', code: 0, detail: 'Done.' });
+  const running = turn(8200);
+  supervisor.track(running);
+  await supervisor.stop('tl-1', REASON);
+  assert.equal(story().worker?.id, assigned, 'no handle');
+  await running.end(0);
+});

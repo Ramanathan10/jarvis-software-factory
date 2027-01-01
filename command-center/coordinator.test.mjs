@@ -86,7 +86,9 @@ function coordinated(t, { harness = 'Codex', quietMs = QUIET_MS, wrap, openDelay
   const adapter = wrap ? wrap(base) : base;
   const adapters = new Map([[harness.toLowerCase(), adapter]]);
   let center;
+  const closing = [];
   t.after(async () => {
+    for (const done of closing) done();
     releaseGate?.();
     for (const entry of [...jarvis, ...workers, ...messages]) entry.end?.(0);
     await center?.close();
@@ -99,7 +101,7 @@ function coordinated(t, { harness = 'Codex', quietMs = QUIET_MS, wrap, openDelay
   const history = () => recorder.store.history('tl-1');
   const ackAll = () => { for (const event of recorder.pending()) recorder.ack(event.seq); };
   return {
-    directory, dbPath, recorder, story, history, ackAll, jarvis, workers, messages,
+    directory, dbPath, recorder, story, history, ackAll, jarvis, workers, messages, closing,
     jarvisMessages: () => messages.filter(entry => entry.input.phase === 'coordinator'),
     jarvisTurns: () => jarvis.length + messages.filter(entry => entry.input.phase === 'coordinator').length,
     failNextLaunch: error => { failNext = error; },
@@ -2398,4 +2400,218 @@ test('a handoff recorded while the stories are being read does not wake Jarvis o
   coordinator.check();
   assert.ok(handoff, 'the handoff landed during the check');
   assert.deepEqual(wokenEvents(rig), []);
+});
+
+const PR = 'https://github.com/acme/widgets/pull/1';
+const HEAD_A = 'a'.repeat(40);
+const merged = (merge, head = HEAD_A, extra = {}) => ({ url: PR, observation: { head, status: 'running', failedCount: 0, failures: [], merge, ...extra } });
+
+function openedStory(t) {
+  const rig = coordinated(t);
+  scoutHandedOff(rig);
+  const write = (type, extra = {}) => rig.recorder.recordEvent({ story: 'tl-1', type, ...extra });
+  write('plan', { comparison: false, detail: 'Export selected rows.' });
+  write('approve');
+  for (const detail of ['Red verified.', 'Green.', 'Gates pass.', 'Gates pass.']) write('handoff', { detail, command: 'node --test' });
+  write('handoff', { detail: 'Mutation pass.', command: 'npx stryker run' });
+  write('handoff', { detail: 'Review clean.' });
+  write('pr-opened', { url: PR });
+  write('pr-observed', merged('clean'));
+  rig.ackAll();
+  return { rig, write };
+}
+
+function toPhase(write, phase) {
+  if (phase === 'pr-review') write('pr-review-start', { detail: 'One new thread.' });
+  if (phase === 'publishing') {
+    write('return-to-build', { detail: 'A larger change.' });
+    write('handoff', { detail: 'Built.', command: 'node --test' });
+    write('handoff', { detail: 'Gates pass.', command: 'node --test' });
+    write('handoff', { detail: 'Mutation pass.', command: 'npx stryker run' });
+    write('handoff', { detail: 'Review clean.' });
+  }
+}
+
+function workers(rig, { during = false } = {}) {
+  const turns = [];
+  const halts = [];
+  rig.closing.push(() => {
+    for (const halt of halts) halt();
+    for (const entry of turns) entry.end(0);
+  });
+  const launch = async (input, options) => {
+    const control = turnControl();
+    const name = (input.phase === 'coordinator' ? 'jarvis-' : 'worker-') + (rig.jarvis.length + turns.length + 1);
+    const log = join(rig.directory, name + '.log');
+    writeFileSync(log, '');
+    const entry = { input, log, session: input.session ?? name, stops: [], ...control };
+    if (input.phase === 'coordinator') {
+      rig.jarvis.push(entry);
+      options.onTurn({ session: entry.session, pid: process.pid, log, ended: control.ended });
+      return { session: entry.session, log };
+    }
+    turns.push(entry);
+    let stopped;
+    const halted = new Promise(resolve => { stopped = resolve; });
+    halts.push(stopped);
+    const stop = async () => {
+      entry.stops.push({ worker: rig.story().worker });
+      stopped();
+      return true;
+    };
+    options.onSpawn?.({ pid: process.pid, log, ended: control.ended, stop });
+    if (during && turns.length === 1) {
+      await halted;
+      return { session: entry.session, log };
+    }
+    options.onTurn?.({ session: entry.session, pid: process.pid, log, ended: control.ended, stop });
+    return { session: entry.session, log };
+  };
+  return { turns, launch };
+}
+
+const releases = rig => rig.history().filter(event => event.type === 'release-worker' && event.by === 'jarvis');
+
+async function running(t, phase, options) {
+  const { rig, write } = openedStory(t);
+  toPhase(write, phase);
+  rig.ackAll();
+  const crew = workers(rig, options);
+  const { port } = await rig.open({ launch: crew.launch });
+  const started = requestStart('tl-1', 'You are the watcher for tl-1.', port);
+  await until('the worker turn', () => rig.story().worker?.turn);
+  return { rig, write, crew, port, started };
+}
+
+for (const phase of ['ci', 'publishing', 'pr-review']) {
+  test('a conflict in ' + phase + ' stops the running worker, releases it, wakes Jarvis, and the next worker waits for the old process', async t => {
+    const { rig, write, crew, port, started } = await running(t, phase);
+    await started;
+    const [first] = crew.turns;
+    const seen = write('pr-observed', merged('conflicting'));
+    await until('the worker to be stopped', () => first.stops.length);
+    assert.equal(first.stops[0].worker, undefined, 'released before the stop');
+    assert.equal(releases(rig).length, 1);
+    await until('Jarvis to be woken', () => rig.jarvis.length);
+    assert.ok(rig.jarvis[0].input.prompt.includes(String(seen.seq)), 'the kickoff carries the conflict');
+    write('return-to-build', { detail: 'Merge conflict with main: merge origin/main and resolve the conflict.' });
+    const next = requestStart('tl-1', 'You are the implementer for tl-1.', port);
+    await pause(QUIET_MS);
+    assert.equal(crew.turns.length, 1, 'no second process while the stopped one still runs');
+    first.end(1);
+    await next;
+    await until('the implementer to start', () => crew.turns.length === 2);
+    assert.notEqual(crew.turns[1].session, first.session);
+    assert.equal(first.stops.length, 1);
+    assert.equal(releases(rig).length, 1);
+    assert.equal(crew.turns[1].stops.length, 0);
+  });
+}
+
+test('a conflict during the start window stops the worker without a failed start', async t => {
+  const { rig, write, crew, started } = await running(t, 'ci', { during: true });
+  write('pr-observed', merged('conflicting'));
+  await until('the worker to be stopped', () => crew.turns[0].stops.length);
+  await started;
+  crew.turns[0].end(1);
+  await until('the stopped turn to end', () => !rig.story().releasedWorker);
+  assert.equal(releases(rig).length, 1);
+  assert.ok(!rig.history().some(event => event.type === 'blocked' || /could not|failed/i.test(event.type === 'activity' ? event.detail : '')));
+});
+
+test('a conflict stops a resumed turn without a failed delivery', async t => {
+  const { rig, write } = openedStory(t);
+  write('assign-worker', { session: 'watcher-1' });
+  const assignment = rig.story().worker.id;
+  const control = turnControl();
+  const stops = [];
+  let delivered = () => {};
+  const adapter = { messageWorker: (message, options) => new Promise(resolve => {
+    const log = join(rig.directory, 'resumed.log');
+    writeFileSync(log, '');
+    delivered = resolve;
+    options.onTurn({ session: message.session, pid: process.pid, log, ended: control.ended,
+      stop: async () => { stops.push({ worker: rig.story().worker }); control.end(1); resolve(); return true; } });
+  }) };
+  rig.closing.push(() => { control.end(0); delivered(); });
+  const crew = workers(rig);
+  const { port } = await rig.open({ launch: crew.launch, adapters: new Map([['codex', adapter]]) });
+  write('question', { question: 'scope', assignment, prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 });
+  write('answer', { question: 'scope', answer: 0 });
+  const sending = requestDelivery('tl-1', port).catch(() => {});
+  await until('the resumed turn', () => rig.story().worker?.turn);
+  write('pr-observed', merged('conflicting'));
+  await until('the worker to be stopped', () => stops.length);
+  await sending;
+  assert.equal(stops[0].worker, undefined);
+  await until('Jarvis to be woken', () => rig.jarvis.length);
+  assert.ok(!rig.history().some(event => event.type === 'activity' && /could not deliver/.test(event.detail)));
+});
+
+test('a conflict an earlier Jarvis turn already counted still wakes Jarvis after the stop', async t => {
+  const { rig, write } = openedStory(t);
+  const seen = write('pr-observed', merged('conflicting'));
+  write('jarvis-woken', { handled: seen.seq });
+  write('jarvis-turn-ended', { outcome: 'ended', code: 0, detail: 'Jarvis ended its turn.' });
+  const crew = workers(rig);
+  const { port } = await rig.open({ launch: crew.launch });
+  await requestStart('tl-1', 'You are the watcher for tl-1.', port);
+  await until('the worker to be stopped', () => crew.turns[0].stops.length);
+  crew.turns[0].end(1);
+  await until('Jarvis to be woken', () => rig.jarvis.length);
+  assert.ok(rig.jarvis[0].input.prompt.includes(String(seen.seq)));
+});
+
+const spared = {
+  'a Rebase and merge conflict alone': ({ write }) => write('pr-observed', merged('clean', HEAD_A, { rebase: 'conflicting', safe: 'squash' })),
+  'a conflict that has cleared': ({ write }) => {
+    write('pr-observed', merged('conflicting'));
+    write('pr-observed', merged('clean'));
+  },
+  'a blocked story': ({ write }) => {
+    write('blocked', { detail: 'Waiting.' });
+    write('pr-observed', merged('conflicting'));
+  },
+  'a story awaiting cleanup': ({ write }) => {
+    write('pr-observed', merged('conflicting'));
+    write('request-cleanup');
+  },
+};
+
+for (const [name, news] of Object.entries(spared)) {
+  test('a running worker is not stopped for ' + name, async t => {
+    const { rig, write, crew, started } = await running(t, 'ci');
+    await started;
+    news({ rig, write });
+    await settle();
+    assert.equal(crew.turns[0].stops.length, 0);
+    assert.equal(releases(rig).length, 0);
+    assert.ok(rig.story().worker?.turn);
+  });
+}
+
+test('a conflict already returned does not stop the later publisher, and a new conflicting head does', async t => {
+  const { rig, write } = openedStory(t);
+  write('pr-observed', merged('conflicting'));
+  toPhase(write, 'publishing');
+  const crew = workers(rig);
+  const { port } = await rig.open({ launch: crew.launch });
+  await requestStart('tl-1', 'You are the publisher for tl-1.', port);
+  write('pr-observed', merged('conflicting'));
+  await settle();
+  assert.equal(crew.turns[0].stops.length, 0);
+  write('pr-observed', merged('conflicting', 'b'.repeat(40)));
+  await until('the publisher to be stopped', () => crew.turns[0].stops.length);
+});
+
+test('a lesson PR conflict does not stop the running lesson worker', async t => {
+  const rig = coordinated(t);
+  const write = toLessons(rig);
+  const crew = workers(rig);
+  const { port } = await rig.open({ launch: crew.launch });
+  await requestStart('tl-1', 'You are the retro worker for tl-1.', port);
+  write('pr-observed', { url: lessonUrl, observation: lessonObservation('passed', { merge: 'conflicting' }) });
+  await settle();
+  assert.equal(crew.turns[0].stops.length, 0);
+  assert.equal(releases(rig).length, 0);
 });

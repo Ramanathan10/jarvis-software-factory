@@ -1310,3 +1310,48 @@ test('SKILLS-29 criterion 8: replacements leave unrestricted and Codex command l
   writeFileSync(join(directory, 'profile.json'), JSON.stringify({ workerPermissions: 'unrestricted' }));
   assert.deepEqual(withReplacement, [...built(), restrictedCodex()]);
 });
+
+const stoppingProgram = exit => {
+  const program = fakeProgram();
+  const stopped = [];
+  const stopProcess = async child => {
+    stopped.push(child.pid);
+    child.emit('close', ...exit);
+    return true;
+  };
+  return { ...program, stopped, stopProcess };
+};
+
+for (const [name, exit] of [['an exit code', [1, null]], ['a signal', [null, 'SIGKILL']]]) {
+  test('messageWorker hands onTurn a stop handle, and a turn it stops in the start window, ending with ' + name + ', is not a failed delivery', async t => {
+    const program = stoppingProgram(exit);
+    const turns = [];
+    const sent = messageWorker({ harness: 'Codex', session: 'stop-' + exit.join('-'), worktree: '.', prompt: 'next' },
+      { spawnProcess: program.spawnProcess, stopProcess: program.stopProcess, settings: restricted, env: home(t), settleMs: 2000, onTurn: running => turns.push(running) });
+    for (let waited = 0; !turns.length && waited < 100; waited += 1) await new Promise(done => setTimeout(done, 10));
+    assert.equal(typeof turns[0]?.stop, 'function');
+    await turns[0].stop();
+    await sent;
+    assert.deepEqual(program.stopped, [program.calls[0].child.pid]);
+  });
+
+  test('startWorker returns normally when its turn is stopped in the start window, ending with ' + name, async t => {
+    for (const harness of ['Claude Code', 'Codex']) {
+      const program = stoppingProgram(exit);
+      let stop;
+      const started = startWorker({ harness, worktree: '.', prompt: 'kickoff' }, { spawnProcess: program.spawnProcess,
+        stopProcess: program.stopProcess, settings: restricted, env: home(t), settleMs: 200, waitMs: 500, onSpawn: child => { stop = child.stop; } });
+      setTimeout(() => stop(), 30);
+      await assert.doesNotReject(started, harness);
+    }
+  });
+}
+
+test('startWorker returns normally when a Codex turn is stopped while it waits for the session id', async t => {
+  const program = stoppingProgram([1, null]);
+  let stop;
+  const started = startWorker({ harness: 'Codex', worktree: '.', prompt: 'kickoff' }, { spawnProcess: program.spawnProcess,
+    stopProcess: program.stopProcess, settings: restricted, env: home(t), settleMs: 0, waitMs: 1000, onSpawn: child => { stop = child.stop; } });
+  setTimeout(() => stop(), 100);
+  await assert.doesNotReject(started);
+});
