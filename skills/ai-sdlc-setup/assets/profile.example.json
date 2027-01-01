@@ -8,6 +8,7 @@
   "architectureDiagram": "auto",
   "models": { "claude-code": { "deep": "opus", "standard": null } },
   "phaseTiers": {},
+  "replacementSkills": {},
   "commandCenterPath": "/path/to/software-factory",
   "adapters": {},
   "repos": {

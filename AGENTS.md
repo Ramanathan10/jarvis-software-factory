@@ -9,3 +9,5 @@ Stage new installation inputs before testing. Add a scenario with a refused and 
 Signal processes through handles you own and remove only temporary paths your run created. Close resources before removing their temporary folders.
 
 Keep private context out of changes. Vet the exact upstream revision of an imported skill and preserve its source and license.
+
+- A change to how workers start, how decisions reach them, or how Jarvis is woken runs end to end. What to run while writing tests is in `2. Test-first handoff` of `ai-sdlc`.
