@@ -28,9 +28,11 @@ Append a pointer to step 5 of "A bug becomes a scenario" (criterion 2). Its ever
 
 Append a pointer to the "Changing the factory" bullet about end-to-end runs (criterion 3).
 
+In the bullet that begins "Run `node affected-tests.mjs` before committing.", add after that sentence: "A story's test author runs what `2. Test-first handoff` of `ai-sdlc` names instead."
+
 ### `skills/ai-sdlc/test-author-runs-docs.test.mjs`
 
-New docs test for criteria 1 to 3.
+New docs test for criteria 1 to 3. It also asserts the pointer after the before-committing sentence in `AGENTS.md`.
 
 ## Acceptance criteria
 
