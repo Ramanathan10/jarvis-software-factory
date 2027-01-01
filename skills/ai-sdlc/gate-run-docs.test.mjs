@@ -33,5 +33,5 @@ test('the runbook describes both of Claude Code\'s notes', () => {
 
 test('AGENTS.md leaves the run before a commit to phase 4 in a story', () => {
   const agents = read('AGENTS.md');
-  assert.ok(agents.includes('- Run `node affected-tests.mjs` before committing; in a story, phase 4 does this and the implementer does not. It runs each test file'), 'AGENTS.md says who runs it in a story');
+  assert.ok(agents.includes('- Outside a story, run `node affected-tests.mjs` before committing. In a story, phase 4 runs it, and no earlier commit waits for it. It runs each test file'), 'AGENTS.md says no earlier commit in a story waits for the run');
 });

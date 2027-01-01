@@ -15,7 +15,8 @@ An implementer ran the whole quick gate while building, because the spec's Test 
 3. Planner: the plan template and phase 3 both change. The template stops a spec handing the full gate to the implementer, and phase 3 covers specs that still name it.
 4. Planner: phase 3 currently says phase 4 runs the end-to-end run, which phase 4 forbids. The rewritten sentence sends final checks to publishing.
 5. Planner: `AGENTS.md` does not change for the timeout, which is specific to Claude Code. Amended by decision 6.
-6. Owner, after review (question `review-agents-md`): "Fix the AGENTS.md sentence".
+6. Owner, after review (question `review-agents-md`): "Fix the AGENTS.md sentence". Wording amended by decision 7.
+7. Owner, after PR review (question `pr-1-1`): "Fix with that wording". It replaces the sentence from decision 6, which did not say whether the test author's commits wait for the full gate.
 
 ## Design
 
@@ -37,7 +38,7 @@ Describe the second note (criterion 4).
 
 ### `AGENTS.md`, "Changing the factory"
 
-The sentence "Run `node affected-tests.mjs` before committing." becomes "Run `node affected-tests.mjs` before committing; in a story, phase 4 does this and the implementer does not." The rest of the bullet is unchanged (decision 6).
+The sentence "Run `node affected-tests.mjs` before committing." becomes "Outside a story, run `node affected-tests.mjs` before committing. In a story, phase 4 runs it, and no earlier commit waits for it." The rest of the bullet is unchanged (decisions 6 and 7).
 
 ### Tests
 
@@ -60,7 +61,8 @@ Unit tests on the prompt `startWorker` builds, and text tests on the docs.
 
 - Write first: the updated `claudeNotes` in `adapters/harnesses.test.mjs` and `gate-run-docs.test.mjs`.
 - After review (decision 6): a text test in `gate-run-docs.test.mjs` for the `AGENTS.md` sentence, failing before the edit.
-- Focused: `node --test adapters/harnesses.test.mjs skills/ai-sdlc/gate-run-docs.test.mjs`
+- After PR review (decision 7): the same test asserts the new sentence, failing before the edit.
+- Focused: `node --test adapters/harnesses.test.mjs skills/ai-sdlc/gate-run-docs.test.mjs private-details.test.mjs`
 - Full quick gate, run by the gates stage (phase 4): `node affected-tests.mjs`
 - Local final check for publishing: `node e2e/run.mjs`. Fast skips it here because the Tests pipeline runs it on every pull request.
 
