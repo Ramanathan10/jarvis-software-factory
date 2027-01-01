@@ -25,7 +25,7 @@ New `### Replies` section, the one statement of the rule:
 - A reply answers the comment and nothing else: whether we agree, and what changed or why nothing did.
 - It never mentions factory stages, skill step numbers, story IDs, console event numbers, handoffs, worker names or the Command Center. A file, function or section the comment is about is fine.
 - Nothing is posted in a thread before the owner answers, or between their answer and the push of the fix.
-- Right after the push, each thread sent back for a fix gets one reply saying what changed, with the commit link, and is then resolved. CI need not finish. A conversation comment gets the reply only.
+- Right after the push, each thread sent back for a fix gets one reply saying what changed, with the commit link, and is then resolved. CI need not finish. A GitHub conversation comment gets the reply only.
 - With no change, the reply says why and is posted after the answer.
 - A thread the owner answered on the PR gets no reply.
 - Example: "Agreed. If the failure doesn't name a scenario, the publisher now reruns the whole failed command on unchanged `origin/main`. Scenarios added by this pull request are left out. Changed in dbee0fc."
@@ -35,7 +35,7 @@ Other places point to it:
 - Publishing step 5: after the push, read each thread in `story.prOwed`. Skip one the owner has answered or that already has our reply since `since`. In the rest, reply as Replies says, record each id in `posted`, resolve. Then reply to each sent-back `to-build` entry with no `thread`, which `prOwed` does not hold: read the `return-to-build` events that carry `threads` from the console database, read-only, and skip entries already answered.
 - PR review step 2: a sent-back thread still without a reply after its push gets one as Replies says.
 - Step 6: replies follow Replies. It keeps the API calls.
-- Step 8: post nothing; leave the threads unresolved; send `threads` with the `to-build` entries first, so the cap of 50 cannot drop one, each review thread carrying `thread` (GitHub's thread node id, `PRRT_...`; Azure DevOps's numeric thread id). A finding with no review thread (GitHub conversation comment, review body, rejecting vote) is a `to-build` entry with `author` and `comment` and no `path` or `thread`.
+- Step 8: post nothing; leave the threads unresolved; send `threads` with the `to-build` entries first, so the cap of 50 cannot drop one, each review thread carrying `thread` (GitHub's thread node id, `PRRT_...`; Azure DevOps's numeric thread id). A finding with no review thread (GitHub conversation comment, review body, rejecting vote) is a `to-build` entry with `author` and `comment` and no `path` or `thread`. On Azure DevOps every comment is a thread, so its `to-build` entry carries `thread` even with no `path`.
 - The required-pipeline paragraph: when `pr-ready` is refused for a missing reply, post it unless a reply of ours since its `since` is already there, record `posted`, resolve, then stay in the turn until `story.prOwed` is empty and send `pr-ready` again. The wait is at most ten minutes; after that, or when a reply cannot be posted, record a `question` naming each thread still owed and why.
 - Lesson PR paragraph: an answer asking for more than a small fix still becomes a follow-up story internally. The reply says it will be handled separately, linking the tracking issue when one exists.
 

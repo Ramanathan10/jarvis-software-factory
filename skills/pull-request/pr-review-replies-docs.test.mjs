@@ -102,3 +102,24 @@ test('a CI worker counts only a reply since the send-back and does not wait with
   assert.match(paragraph, /ten minutes/);
   assert.match(paragraph, /`question`[^.]*still owed/);
 });
+
+test('step 8 says an Azure DevOps comment is a thread, so its to-build entry carries thread with no path', () => {
+  const sentence = between('### PR review', 8).split(/(?<=\.) /).find(text => /Azure DevOps/.test(text) && /every (\w+ )?comment\b[^.]*\bis a thread/i.test(text));
+  assert.ok(sentence, 'step 8 does not say every Azure DevOps comment is a thread');
+  assert.match(sentence, /`thread`/);
+  assert.match(sentence, /(no|without a) `path`/);
+});
+
+for (const [name, source] of [['Replies', replies], ['the spec', () => flat('docs/specs/story/reply-33-plain-pr-replies.md')]]) {
+  test(name + ' gives only a GitHub conversation comment the reply only', () => {
+    const sentences = source().split(/(?<=\.) /).filter(sentence => /conversation comment[^.]*reply only/i.test(sentence));
+    assert.ok(sentences.length, name + ' does not say which conversation comment gets the reply only');
+    for (const sentence of sentences) assert.match(sentence, /GitHub/);
+  });
+}
+
+test('publishing names a GitHub conversation comment among the findings with no thread', () => {
+  const list = between('### Publishing', 5).match(/no `thread`[^().]*\(([^)]*)\)/);
+  assert.ok(list, 'step 5 does not list the findings that have no `thread`');
+  assert.match(list[1], /GitHub conversation comment|conversation comment on GitHub/);
+});
