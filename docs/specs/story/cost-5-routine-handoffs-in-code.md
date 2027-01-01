@@ -52,6 +52,7 @@ Builds the worker kickoff from stored facts:
 
 - Identity: the role's name, story ID, work item link and brief verbatim.
 - The entry event's detail in full, with the instruction to verify rather than redo work it says is done.
+- For `gates` and `publishing`, the testing handoff that entered `red`, so a test it could not run is covered (owner's answer to `cost5-review-limit-5`: "Send back once and fix all four"). `kickoff.test.mjs` checks it.
 - Every answered owner question, verbatim.
 - Every `activity` recorded with `by: "jarvis"`, except the daemon's own failure notices. This carries a full-mutation request.
 - The repository, worktree, branch, console CLI and database.

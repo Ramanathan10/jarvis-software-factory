@@ -101,6 +101,24 @@ test('each phase gets its own row of sections', t => {
   assert.ok(rig.build().includes(row('gates')));
 });
 
+test('the gates and publishing kickoffs quote the testing handoff that last entered red', t => {
+  const rig = fixture(t);
+  rig.handoff('STALE-TESTING: first round.');
+  rig.handoff('Red.');
+  rig.write('return-to-testing', { detail: 'A test is invalid.' });
+  rig.handoff('Tests fixed.\nCould not run: e2e/scenarios/export.mjs.');
+  rig.handoff('RED-AGAIN.');
+  const quote = 'Tests fixed.\nCould not run: e2e/scenarios/export.mjs.';
+  assert.ok(!rig.build().includes(quote), 'building');
+  rig.handoff('Built.');
+  assert.equal(rig.story().phase, 'gates');
+  assert.ok(rig.build().includes(quote), 'gates');
+  assert.doesNotMatch(rig.build(), /STALE-TESTING/);
+  for (const detail of ['Gates passed.', 'Mutants killed.', 'Reviewed.']) rig.handoff(detail);
+  assert.equal(rig.story().phase, 'publishing');
+  assert.ok(rig.build().includes(quote), 'publishing');
+});
+
 test('a publishing kickoff points at the pull-request skill, and a retro kickoff says the PR merged', t => {
   const rig = fixture(t);
   toBuilding(rig);

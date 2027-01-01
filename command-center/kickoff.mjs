@@ -22,6 +22,7 @@ export function workerKickoff({ story, history, dbPath }) {
   const ordered = [...history].sort((a, b) => a.seq - b.seq);
   let at = ordered.length - 1;
   while (at > 0 && ordered[at - 1].phase === story.phase) at -= 1;
+  const testing = ['gates', 'publishing'].includes(story.phase) && ordered.findLast(event => event.type === 'handoff' && event.phase === 'red');
   const { sections, limit, exceptions, rules } = runbookRules(story.phase);
   const answers = story.questions.filter(question => question.answer && !question.id.startsWith('action-jarvis-'));
   const notes = ordered.filter(event => event.type === 'activity' && event.by === 'jarvis' && !daemonNotice.test(event.detail));
@@ -30,6 +31,7 @@ export function workerKickoff({ story, history, dbPath }) {
       '. Jarvis directs; you do this phase through the ai-sdlc skill.',
     'Work item, verbatim:\n' + story.brief,
     'What moved the story here (event seq ' + ordered[at].seq + '). Verify what it says is done rather than redoing it:\n' + ordered[at].detail,
+    ...(testing ? ['The testing handoff (event seq ' + testing.seq + '). Cover each test it says it could not run:\n' + testing.detail] : []),
     ...(answers.length ? ['Owner\'s answers, verbatim:\n' + answers.map(question => question.prompt + '\n=> ' + question.answer).join('\n\n')] : []),
     ...(notes.length ? ['Notes from Jarvis:\n' + notes.map(event => event.detail).join('\n')] : []),
     'Repository: ' + (story.repo ?? '(read the worktree remote)') + '\nWorktree: ' + story.worktree + '\nBranch: ' + story.branch +
