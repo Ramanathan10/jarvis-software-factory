@@ -367,3 +367,14 @@ test('REPLY-33: a GitHub read asks who wrote each comment and reports the owed t
   assert.deepEqual(review.answered, ['PRRT_a']);
   assert.match(queries[0], /viewerDidAuthor/);
 });
+
+test('REPLY-33: a review read with nothing owed reports nothing answered', () => {
+  const read = watcher.summarizeReview(pullRequest({ threads: [] }), { head: HEAD });
+  assert.equal('answered' in read, false);
+});
+
+test('REPLY-33: a thread list without page information is read as complete', () => {
+  const data = pullRequest();
+  delete data.reviewThreads.pageInfo;
+  assert.deepEqual(summarize(data, { owed: [owed('PRRT_gone')] }).answered, ['PRRT_gone']);
+});

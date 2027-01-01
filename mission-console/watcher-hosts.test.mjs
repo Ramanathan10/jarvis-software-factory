@@ -719,3 +719,30 @@ test('REPLY-33: on Azure DevOps a deleted thread owes nothing, and the account i
   assert.deepEqual((await owedRead({ threads: [], owed: [owedThread('9')] })).answered, ['9']);
   assert.equal((await owedRead({ threads: [], owed: [] })).accounts, 0);
 });
+
+test('REPLY-33: an Azure DevOps review read with nothing owed reports nothing answered', () => {
+  const read = reader('summarizeAzureReview')(shown(), [], { canonical: ORG_URL });
+  assert.equal('answered' in read, false);
+});
+
+test('REPLY-33: on Azure DevOps a thread marked deleted owes nothing', async () => {
+  const threads = [{ ...fileThread(1, [replyAt(1, 'dev@example.com', 10)]), isDeleted: true }, { ...fileThread(2, [replyAt(1, 'dev@example.com', 10)]), isDeleted: false }];
+  assert.deepEqual((await owedRead({ threads, owed: ['1', '2'].map(owedThread) })).answered, ['1']);
+});
+
+test('REPLY-33: on Azure DevOps a comment without an author and an empty thread entry do not answer or break the read', async () => {
+  const threads = [null, fileThread(1, [replyAt(1, 'dev@example.com', 10), { ...replyAt(2, 'owner@example.com', 30), author: undefined }])];
+  assert.deepEqual((await owedRead({ threads, owed: [owedThread('1')] })).answered, []);
+});
+
+test('REPLY-33: the Azure DevOps owner is read with az account show', async () => {
+  const stub = azStub({ threads: [] });
+  const asked = [];
+  const run = async (file, args) => {
+    if (args[0] !== 'account') return stub.run(file, args);
+    asked.push([file, args]);
+    return { stdout: JSON.stringify({ user: { name: 'owner@example.com' } }) };
+  };
+  await reader('readAzurePr')(ORG_URL, undefined, [], { run, owed: [owedThread('9')] });
+  assert.deepEqual(asked, [['az', ['account', 'show', '-o', 'json']]]);
+});

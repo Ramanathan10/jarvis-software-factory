@@ -4683,7 +4683,7 @@ test('REPLY-33: a to-build thread on a file needs its id, and only a to-build th
 test('REPLY-33: a GitHub thread id of the wrong shape is refused, so it is not read as a deleted thread', t => {
   const store = fixture(t)();
   const record = toSendBack(store, 'shape');
-  for (const id of ['PRRC_1', 'PRRT_1:PRRC_1', '12', REVIEW_PR + '#discussion_r1', 'IC_1', '', 7]) {
+  for (const id of ['PRRC_1', 'xPRRT_1', 'PRRT_1:PRRC_1', '12', REVIEW_PR + '#discussion_r1', 'IC_1', '', 7]) {
     assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), badInput, String(id));
   }
   assert.equal(store.handover('shape').story.phase, 'pr-review');
@@ -4816,4 +4816,89 @@ test('REPLY-33: Hawkeye is told which threads are owed and its answer clears the
   });
   assert.deepEqual(told, [[['PRRT_a', SENT_AT]]]);
   assert.deepEqual(owedOf(store, 'polled'), []);
+});
+
+const polled = async store => {
+  const told = [];
+  await watchOnce(store, {
+    readPr: async (url, signal, posted, options) => {
+      told.push({ posted, owed: options.owed });
+      return passedReview().observation;
+    },
+    warn: message => assert.fail(message),
+  });
+  return told;
+};
+
+test('REPLY-33: Hawkeye is handed empty lists before anything is posted or owed', async t => {
+  const store = fixture(t)();
+  toCi(store, 'fresh-lists');
+  assert.deepEqual(await polled(store), [{ posted: [], owed: [] }]);
+});
+
+test('REPLY-33: Hawkeye no longer reads a pull request it saw merged', async t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'merged-skip');
+  record('pr-review-start', { detail: 'One comment.' });
+  record('pr-observed', observedStatus('merged'));
+  assert.equal(store.watchTargets().length, 1, 'the story is still watched');
+  assert.deepEqual(await polled(store), []);
+});
+
+test('REPLY-33: a merged or closed observation with blocking feedback keeps the phase, and a repeat records nothing', t => {
+  for (const status of ['merged', 'closed']) {
+    const store = fixture(t)();
+    const id = 'blocked-' + status;
+    const record = toCi(store, id);
+    record('pr-observed', passedReview());
+    readyNow(record);
+    const blocking = observedStatus(status, { review: review([], { changesRequested: ['reviewer-a'] }) });
+    record('pr-observed', blocking);
+    assert.equal(store.handover(id).story.phase, 'merge', status);
+    const before = store.handover(id).story.revision;
+    record('pr-observed', blocking);
+    assert.equal(store.handover(id).story.revision, before, status);
+  }
+});
+
+test('REPLY-33: a reported list of answered threads is checked before it is stored', t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'answered-shape');
+  const ids = count => Array.from({ length: count }, (_, n) => 'PRRT_' + n);
+  for (const answered of ['PRRT_1', { length: 0 }, ['PRRT_1', 7], [7], ['x'.repeat(201)], ids(1001)]) {
+    assert.throws(() => record('pr-observed', passedReview({ answered })), badInput, JSON.stringify(answered).slice(0, 60));
+  }
+  record('pr-observed', passedReview({ answered: ids(1000) }));
+});
+
+test('REPLY-33: a return from PR review without its finding names the missing field', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'no-finding');
+  assert.throws(() => record('return-to-build', { threads: BACK }), { message: 'review finding is required and must fit within 4000 characters.' });
+});
+
+test('REPLY-33: the unresolved refusal counts the threads', t => {
+  for (const [unresolved, message] of [[1, '1 unresolved review thread remains on the observed head.'], [2, '2 unresolved review threads remain on the observed head.']]) {
+    const store = fixture(t)();
+    const record = toCi(store, 'unresolved-' + unresolved);
+    record('pr-observed', passedReview({ unresolved }));
+    assert.throws(() => readyNow(record), { message });
+  }
+});
+
+test('REPLY-33: the missing reply refusal lists each thread with its place, author and id', t => {
+  const store = fixture(t)();
+  const url = 'https://dev.azure.com/org/Proj/_git/repo/pullrequest/12';
+  const record = toSendBackOn(store, 'listed', url);
+  const { line, ...noLine } = sentBack('2', 'src/b.mjs', 1, { author: 'reviewer-b' });
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('1'), noLine,
+    { author: 'reviewer-c', comment: 'A conversation comment.', outcome: 'to-build', thread: '3' }] });
+  record('handoff', { detail: 'Verified green.', command: 'npm test' });
+  record('handoff', { detail: 'Gates pass.', command: 'node --test' });
+  record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
+  record('handoff', { detail: 'Reviewed.' });
+  record('pr-opened', { url });
+  record('pr-observed', { url, observation: passedReview().observation });
+  assert.throws(() => readyNow(record), { message: 'A missing reply blocks readiness. Sent back for a fix and not answered: ' +
+    'src/export.mjs:7 by reviewer-a (1), src/b.mjs by reviewer-b (2), conversation by reviewer-c (3).' });
 });

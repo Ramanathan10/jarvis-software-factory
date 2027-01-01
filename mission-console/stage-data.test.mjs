@@ -193,7 +193,7 @@ test('a malformed thread refuses the event, naming the shape', t => {
   const bad = ['x', {}, [], [null], [{ ...thread, author: '' }], [{ ...thread, author: 'a'.repeat(101) }], [{ ...thread, path: '' }], [{ ...thread, path: 7 }],
     [{ ...thread, line: 0 }], [{ ...thread, line: 3, path: undefined }], [{ ...thread, comment: '' }], [{ ...thread, comment: 'c'.repeat(301) }],
     [{ ...thread, outcome: 'done' }], [{ ...thread, outcome: undefined }], [{ ...thread, commit: 'abc1234' }], [{ ...thread, outcome: 'fixed', commit: 'not-a-hash' }],
-    [{ ...thread, outcome: 'fixed', commit: 'abc123' }], [{ ...thread, outcome: 'fixed', commit: 'a'.repeat(65) }], [{ ...thread, url: PR }], Array.from({ length: 51 }, () => thread)];
+    [{ ...thread, outcome: 'fixed', commit: 'abc123' }], [{ ...thread, outcome: 'fixed', commit: ['abc1234'] }], [{ ...thread, outcome: 'fixed', commit: 'a'.repeat(65) }], [{ ...thread, url: PR }], Array.from({ length: 51 }, () => thread)];
   for (const threads of bad) {
     assert.throws(() => record('handoff', { detail: 'Settled.', threads }), shape, JSON.stringify(threads).slice(0, 80));
     assert.throws(() => record('return-to-build', { detail: 'Fix.', threads }), shape, JSON.stringify(threads).slice(0, 80));

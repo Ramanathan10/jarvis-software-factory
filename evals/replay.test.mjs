@@ -162,3 +162,37 @@ test('a recording that owes a reply and observes it replays through readiness', 
   const threads = [{ author: 'reviewer-a', path: 'src/a.mjs', line: 1, comment: 'Rename.', outcome: 'to-build', thread: 'PRRT_a' }];
   assert.deepEqual(replay(prReviewRecording([['return-to-build', { detail: 'Fix.', threads }, 'building']], { answered: ['PRRT_a'] })).failures, []);
 });
+
+const resent = (first, second) => {
+  const steps = prReviewRecording([first, second], { answered: ['PRRT_a'] });
+  const index = steps.findIndex(step => step.expect.reject);
+  steps[index + 1].request.key = steps[index].request.key;
+  return steps;
+};
+
+test('a recorded refusal for missing threads still refuses, also when the accepted retry reuses its key', () => {
+  const refused = ['return-to-build', { detail: 'Fix.' }, 'pr-review', 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.'];
+  const threads = [
+    { author: 'reviewer-a', path: 'src/a.mjs', line: 1, comment: 'Rename.', outcome: 'to-build', thread: 'PRRT_a' },
+    { author: 'reviewer-b', path: 'src/b.mjs', line: 2, comment: 'Why?', outcome: 'replied' },
+    { author: 'reviewer-c', comment: 'A conversation comment.', outcome: 'to-build' },
+  ];
+  const accepted = ['return-to-build', { detail: 'Fix.', threads }, 'building'];
+  assert.deepEqual(replay(resent(refused, accepted)).failures, []);
+  assert.deepEqual(replay(prReviewRecording([refused, accepted], { answered: ['PRRT_a'] })).failures, []);
+});
+
+test('a recorded return keeps replaying when only one of its file threads has no id', () => {
+  const threads = [
+    { author: 'reviewer-c', comment: 'A conversation comment.', outcome: 'to-build' },
+    { author: 'reviewer-a', path: 'src/a.mjs', line: 1, comment: 'Rename.', outcome: 'to-build' },
+  ];
+  assert.deepEqual(replay(prReviewRecording([['return-to-build', { detail: 'Fix.', threads }, 'building']])).failures, []);
+});
+
+test('a recording that claims malformed threads were accepted reports the step and does not throw', () => {
+  for (const threads of ['all', [null]]) {
+    const steps = prReviewRecording([['return-to-build', { detail: 'Fix.', threads }, 'building']]);
+    assert.notDeepEqual(replay(steps).failures, [], JSON.stringify(threads));
+  }
+});
