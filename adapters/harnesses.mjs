@@ -176,7 +176,7 @@ export function workerSettings(env = process.env) {
   const gateTools = Object.values(profile.repos ?? {}).flatMap(repo => [...Object.values(repo.gates ?? {}), ...(Array.isArray(repo.checks) ? repo.checks : []).map(entry => entry?.command)])
     .filter(command => typeof command === 'string' && command.trim()).map(command => command.trim().split(/\s+/)[0]);
   const replacements = strings([profile, ...Object.values(profile.repos ?? {})].flatMap(section => {
-    const declared = section?.replacementSkills;
+    const declared = section.replacementSkills;
     return declared && typeof declared === 'object' && !Array.isArray(declared) ? Object.values(declared) : [];
   })).filter(name => skillName.test(name));
   return {
@@ -318,7 +318,7 @@ function replacementFolders(entry, names) {
   const skills = folders(entry, homedir(), process.env).skills;
   return strings(names.flatMap(name => {
     const link = join(skills, name);
-    try { return existsSync(join(link, 'SKILL.md')) ? [link, realpathSync(link)] : []; } catch { return []; }
+    return existsSync(join(link, 'SKILL.md')) ? [link, realpathSync(link)] : [];
   }));
 }
 

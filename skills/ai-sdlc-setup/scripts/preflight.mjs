@@ -35,7 +35,7 @@ function replacementProblem(phase, name, skills) {
 
 function replacementSkills(machine, repoProfile, env, harness) {
   const declared = section => (typeOf(section?.replacementSkills) === 'object' ? section.replacementSkills : {});
-  const skills = harness?.skillsFolder?.(env);
+  const skills = harness?.skillsFolder(env);
   const replacements = {};
   const warnings = [];
   for (const [phase, name] of Object.entries({ ...declared(machine), ...declared(repoProfile) })) {

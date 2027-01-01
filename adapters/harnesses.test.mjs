@@ -1261,6 +1261,38 @@ test('SKILLS-29 criterion 8: a bad name or a skill that is not installed adds no
   assert.deepEqual(readRules('Claude Code', 'start', workerSettings()).sort(), expected);
 });
 
+test('SKILLS-29 criterion 8: only a whole skill folder name is a replacement, even when a SKILL.md sits at the joined path', t => {
+  const bad = ['nested/skill', 'my skill', '../outside', '-lead', '_lead', '.hidden', '..', '.', 'trail/'];
+  const { skills, linked } = replacementHome(t, {
+    workerPermissions: 'restricted',
+    replacementSkills: Object.fromEntries([...bad, '*x', 'My.skill_2-b'].map((name, index) => ['phase' + index, name])),
+  });
+  for (const name of bad) {
+    mkdirSync(join(skills, name), { recursive: true });
+    writeFileSync(join(skills, name, 'SKILL.md'), '# ' + name);
+  }
+  const expected = linked('My.skill_2-b').sort();
+  assert.deepEqual(workerSettings().replacements, ['My.skill_2-b']);
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()).sort(), expected);
+});
+
+test('SKILLS-29 criterion 8: replacementSkills written as a string grants nothing', t => {
+  const { linked } = replacementHome(t, {
+    workerPermissions: 'restricted',
+    replacementSkills: 'abc',
+    repos: { 'a/b': { gates: {}, replacementSkills: 'abc' } },
+  });
+  for (const name of ['a', 'b', 'c']) linked(name);
+  assert.equal(workerSettings().replacements, undefined);
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), []);
+});
+
+test('SKILLS-29 criterion 8: a declared skill folder with no SKILL.md adds no read rule', t => {
+  const { skills } = replacementHome(t, { workerPermissions: 'restricted', replacementSkills: { review: 'hollow' } });
+  mkdirSync(join(skills, 'hollow'));
+  assert.deepEqual(readRules('Claude Code', 'start', workerSettings()), []);
+});
+
 test('SKILLS-29 criterion 8: replacements leave unrestricted and Codex command lines as they were', t => {
   const { directory, linked } = replacementHome(t, { workerPermissions: 'unrestricted', replacementSkills: { review: 'my-review' } });
   linked('my-review');
