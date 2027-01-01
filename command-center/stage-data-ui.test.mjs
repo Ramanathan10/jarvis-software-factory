@@ -1077,3 +1077,23 @@ test('Pull request puts the state and what waits on the owner in one list item e
     onOneLine('State: Draft', 'Waiting on you: Nothing');
   });
 });
+
+test('while a second Gates pass waits on mutation, the first pass mutation row does not show', async () => {
+  const gatesPass = passed => ['gates', 'handoff', { summary: { checks }, command: 'npm test', counts: { passed, failed: 0 } }];
+  const made = chain('SUM-53', [['building', 'handoff'], gatesPass(415), ['mutation', 'handoff', { summary: {}, command: 'stryker', counts: { killed: 58, total: 60 } }],
+    ['review', 'return-to-build'], ['building', 'handoff'], gatesPass(420)], 'mutation');
+  await render(made, 'Gates', async () => {
+    assert.match(summaryText(), /420 passed/);
+    assert.ok(!/Mutants|58 of 60/.test(summaryText()), summaryText());
+  });
+});
+
+test('the opened Stage log shows the agent messages, not hidden', async () => {
+  await render(writing('SUM-54'), 'Writing tests', async () => {
+    await stageLog();
+    const log = inPane('stage-log')[0];
+    const message = walk(log).find(node => node.classes().includes('stage-said'));
+    assert.ok(message, 'the opened log holds the agent message');
+    for (let node = message; node !== log; node = node.parent) assert.ok(!node.hasAttribute('hidden'), 'hidden: ' + node.tag);
+  });
+});
