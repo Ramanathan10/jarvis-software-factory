@@ -44,6 +44,7 @@ New docs test for criteria 1 to 3.
 Text tests on the docs, as the change is text only.
 
 - Write first: `skills/ai-sdlc/test-author-runs-docs.test.mjs`.
+- Also changed: the test author's size limit in `skills/jarvis/kickoff-sections-docs.test.mjs` goes from 9000 to 10000 bytes (ADR 0060), because the paragraph in criterion 1 brings its sections to 9483 bytes.
 - Focused: `node --test skills/ai-sdlc/test-author-runs-docs.test.mjs skills/ai-sdlc/test-author-isolation-docs.test.mjs skills/ai-sdlc/spec-location-docs.test.mjs skills/jarvis/kickoff-sections-docs.test.mjs command-center/e2e-every-harness-docs.test.mjs checks-by-mode-docs.test.mjs plan-template.test.mjs`
 - Full quick gate, run by the gates stage (phase 4): `node affected-tests.mjs`
 - Local final check for publishing: `node e2e/run.mjs`. Fast skips it here because the `Tests` pipeline runs it.
