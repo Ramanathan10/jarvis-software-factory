@@ -1,4 +1,6 @@
-# A sent-back thread owes a reply
+# 0070. A sent-back thread owes a reply
+
+Status: Accepted
 
 A review thread sent back for a fix gets its one reply right after the fix is pushed. A fix often makes the thread outdated, and outdated threads do not block `pr-ready`, so a missed reply went unnoticed.
 
