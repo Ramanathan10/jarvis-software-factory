@@ -14,7 +14,8 @@ An implementer ran the whole quick gate while building, because the spec's Test 
 2. Planner: the timeout rule is a second note on Claude Code's row, so the skills stay harness-neutral. Resumed turns need no copy; the session already holds it.
 3. Planner: the plan template and phase 3 both change. The template stops a spec handing the full gate to the implementer, and phase 3 covers specs that still name it.
 4. Planner: phase 3 currently says phase 4 runs the end-to-end run, which phase 4 forbids. The rewritten sentence sends final checks to publishing.
-5. Planner: `AGENTS.md` does not change. The timeout is specific to Claude Code.
+5. Planner: `AGENTS.md` does not change for the timeout, which is specific to Claude Code. Amended by decision 6.
+6. Owner, after review (question `review-agents-md`): "Fix the AGENTS.md sentence".
 
 ## Design
 
@@ -34,9 +35,13 @@ Rewrite one sentence (criterion 3).
 
 Describe the second note (criterion 4).
 
+### `AGENTS.md`, "Changing the factory"
+
+The sentence "Run `node affected-tests.mjs` before committing." becomes "Run `node affected-tests.mjs` before committing; in a story, phase 4 does this and the implementer does not." The rest of the bullet is unchanged (decision 6).
+
 ### Tests
 
-`adapters/harnesses.test.mjs` and `e2e/rig.mjs` expect both notes. New `skills/ai-sdlc/gate-run-docs.test.mjs` checks the skill, template and runbook text.
+`adapters/harnesses.test.mjs` and `e2e/rig.mjs` expect both notes. New `skills/ai-sdlc/gate-run-docs.test.mjs` checks the skill, template, runbook and `AGENTS.md` text.
 
 ## Acceptance criteria
 
@@ -54,6 +59,7 @@ Describe the second note (criterion 4).
 Unit tests on the prompt `startWorker` builds, and text tests on the docs.
 
 - Write first: the updated `claudeNotes` in `adapters/harnesses.test.mjs` and `gate-run-docs.test.mjs`.
+- After review (decision 6): a text test in `gate-run-docs.test.mjs` for the `AGENTS.md` sentence, failing before the edit.
 - Focused: `node --test adapters/harnesses.test.mjs skills/ai-sdlc/gate-run-docs.test.mjs`
 - Full quick gate, run by the gates stage (phase 4): `node affected-tests.mjs`
 - Local final check for publishing: `node e2e/run.mjs`. Fast skips it here because the Tests pipeline runs it on every pull request.
@@ -93,7 +99,7 @@ Skipped: Fast mode.
 
 ### Rules that apply
 
-- `AGENTS.md`: anything specific to one harness belongs under `adapters/`; no code comments; run `node affected-tests.mjs` before committing; a change to how workers start is also tried end to end (`node e2e/run.mjs`); skills name no person.
+- `AGENTS.md`: anything specific to one harness belongs under `adapters/`; no code comments; run `node affected-tests.mjs` before committing (in a story, phase 4 does); a change to how workers start is also tried end to end (`node e2e/run.mjs`); skills name no person.
 - `CONTRIBUTING.md:24-27` is contributor guidance (`node --test`, then `node affected-tests.mjs`), not an agent instruction file.
 - Team rule: reply to every pull request comment before resolving it.
 - Gate or check mismatches: none.

@@ -30,3 +30,8 @@ test('the runbook describes both of Claude Code\'s notes', () => {
   const runbook = read('skills/jarvis/RUNBOOK.md');
   assert.ok(runbook.includes('Claude Code\'s notes tell the worker to pass `run_in_background: false` when it starts a subagent, because a headless turn that ends stops a background subagent, and to start a command that can run longer than 10 minutes in the background with a timeout long enough for it, up to 7200000 ms. Codex has no notes'), 'RUNBOOK.md describes both notes');
 });
+
+test('AGENTS.md leaves the run before a commit to phase 4 in a story', () => {
+  const agents = read('AGENTS.md');
+  assert.ok(agents.includes('- Run `node affected-tests.mjs` before committing; in a story, phase 4 does this and the implementer does not. It runs each test file'), 'AGENTS.md says who runs it in a story');
+});
