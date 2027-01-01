@@ -1191,3 +1191,88 @@ test('Pull request shows the check status and failures when the observation has 
     assert.ok(!listed().some(item => item.startsWith('Checks:')));
   });
 });
+
+const observedAgain = async (story, observation) => {
+  await frame([{ ...story, prObservation: structuredClone(observation) }]);
+  await settle();
+};
+
+test('redrawn pull request rows hold only nodes, with no false or nested list for the page to print', async () => {
+  for (const [id, event] of [['LIVE-9', opened], ['LIVE-10', ['publishing', 'pr-opened']]]) {
+    const made = published(id, [event], 'ci', { prObservation: seen([ci[0]]) });
+    await render(made, 'Pull request', async () => {
+      const holder = row(ci[0].name)[0].parent.parent;
+      const replace = holder.replaceChildren;
+      let passed;
+      holder.replaceChildren = (...nodes) => { passed = nodes; replace.call(holder, ...nodes); };
+      await observedAgain(made.story, seen(ci));
+      assert.ok(passed?.length, 'the rows were redrawn');
+      assert.deepEqual(passed.filter(node => !(node instanceof Node)), []);
+    });
+  }
+});
+
+test('an unchanged pull request observation keeps the same rows, before and after a change, and each change is drawn', async () => {
+  const running = [{ name: 'Tests (windows)', result: 'running' }];
+  for (const [id, event] of [['LIVE-11', opened], ['LIVE-12', ['publishing', 'pr-opened']]]) {
+    const made = published(id, [event], 'ci', { prObservation: seen(running) });
+    await render(made, 'Pull request', async () => {
+      const line = () => row('Tests (windows)')[0];
+      const first = line();
+      await observedAgain(made.story, seen(running));
+      assert.equal(line(), first, 'the first row was drawn again with nothing new');
+      for (const [checks, result] of [[running, 'running'], [ci, 'failed'], [[{ name: 'Tests (windows)', result: 'skipped' }], 'skipped']]) {
+        await observedAgain(made.story, seen(checks));
+        assert.match(line().textContent, new RegExp(result + '$'));
+        const drawn = line();
+        await observedAgain(made.story, seen(checks));
+        assert.equal(line(), drawn, 'the ' + result + ' row was drawn again with nothing new');
+      }
+    });
+  }
+});
+
+test('a pull request pane with no summary links the pull request', async () => {
+  await render(published('LIVE-13', [['publishing', 'pr-opened']], 'ci'), 'Pull request', async () => {
+    assert.ok(!titles().includes('Summary'));
+    assert.ok(walk(pane()).some(node => node.tag === 'a' && node.getAttribute('href') === pr && node.textContent === pr));
+  });
+});
+
+const newestMessage = () => inPane('stage-said')[0].querySelector('.said');
+const twoAgents = [['testing', 'handoff'], ['red', 'handoff']];
+
+test('an ending no agent attended does not stand in for the newest agent message', async () => {
+  const made = chain('LIVE-14', [...twoAgents, ['building', 'handoff'], ['testing', 'handoff', {}, false]], 'building');
+  await render(made, 'Writing tests', async () => {
+    assert.equal(newestMessage().textContent, 'No message was kept.');
+  }, []);
+});
+
+test('the closing note stands in for a missing newest message without a heading outside the Stage log', async () => {
+  await render(chain('LIVE-15', twoAgents, 'building'), 'Writing tests', async () => {
+    const holder = newestMessage();
+    assert.deepEqual(holder.children.filter(node => !(node instanceof Node)), []);
+    assert.equal(holder.textContent, 'Handed off at abc1234def after event 9 (1).');
+  }, []);
+});
+
+test('a new frame does not reopen or redraw a story window the owner closed', async () => {
+  const made = published('LIVE-16', [opened], 'ci');
+  await render(made, 'Pull request', async () => {
+    const dialog = document.getElementById('detail');
+    let reopened = 0;
+    const before = pane();
+    dialog.open = false;
+    dialog.showModal = () => { reopened++; };
+    try {
+      await frame([{ ...made.story, phase: 'merge', blocked: 'Waiting.' }]);
+      await settle();
+      assert.equal(reopened, 0);
+      assert.equal(pane(), before);
+    } finally {
+      delete dialog.open;
+      delete dialog.showModal;
+    }
+  });
+});
