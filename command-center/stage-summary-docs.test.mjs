@@ -24,6 +24,31 @@ test('the reference states the wording rules and the length limit, and reuses wh
     /counts/, /findings/, /threads/, /files/i]) assert.match(text, pattern);
 });
 
+const SENDS = {
+  Scout: ['`summary`', '`notes`', '`handoff`'],
+  'Write and approve the spec': ['`notes`', '`plan`'],
+  '2. Test-first handoff': ['`summary`', '`notes`', '`handoff`', 'testing', 'red'],
+  '3. Implement': ['`summary`', '`notes`', '`handoff`'],
+  '4. Required gates and mutation testing': ['`summary`', '`notes`', '`handoff`', '`return-to-build`', '`return-to-testing`', 'gates', 'mutation'],
+  '5. Adversarial code review': ['`summary`', '`notes`', '`handoff`', '`return-to-build`'],
+  '6. Before and after': ['`summary`', '`notes`', '`handoff`'],
+  '7. Architecture diagram': ['`summary`', '`notes`', '`handoff`'],
+  '9. Retro': ['`summary`', '`notes`', '`handoff`', '`release-worker`'],
+};
+
+test('each ai-sdlc pointer says what to send and on which event', () => {
+  const sections = read('skills/ai-sdlc/SKILL.md').split(/^###? /m);
+  const pointing = sections.filter(section => section.includes('stage-summary.md')).map(section => section.split('\n')[0]);
+  assert.deepEqual(pointing, Object.keys(SENDS));
+  for (const section of sections) {
+    const [title] = section.split('\n');
+    for (const line of section.split('\n').filter(each => each.includes('stage-summary.md'))) {
+      assert.match(line, /\b[Ss]end\b/, title);
+      for (const word of SENDS[title]) assert.ok(line.includes(word), title + ' names ' + word);
+    }
+  }
+});
+
 for (const file of ['skills/ai-sdlc/SKILL.md', 'skills/pull-request/SKILL.md', 'skills/jarvis/SKILL.md', 'skills/jarvis/RUNBOOK.md', 'mission-console/README.md']) {
   test(file + ' points to the reference', () => assert.ok(read(file).includes('stage-summary.md')));
 }

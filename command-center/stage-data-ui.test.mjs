@@ -697,7 +697,7 @@ test('Review shows the verdict, findings by severity, and each finding once with
     for (const finding of found) assert.equal(row(finding.summary).length, 1, finding.summary + ' is listed once');
     assert.match(row(found[0].summary)[0].textContent, /Fixed/);
     assert.match(row(found[1].summary)[0].textContent, /Fixed/);
-    assert.match(row(found[2].summary)[0].textContent, /Left open/);
+    assert.match(row(found[2].summary)[0].textContent, /Left open \(accepted\)/);
     assert.ok(!row(found[2].summary)[0].textContent.includes('Fixed'));
   });
 });
@@ -974,6 +974,13 @@ test('a merge known from Hawkeye or from the retro record reads Merged, with no 
       assert.match(summaryText(), /Waiting on you: Nothing/);
     });
   }
+});
+
+test('a pull request closed without merge says so, not Ready or Draft', async () => {
+  await render(published('SUM-47', [opened], 'ci', { prObservation: { ...seen(ci), status: 'closed' } }), 'Pull request', async () => {
+    assert.match(summaryText(), /State: Closed without merge/);
+    assert.ok(!/\b(Ready|Draft)\b/.test(summaryText()), summaryText());
+  });
 });
 
 test('a pull request opened again as a draft is not ready because an earlier one was', async () => {

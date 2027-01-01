@@ -1576,7 +1576,7 @@ function reviewRows(events, { verdict }) {
     }
   });
   const passedAfter = index => rounds.slice(index + 1).some(round => round.type === 'handoff');
-  const status = ({ index }) => index === rounds.length - 1 && rounds[index].type === 'handoff' ? 'Left open' : passedAfter(index) ? 'Fixed' : 'Open';
+  const status = ({ index }) => index === rounds.length - 1 && rounds[index].type === 'handoff' ? 'Left open (accepted)' : passedAfter(index) ? 'Fixed' : 'Open';
   const findings = [...found.values()];
   const bySeverity = SEVERITIES.map(severity => [severity, findings.filter(item => (item.severity ?? 'unrated') === severity).length]).filter(([, n]) => n);
   return [
@@ -1591,6 +1591,7 @@ function pullRequestRows(story, events, opened) {
   const seen = story.prObservation;
   const merged = story.retro?.mergedAt || seen?.status === 'merged' || events.some(event => event.type === 'merged');
   const ready = !opened.summary.draft || events.some(event => event.type === 'pr-ready' && event.seq > opened.seq);
+  const state = merged ? 'Merged' : seen?.status === 'closed' ? 'Closed without merge' : ready ? 'Ready' : 'Draft';
   const waiting = [
     openQuestions(story).length > 0 && 'answer ' + plural(openQuestions(story).length, 'question', 'questions'),
     !merged && seen?.review?.changesRequested.length > 0 && 'changes requested by ' + seen.review.changesRequested.join(', '),
@@ -1598,7 +1599,7 @@ function pullRequestRows(story, events, opened) {
   ].filter(Boolean);
   return [
     story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
-    rows(labelled('State', merged ? 'Merged' : ready ? 'Ready' : 'Draft'), labelled('Waiting on you', waiting.join('; ') || 'Nothing')),
+    rows(labelled('State', state), labelled('Waiting on you', waiting.join('; ') || 'Nothing')),
     checkList(seen),
     story.requiredPipelines?.length > 0 && el('div', { class: 'stage-runs' }, story.requiredPipelines.map(name => {
       const run = runOnHead(story, name);
