@@ -995,6 +995,16 @@ test('a merge known from Hawkeye or from the retro record reads Merged, with no 
   }
 });
 
+for (const [id, status, state] of [['SUM-56', 'merged', 'Merged'], ['SUM-57', 'closed', 'Closed without merge']]) {
+  test('a ' + status + ' pull request still in the merge phase leaves nothing waiting on the owner', async () => {
+    const review = { changesRequested: ['reviewer-a'] };
+    await render(published(id, [opened, ['ci', 'pr-ready']], 'merge', { prObservation: { ...seen(ci), status, review } }), 'Pull request', async () => {
+      assert.match(summaryText(), new RegExp('State: ' + state));
+      assert.match(summaryText(), /Waiting on you: Nothing/);
+    });
+  });
+}
+
 test('a pull request closed without merge says so, not Ready or Draft', async () => {
   await render(published('SUM-47', [opened], 'ci', { prObservation: { ...seen(ci), status: 'closed' } }), 'Pull request', async () => {
     assert.match(summaryText(), /State: Closed without merge/);

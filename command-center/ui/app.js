@@ -1591,11 +1591,13 @@ function pullRequestRows(story, events, opened) {
   const seen = story.prObservation;
   const merged = story.retro?.mergedAt || seen?.status === 'merged' || events.some(event => event.type === 'merged');
   const ready = !opened.summary.draft || events.some(event => event.type === 'pr-ready' && event.seq > opened.seq);
-  const state = merged ? 'Merged' : seen?.status === 'closed' ? 'Closed without merge' : ready ? 'Ready' : 'Draft';
+  const closed = seen?.status === 'closed';
+  const ended = merged || closed;
+  const state = merged ? 'Merged' : closed ? 'Closed without merge' : ready ? 'Ready' : 'Draft';
   const waiting = [
     openQuestions(story).length > 0 && 'answer ' + plural(openQuestions(story).length, 'question', 'questions'),
-    !merged && seen?.review?.changesRequested.length > 0 && 'changes requested by ' + seen.review.changesRequested.join(', '),
-    story.phase === 'merge' && 'review and merge the pull request',
+    !ended && seen?.review?.changesRequested.length > 0 && 'changes requested by ' + seen.review.changesRequested.join(', '),
+    !ended && story.phase === 'merge' && 'review and merge the pull request',
   ].filter(Boolean);
   return [
     story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),

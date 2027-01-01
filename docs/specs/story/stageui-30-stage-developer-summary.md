@@ -59,7 +59,7 @@ A stage takes the new layout when an event of its latest visit carries `summary`
 - Review: verdict, number of findings by severity ("unrated" when none was sent), each finding once (matched on path and summary across rounds) marked Fixed, Open or Left open (accepted). Fixed means a later round passed without listing it.
 - Before and after, Architecture diagram: the captures or diagram and the one line.
 - Gates: a reused mutation pass reads "unchanged since the last pass", without the commit.
-- Pull request: link; state Draft, Ready or Merged (draft until `pr-ready` or the merge, when `pr-opened` said `draft`), or Closed without merge when the watcher saw it closed; each check by name and result, and required pipeline runs; "Waiting on you" derived from open questions, changes requested and the `merge` phase, else "Nothing".
+- Pull request: link; state Draft, Ready or Merged (draft until `pr-ready` or the merge, when `pr-opened` said `draft`), or Closed without merge when the watcher saw it closed; each check by name and result, and required pipeline runs; "Waiting on you" derived from open questions, changes requested and the `merge` phase (the last two not once the pull request is merged or closed), else "Nothing".
 - PR review: feedback line, count of threads by outcome, then the threads without commit hashes.
 - Retro: lessons, lesson PR links, follow-ups not filed.
 - The CI check list also shows in today's Pull request pane whenever checks were observed.
