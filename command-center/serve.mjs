@@ -160,7 +160,7 @@ function testingKickoff(story, seqs, dbPath) {
   return [
     'You are Bruce Banner, the independent test author for story ' + story.id + ' in ' + story.harness + '. Keep this harness; do not switch providers.',
     'The owner approved the plan (event seq ' + seqs.join(', ') + '). This is test-first work, not a new planning interview.',
-    'Read only the "' + testAuthorSections.join('" and "') + '" sections of ' + fileURLToPath(new URL('../skills/ai-sdlc/SKILL.md', import.meta.url)),
+    'Read only the "' + testAuthorSections.join('" and "') + '" sections, and any passage they send you to, in ' + fileURLToPath(new URL('../skills/ai-sdlc/SKILL.md', import.meta.url)),
     'Read the repository instructions, current preflight, saved profile and the approved spec before acting; the spec contains the context pack. Section 2 of the skill says where the spec is.',
     'Console CLI: ' + fileURLToPath(new URL('../mission-console/jarvis.mjs', import.meta.url)),
     'Console database: ' + dbPath,
