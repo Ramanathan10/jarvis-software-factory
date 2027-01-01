@@ -30,8 +30,14 @@ export async function run(rig) {
     const store = openStore(rig.db);
     try {
       return await action(store, (type, input = {}) => {
-        const { revision } = store.snapshot().find(item => item.id === story);
-        return store.record({ story, type, revision, key: story + '-' + type + '-' + revision, ...input });
+        for (let attempt = 1; ; attempt++) {
+          const { revision } = store.snapshot().find(item => item.id === story);
+          try {
+            return store.record({ story, type, revision, key: story + '-' + type + '-' + revision, ...input });
+          } catch (error) {
+            if (attempt === 5 || !/Story changed/.test(error.message)) throw error;
+          }
+        }
       });
     } finally {
       store.close();
