@@ -59,11 +59,12 @@ A stage takes the new layout when an event of its latest visit carries `summary`
 - Review: verdict, number of findings by severity ("unrated" when none was sent), each finding once (matched on path and summary across rounds) marked Fixed, Open or Left open (accepted). Fixed means a later round passed without listing it.
 - Before and after, Architecture diagram: the captures or diagram and the one line.
 - Gates: a reused mutation pass reads "unchanged since the last pass", without the commit.
-- Pull request: link; state Draft, Ready or Merged (draft until `pr-ready` or the merge, when `pr-opened` said `draft`), or Closed without merge when the watcher saw it closed; each check by name and result, and required pipeline runs; "Waiting on you" derived from open questions, changes requested and the `merge` phase (the last two not once the pull request is merged or closed), else "Nothing".
-- PR review: feedback line, count of threads by outcome, then the threads without commit hashes.
+- Pull request: link; state Draft, Ready or Merged (draft until `pr-ready` or the merge, when `pr-opened` said `draft`), or Closed without merge when the watcher saw it closed; each check by name and result, and required pipeline runs; when the observation has no check list and its status is failed or running, a "Checks:" line with that status and any failure names; "Waiting on you" derived from open questions, changes requested and the `merge` phase (the last two not once the pull request is merged or closed), else "Nothing".
+- PR review: feedback line, count of threads by outcome, then the latest pass's threads without commit hashes. The Stage log lists every pass's threads with their commit hashes.
 - Retro: lessons, lesson PR links, follow-ups not filed.
 - The CI check list also shows in today's Pull request pane whenever checks were observed.
-- The Stage log holds the agent's messages (loaded when it opens; the closing note where there is none), the "Verify red" and "Mutation" notes, answered questions, documents, plan history and the events.
+- A new pull request observation redraws only the pull request rows of an open pane, in both layouts, so an open Stage log stays open.
+- The Stage log holds the agent's messages (loaded when it opens; the closing note where there is none; when only the newest agent has none, the closing note or "No message was kept." takes its place and the earlier agents stay), the "Verify red" and "Mutation" notes, answered questions, documents, plan history and the events.
 - A stage whose latest turn failed or was lost, with no ending after it, says "This stage stopped" and why in the summary area, in both layouts. A failed turn's message is labelled "Last output before it stopped", never shown as the result.
 
 ### Skills and docs

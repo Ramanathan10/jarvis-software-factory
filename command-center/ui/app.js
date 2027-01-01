@@ -1426,11 +1426,31 @@ function changesButton(story) {
 }
 
 const prFiles = url => /\/pull\/\d+\/?$/.test(url) ? url.replace(/\/?$/, '/files') : /\/pullrequest\/\d+\/?$/i.test(url) ? url + '?_a=files' : url;
+let observedRows = null;
+function prRows(story, draw) {
+  const content = item => [draw(item)].flat(Infinity).filter(Boolean);
+  const holder = el('div', {}, ...content(story));
+  observedRows = { holder, content, seen: JSON.stringify(story.prObservation ?? null) };
+  return holder;
+}
+function redrawObserved(story) {
+  const seen = JSON.stringify(story.prObservation ?? null);
+  if (!observedRows || observedRows.seen === seen) return;
+  observedRows.seen = seen;
+  observedRows.holder.replaceChildren(...observedRows.content(story));
+}
+
 function pullRequestSection(story) {
+  return [
+    story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
+    prRows(story, observedSection),
+  ];
+}
+
+function observedSection(story) {
   const runs = requiredRuns(story);
   const seen = story.prObservation;
   return [
-    story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
     seen && el('p', { class: 'stage-checks' }, 'Last seen ', el('time', { 'data-at': seen.at }, ago(seen.at)), ' · ' + (seen.status === 'merged' ? 'merged' : seen.status === 'closed' ? 'closed without merge' : 'checks ' + seen.status) + ' · ' + seen.head.slice(0, 7)
       + (seen.failures?.length ? ' · ' + seen.failures.join(', ') : '')),
     checkList(seen),
@@ -1493,7 +1513,7 @@ function messageSection(story, stage, own, view, noted, logged) {
   loadMessage(story, newest).then(found => {
     if (found.turns.length) showMessage(holder, found);
     else if (running) holder.replaceChildren(el('p', { class: 'hint' }, 'Nothing said yet.'));
-    else if (earlier.length && !logged) holder.replaceChildren(...[ending?.detail && !unattended ? cut(ending.detail) : el('p', { class: 'hint' }, 'No message was kept.')]);
+    else if (earlier.length) holder.replaceChildren(...(ending?.detail && !unattended ? [logged && el('h4', {}, 'Closing note'), cut(ending.detail)].filter(Boolean) : [el('p', { class: 'hint' }, 'No message was kept.')]));
     else fallback();
   });
   if (earlier.length) section.append(el('details', { class: 'earlier-agents' }, el('summary', {}, plural(earlier.length, 'earlier agent', 'earlier agents')), earlier.map(worker => {
@@ -1588,6 +1608,15 @@ function reviewRows(events, { verdict }) {
 }
 
 function pullRequestRows(story, events, opened) {
+  return [
+    story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
+    prRows(story, item => observedSummary(item, events, opened)),
+    hasSidedCapture(story) && el('p', {}, el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id, false, 'comparison') }, 'View before and after')),
+    changesButton(story),
+  ];
+}
+
+function observedSummary(story, events, opened) {
   const seen = story.prObservation;
   const merged = story.retro?.mergedAt || seen?.status === 'merged' || events.some(event => event.type === 'merged');
   const ready = !opened.summary.draft || events.some(event => event.type === 'pr-ready' && event.seq > opened.seq);
@@ -1599,17 +1628,16 @@ function pullRequestRows(story, events, opened) {
     !ended && seen?.review?.changesRequested.length > 0 && 'changes requested by ' + seen.review.changesRequested.join(', '),
     !ended && story.phase === 'merge' && 'review and merge the pull request',
   ].filter(Boolean);
+  const unlisted = !seen?.checks?.length && ['failed', 'running'].includes(seen?.status);
   return [
-    story.pr && el('p', {}, el('a', { href: story.pr, target: '_blank', rel: 'noopener' }, story.pr)),
-    rows(labelled('State', state), labelled('Waiting on you', waiting.join('; ') || 'Nothing')),
+    rows(labelled('State', state), labelled('Waiting on you', waiting.join('; ') || 'Nothing'),
+      unlisted && labelled('Checks', [seen.status, seen.failures?.join(', ')].filter(Boolean).join(' · '))),
     checkList(seen),
     story.requiredPipelines?.length > 0 && el('div', { class: 'stage-runs' }, story.requiredPipelines.map(name => {
       const run = runOnHead(story, name);
       return el('div', {}, name + ': ' + (run ? run.result + ' · ' : 'no run yet'), run && el('a', { href: run.url, target: '_blank', rel: 'noopener' }, 'link'));
     })),
     reviewState(story),
-    hasSidedCapture(story) && el('p', {}, el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id, false, 'comparison') }, 'View before and after')),
-    changesButton(story),
   ];
 }
 
@@ -1700,6 +1728,7 @@ function stagePane(story, stage, view) {
       fullLog(log, () => messageSection(story, stage, own, view, false, true), [
         stage === 'testing' && workersOf(own).length > 0 && stepNote(view, 'red'),
         stage === 'gates' && workersOf(own).length > 0 && stepNote(view, 'mutation'),
+        stage === 'pr-review' && stageThreads(own),
         questionSection(story, view, stage), documents, plan && plan.history,
       ]),
     ];
@@ -1750,7 +1779,8 @@ function refreshWindowDecisions() {
 const decisionKey = story => JSON.stringify([story.workerHealth, story.phase, story.planSeq ?? null, openQuestions(story).map(question => question.id), story.blocked ?? null]);
 function syncDetail() {
   const story = stories.find(item => item.id === detailFor);
-  if (!story || !$('detail').open || decisionKey(story) === detailKey) return;
+  if (!story || !$('detail').open) return;
+  if (decisionKey(story) === detailKey) return redrawObserved(story);
   openDetail(story.id, false, detailStage === detailPhase ? currentStage(story) : detailStage);
 }
 
@@ -1793,6 +1823,7 @@ function openDetail(id, toEvidence, stage) {
   };
   const row = (label, value) => value ? el('div', { class: 'row' }, el('dt', {}, label), el('dd', {}, value)) : null;
   liveMessage = null;
+  observedRows = null;
   const pane = detailStage ? stagePane(story, detailStage, view) : wholeStory(story, view);
   $('detail-body').replaceChildren(...[
     el('small', {}, story.id + ' · ' + (phaseLabel(story))),

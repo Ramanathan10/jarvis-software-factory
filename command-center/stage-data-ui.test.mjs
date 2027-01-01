@@ -1140,3 +1140,54 @@ test('the opened Stage log shows the agent messages, not hidden', async () => {
     for (let node = message; node !== log; node = node.parent) assert.ok(!node.hasAttribute('hidden'), 'hidden: ' + node.tag);
   });
 });
+
+test('a new pull request observation redraws its rows and leaves an open Stage log open', async () => {
+  const running = [{ name: 'Tests (linux)', result: 'passed' }, { name: 'Tests (windows)', result: 'running' }];
+  for (const [id, event] of [['LIVE-1', opened], ['LIVE-2', ['publishing', 'pr-opened']]]) {
+    const made = published(id, [event], 'ci', { prObservation: seen(running) });
+    await render(made, 'Pull request', async () => {
+      await stageLog();
+      const log = inPane('stage-log')[0];
+      await frame([{ ...made.story, prObservation: seen(ci) }]);
+      await settle();
+      assert.equal(inPane('stage-log')[0], log, 'the Stage log is not redrawn');
+      assert.ok(log.open);
+      assert.match(row('Tests (windows)')[0].textContent, /failed/);
+      assert.equal(row('Tests (windows)').length, 1);
+    });
+  }
+});
+
+test('the Stage log keeps the earlier agents when the newest agent has no message', async () => {
+  await render(writing('LIVE-3'), 'Writing tests', async () => {
+    const log = await stageLog();
+    assert.match(log, /Handed off at abc1234def after event 9 \(1\)\./);
+    assert.match(log, /1 earlier agent/);
+  }, []);
+});
+
+test('PR review keeps the latest pass in the Summary and lists every pass with commits in the Stage log', async () => {
+  const early = { ...fixed, comment: 'First pass comment.', commit: 'feed1234beef5678900' };
+  const pass = (type, threads) => ['pr-review', type, { summary: { feedback: 'Naming.' }, threads }];
+  const made = published('LIVE-4', [pass('return-to-build', [early, going]), ['building', 'handoff'], ['publishing', 'pr-opened', { summary: { draft: false } }], pass('handoff', [fixed])], 'ci',
+    { prReview: { completedAt: at(-1) } });
+  await render(made, 'PR review', async () => {
+    assert.ok(shown().includes(fixed.comment));
+    assert.ok(!shown().includes(early.comment) && !shown().includes(going.comment), shown());
+    const log = await stageLog();
+    for (const value of [early.comment, going.comment, fixed.comment, 'feed1234beef', 'abc1234def56']) assert.ok(log.includes(value), value);
+    assert.ok(!/abc1234|feed1234/.test(shown()), shown());
+  });
+});
+
+test('Pull request shows the check status and failures when the observation has no check list', async () => {
+  const cases = [['LIVE-5', 'failed', ['Build', 'Lint'], 'Checks: failed · Build, Lint'], ['LIVE-6', 'running', [], 'Checks: running'], ['LIVE-7', 'passed', [], undefined]];
+  for (const [id, status, failures, line] of cases) {
+    await render(published(id, [opened], 'ci', { prObservation: { ...seen(undefined), status, failures } }), 'Pull request', async () => {
+      assert.equal(listed().find(item => item.startsWith('Checks:')), line);
+    });
+  }
+  await render(published('LIVE-8', [opened], 'ci', { prObservation: { ...seen(ci), status: 'failed' } }), 'Pull request', async () => {
+    assert.ok(!listed().some(item => item.startsWith('Checks:')));
+  });
+});
