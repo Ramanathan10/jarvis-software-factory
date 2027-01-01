@@ -63,7 +63,9 @@ const nodes = (connection, field) => {
   return connection.nodes.filter(Boolean);
 };
 
-export function summarizeReview(data, { head, posted = [] }) {
+const answeredSince = (comments, since, at, mine) => comments.some((comment, index) => (since === undefined || at(comment) > since) && mine(comment, index));
+
+export function summarizeReview(data, { head, posted = [], owed = [] }) {
   if (!data || typeof data !== 'object' || typeof data.createdAt !== 'string') throw new Error('GitHub returned an incomplete review.');
   const opinions = nodes(data.latestOpinionatedReviews, 'opinions');
   const reviews = nodes(data.reviews, 'reviews');
@@ -94,7 +96,16 @@ export function summarizeReview(data, { head, posted = [] }) {
   items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const times = [data.createdAt, ...reviews.map(review => review.submittedAt), ...comments.map(comment => comment.createdAt),
     ...threads.flatMap(thread => nodes(thread.comments, 'thread comments').map(comment => comment.createdAt))].filter(time => typeof time === 'string');
+  const allThreads = data.reviewThreads.pageInfo?.hasNextPage !== true;
+  const answered = owed.filter(({ thread: id, since }) => {
+    const thread = threads.find(item => item.id === id);
+    if (!thread) return allThreads;
+    const said = nodes(thread.comments, 'thread comments');
+    return answeredSince(said, since, comment => comment.createdAt,
+      comment => ours.has(comment.id) || (comment.viewerDidAuthor === true && said[0].viewerDidAuthor !== true));
+  }).map(item => item.thread);
   return {
+    ...(answered.length ? { answered } : {}),
     approvals: approvals.slice(0, 100), changesRequested: changesRequested.slice(0, 100),
     unresolved: open.filter(thread => !thread.isOutdated).length,
     earlier: open.filter(thread => thread.isOutdated).length +
@@ -110,7 +121,7 @@ export function summarizeReview(data, { head, posted = [] }) {
 
 const reviewFields = {
   latestOpinionatedReviews: 'state submittedAt commit { oid } author { __typename login }',
-  reviewThreads: 'id isResolved isOutdated path line comments(last: 100) { nodes { id body createdAt url author { __typename login } } }',
+  reviewThreads: 'id isResolved isOutdated path line comments(last: 100) { nodes { id body createdAt url viewerDidAuthor author { __typename login } } }',
 };
 
 const connectionField = field => field + '(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ' + reviewFields[field] + ' } }';
@@ -172,7 +183,7 @@ const readOptions = (signal, host) => ({
   env: withheld({ ...process.env, GH_PROMPT_DISABLED: '1' }, host),
 });
 
-export async function readGitHubPr(url, signal, posted = [], { run: runner = run } = {}) {
+export async function readGitHubPr(url, signal, posted = [], { run: runner = run, owed } = {}) {
   const found = pullRequestUrl(url);
   if (found?.kind !== 'github') throw new Error('Unsupported PR URL.');
   const options = readOptions(signal, found.host);
@@ -190,7 +201,7 @@ export async function readGitHubPr(url, signal, posted = [], { run: runner = run
   };
   const repository = await readPage(reviewQuery);
   await completeReview(repository.pullRequest, readPage);
-  const review = summarizeReview(repository?.pullRequest, { head: checks.head, posted });
+  const review = summarizeReview(repository?.pullRequest, { head: checks.head, posted, owed });
   return { ...checks, ...rebaseOf(checks, repository, repository.pullRequest.canBeRebased), review };
 }
 
@@ -244,7 +255,7 @@ const azureName = person => fit((person?.isContainer === true ? person.displayNa
 const spoken = thread => (Array.isArray(thread?.comments) ? thread.comments : []).filter(comment => comment && comment.commentType !== 'system' && comment.isDeleted !== true);
 const stamp = comment => String(comment.lastUpdatedDate ?? comment.publishedDate);
 
-export function summarizeAzureReview(data, threads, { canonical, posted = [] }) {
+export function summarizeAzureReview(data, threads, { canonical, posted = [], owed = [], account }) {
   const ours = new Set(posted);
   const reviewers = Array.isArray(data.reviewers) ? data.reviewers : [];
   const open = threads.filter(unresolvedThread);
@@ -265,7 +276,17 @@ export function summarizeAzureReview(data, threads, { canonical, posted = [] }) 
   items.sort((a, b) => b.at.localeCompare(a.at));
   const times = [data.creationDate, ...threads.flatMap(thread => spoken(thread).flatMap(comment => [comment.publishedDate, comment.lastUpdatedDate]))]
     .filter(time => typeof time === 'string');
+  const owner = account?.toLowerCase();
+  const byOwner = comment => owner !== undefined && String(comment?.author?.uniqueName ?? '').toLowerCase() === owner;
+  const answered = owed.filter(({ thread: id, since }) => {
+    const thread = threads.find(item => String(item?.id) === id);
+    if (!thread || thread.isDeleted === true) return true;
+    const said = spoken(thread);
+    return answeredSince(said, since, comment => String(comment.publishedDate),
+      comment => ours.has(thread.id + '/' + comment.id) || (byOwner(comment) && !byOwner(said[0])));
+  }).map(item => item.thread);
   return {
+    ...(answered.length ? { answered } : {}),
     approvals: reviewers.filter(reviewer => approving.has(reviewer.vote)).map(azureName).slice(0, 100),
     changesRequested: reviewers.filter(reviewer => objecting.has(reviewer.vote)).map(azureName).slice(0, 100),
     unresolved: open.length,
@@ -277,7 +298,7 @@ export function summarizeAzureReview(data, threads, { canonical, posted = [] }) 
   };
 }
 
-export async function readAzurePr(url, signal, posted = [], { run: runner = runAz } = {}) {
+export async function readAzurePr(url, signal, posted = [], { run: runner = runAz, owed = [] } = {}) {
   const found = pullRequestUrl(url);
   if (found?.kind !== 'azure-devops') throw new Error('Unsupported PR URL.');
   if (!azOrganization.test(found.org)) throw new Error('Refused an Azure DevOps organization.');
@@ -299,7 +320,13 @@ export async function readAzurePr(url, signal, posted = [], { run: runner = runA
   const threads = await az(['devops', 'invoke', '--area', 'git', '--resource', 'pullRequestThreads', '--route-parameters',
     'project=' + project, 'repositoryId=' + repository, 'pullRequestId=' + found.id, '--api-version', '7.1']);
   if (!Array.isArray(policies) || !Array.isArray(threads?.value)) throw new Error('Azure DevOps returned an incomplete PR observation.');
-  return { ...summarizeAzureChecks(data, policies), review: summarizeAzureReview(data, threads.value, { canonical: found.canonical, posted }) };
+  let account;
+  if (owed.length) {
+    try {
+      account = JSON.parse((await runner('az', ['account', 'show', '-o', 'json'], options)).stdout)?.user?.name;
+    } catch {}
+  }
+  return { ...summarizeAzureChecks(data, policies), review: summarizeAzureReview(data, threads.value, { canonical: found.canonical, posted, owed, account }) };
 }
 
 const readers = { github: readGitHubPr, 'azure-devops': readAzurePr };
@@ -308,7 +335,7 @@ const warnings = {
   'azure-devops': story => 'Hawkeye could not observe ' + story + '. Check Azure CLI access (az extension add --name azure-devops, then az login) and the next poll.',
 };
 
-export const readPullRequest = (url, signal, posted) => readers[pullRequestUrl(url)?.kind](url, signal, posted);
+export const readPullRequest = (url, signal, posted, options) => readers[pullRequestUrl(url)?.kind](url, signal, posted, options);
 
 function fitReview(event) {
   const { review } = event.observation;
@@ -337,7 +364,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
     let revision = story.revision;
     const targets = story.phase === 'lessons'
       ? story.retro.lessonPrs.map(item => ({ url: item.url, posted: item.posted ?? [], lesson: true }))
-      : [{ url: story.pr, posted: story.prPosted ?? [], skip: story.prObservation?.status === 'merged' }];
+      : [{ url: story.pr, posted: story.prPosted ?? [], owed: story.prOwed, skip: story.prObservation?.status === 'merged' }];
     for (const target of targets) {
       if (signal?.aborted) break;
       const found = pullRequestUrl(target.url);
@@ -345,7 +372,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
       try {
         const event = fitReview({
           key: randomUUID(), type: 'pr-observed', story: story.id, revision,
-          url: target.url, observation: await readPr(target.url, signal, target.posted),
+          url: target.url, observation: await readPr(target.url, signal, target.posted, { owed: target.owed ?? [] }),
         });
         const { observation } = event;
         if (signal?.aborted) break;
