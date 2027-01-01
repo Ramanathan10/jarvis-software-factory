@@ -56,10 +56,15 @@ function githubCheck(check) {
 
 const severity = { failed: 0, running: 1, passed: 2 };
 
-function followedChecks({ checks, mergedAt }, known) {
+const buildOf = url => /[?&]buildId=(\d+)/.exec(url)?.[1];
+
+function followedChecks({ checks, mergedAt }, stored) {
+  const known = new Map(stored.map(check => [check.name, check.state]));
+  const builds = new Map(stored.filter(check => buildOf(check.url)).map(check => [buildOf(check.url), check.name]));
   const named = new Map();
   for (const check of checks) {
-    const name = String(check.name ?? '').trim().slice(0, 160).trim() || 'Unnamed check';
+    const name = builds.get(buildOf(check.url)) ?? (String(check.name ?? '').trim().slice(0, 160).trim() || 'Unnamed check');
+    if (check.unread && known.has(name) && known.get(name) !== 'running') continue;
     const ended = Date.parse(check.endedAt);
     if (check.state !== 'running' && !(ended > Date.parse(mergedAt)) && !(Number.isNaN(ended) && known.has(name))) continue;
     if (named.has(name) && severity[named.get(name).state] <= severity[check.state]) continue;
@@ -306,23 +311,32 @@ async function azureMergedChecks({ data, policies, runs, az, canonical, organiza
   const head = data.lastMergeSourceCommit.commitId.toLowerCase();
   const checks = [];
   const builds = new Map();
+  const ended = new Map();
   for (const policy of policies) {
     const { type, settings, isBlocking, isEnabled } = policy?.configuration ?? {};
     if (!azureChecks.has(type?.displayName) || isBlocking === false || isEnabled === false) continue;
     const name = settings?.displayName ?? settings?.statusName;
     const id = String(policy.context?.buildId ?? '');
-    if (type.displayName === 'Build' && /^\d+$/.test(id)) builds.set(id, name);
-    else {
-      const state = azureState(policy.status);
-      checks.push({ name: name ?? type.displayName, url: canonical, state, endedAt: state === 'running' ? undefined : policy.completedDate });
-    }
+    const state = azureState(policy.status);
+    const endedAt = state === 'running' ? undefined : policy.completedDate;
+    if (type.displayName === 'Build' && /^\d+$/.test(id)) {
+      builds.set(id, name);
+      if (Date.parse(endedAt) <= Date.parse(data.closedDate)) ended.set(id, { state, endedAt });
+    } else checks.push({ name: name ?? type.displayName, url: canonical, state, endedAt });
   }
   for (const run of runs) if (run.head === head && /^\d+$/.test(run.id) && !builds.has(run.id)) builds.set(run.id, run.name);
   for (const [id, name] of builds) {
-    const build = await az(['pipelines', 'runs', 'show', '--id', id, '--project', project]);
+    const link = organization + '/' + project + '/_build/results?buildId=' + id;
+    let build;
+    try {
+      build = await az(['pipelines', 'runs', 'show', '--id', id, '--project', project]);
+    } catch {
+      checks.push({ name: name ?? 'Build ' + id, url: link, ...(ended.get(id) ?? { state: 'running', unread: true }) });
+      continue;
+    }
     checks.push({
       name: name ?? build.definition?.name ?? 'Build ' + id,
-      url: build._links?.web?.href ?? organization + '/' + project + '/_build/results?buildId=' + id,
+      url: build._links?.web?.href ?? link,
       state: build.status !== 'completed' ? 'running' : build.result === 'succeeded' ? 'passed' : 'failed',
       endedAt: build.finishTime ?? undefined,
     });
@@ -418,8 +432,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
         let observation = await readPr(target.url, signal, target.posted, { runs });
         if (signal?.aborted) break;
         if (observation.checks) {
-          const known = new Set(story.mergedChecks?.checks.map(check => check.name));
-          observation = { ...observation, checks: followedChecks(observation, known) };
+          observation = { ...observation, checks: followedChecks(observation, story.mergedChecks?.checks ?? []) };
         }
         if (recorded && observation.status !== 'merged') {
           giveUp();

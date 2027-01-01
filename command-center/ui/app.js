@@ -678,7 +678,7 @@ async function decide(story, event, button) {
   button.disabled = true;
   try {
     await post(story, event);
-    toast('Sent to Jarvis');
+    if (event.type !== 'checks-seen') toast('Sent to Jarvis');
     return true;
   } catch (error) {
     toast(error.message, true);

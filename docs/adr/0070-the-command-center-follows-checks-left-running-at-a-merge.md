@@ -17,4 +17,4 @@ A failed check is an Inbox card with a Seen button, not a question. A question w
 - A story merged before this change is never read again.
 - Lesson pull requests are not followed.
 - Clear refuses a story until its checks are settled and its failures are seen, since a cleared story cannot be followed.
-- Whether Azure DevOps keeps updating policy results after a pull request completes is unverified, so builds are read from their runs.
+- Whether Azure DevOps keeps updating policy results after a pull request completes is unverified, so builds are read from their runs. A build that cannot be read never hides the merge: a lost Build read permission must not strand a story in `merge`.

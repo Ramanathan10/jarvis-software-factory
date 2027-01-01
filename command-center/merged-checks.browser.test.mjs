@@ -416,3 +416,49 @@ test('the story window has no checks section when none was followed, and says so
   const text = await until(`document.querySelector('#detail-body .merged-checks')?.textContent`, 'the section for the unreadable checks');
   assert.equal(text, 'Merged before its checks finishedThe checks could not be read, so their result is unknown.');
 });
+
+const watchToasts = () => evaluate(`(() => {
+  window.__toasts = [];
+  window.__decided = 0;
+  const node = document.getElementById('toast');
+  new MutationObserver(() => { if (node.classList.contains('show')) window.__toasts.push(node.textContent); })
+    .observe(node, { attributes: true, childList: true, characterData: true, subtree: true });
+  const send = window.fetch;
+  window.fetch = async (...args) => {
+    const response = await send(...args);
+    if (String(args[0]).includes('/api/decision')) window.__decided++;
+    return response;
+  };
+})()`);
+
+const press = (selector, label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector + ' button')})].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`);
+
+test('Seen shows no toast, since nothing is sent to anyone', { skip }, async () => {
+  const quiet = await daemon('quiet', { others: false });
+  centers.push(quiet.center);
+  await inbox(quiet.center.url);
+  await watchToasts();
+  await press(card, 'Seen');
+  await until(`window.__decided === 1 && !document.querySelector(${JSON.stringify(card)})`, 'Seen to be recorded and the card to go');
+  await sleep(500);
+  assert.deepEqual(await evaluate('window.__toasts'), []);
+});
+
+test('a Seen that fails still toasts the error, and another decision still toasts that it was sent', { skip }, async () => {
+  const loud = await daemon('loud', { others: true });
+  centers.push(loud.center);
+  await inbox(loud.center.url);
+  await watchToasts();
+  await evaluate(`(() => {
+    const send = window.fetch;
+    window.__send = send;
+    window.fetch = async (...args) => String(args[0]).includes('/api/decision')
+      ? new Response(JSON.stringify({ error: 'Story changed' }), { status: 409 }) : send(...args);
+  })()`);
+  await press(card, 'Seen');
+  await until(`document.getElementById('toast').className === 'toast show error'`, 'the error toast');
+  assert.equal(await evaluate(`document.getElementById('toast').textContent`), 'Story changed');
+  await evaluate(`window.fetch = window.__send`);
+  await press('#decisions .decision[data-story="PLAN-1"]', 'Approve plan');
+  await until(`window.__toasts.includes('Sent to Jarvis')`, 'the toast for the approval');
+});

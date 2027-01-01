@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
+import { followsChecks, unseenFailures } from './store.mjs';
 import { HEAD, PR, ago, check, closeMerged, merged, runLink, toPublished, writer } from '../e2e/merged-checks.mjs';
 import { readAzurePr, readGitHubPr, watchOnce } from './watcher.mjs';
 
@@ -47,6 +48,7 @@ function fixture(t, { url = PR } = {}) {
     get store() { return store; },
     checks: () => story().mergedChecks?.checks ?? [],
     state: name => story().mergedChecks?.checks.find(item => item.name === name)?.state,
+    followed: () => followsChecks(story().mergedChecks),
     watched: () => store.watchTargets().some(item => item.id === ID),
   };
 }
@@ -322,9 +324,8 @@ const build = (id, status, result, name = 'nightly') => ({
   url: ORG + '/Proj/_apis/build/Builds/' + id, _links: { web: { href: buildLink(id) } },
 });
 
-async function azureRead(f, { policies = [], builds = {}, mergedAt = ago(10) } = {}) {
-  const calls = [];
-  const run = async (file, args) => {
+function azureRunner({ policies = [], builds = {}, mergedAt = ago(10) }, calls = []) {
+  return async (file, args) => {
     calls.push(args);
     const line = args.join(' ');
     if (line.startsWith('repos pr show')) {
@@ -336,10 +337,16 @@ async function azureRead(f, { policies = [], builds = {}, mergedAt = ago(10) } =
     if (line.startsWith('pipelines runs show')) {
       const id = args[args.indexOf('--id') + 1];
       assert.ok(builds[id], 'unexpected build ' + id);
+      if (builds[id] instanceof Error) throw builds[id];
       return { stdout: JSON.stringify(builds[id]) };
     }
     throw new Error('unexpected az call: ' + line);
   };
+}
+
+async function azureRead(f, options = {}) {
+  const calls = [];
+  const run = azureRunner(options, calls);
   await watchOnce(f.store, {
     readPr: (url, signal, posted, options) => readAzurePr(url, signal, posted, { ...options, run }),
     warn: text => assert.fail(text),
@@ -388,3 +395,147 @@ test('an Azure DevOps pipeline run recorded as running on the merged head is fol
   await azureRead(f, { builds: { 91: build(91, 'completed', 'failed', 'Deploy check') } });
   assert.deepEqual(f.checks().map(item => item.state), ['failed']);
 });
+
+function failedShow(id, { timedOut = false } = {}) {
+  const cmd = 'az pipelines runs show --id ' + id + ' --project ' + PROJECT + ' --org ' + ORG + ' -o json';
+  const stderr = timedOut ? '' : 'ERROR: TF400813: The user is not authorized to access this resource.\r\n';
+  return Object.assign(new Error('Command failed: ' + cmd + '\n' + stderr),
+    { cmd, stdout: '', stderr, code: timedOut ? null : 1, killed: timedOut, signal: timedOut ? 'SIGTERM' : null });
+}
+
+const resultsLink = id => ORG + '/' + PROJECT + '/_build/results?buildId=' + id;
+const unnamed = policy => ({ ...policy, configuration: { ...policy.configuration, settings: {} } });
+const deployRun = { name: 'Deploy check', id: '91', head: HEAD, result: 'running', url: buildLink(91) };
+const readDirect = (options, runs = []) => readAzurePr(AZURE, undefined, [], { run: azureRunner(options), runs });
+const shown = checks => checks.map(({ name, url, state }) => ({ name, url, state }));
+
+for (const [shape, timedOut] of [['is refused', false], ['times out', true]]) {
+  test('an Azure DevOps build read that ' + shape + ' leaves the pull request read as merged, with the check unread', async () => {
+    const found = await readDirect({
+      policies: [buildPolicy(77, 'running')],
+      builds: { 77: failedShow(77, { timedOut }), 91: failedShow(91, { timedOut }) },
+    }, [deployRun]);
+    assert.equal(found.status, 'merged');
+    assert.deepEqual(shown(found.checks), [
+      { name: 'Build validation', url: resultsLink(77), state: 'running' },
+      { name: 'Deploy check', url: resultsLink(91), state: 'running' },
+    ]);
+  });
+}
+
+test('a failed Azure DevOps build read does not hide the other builds', async () => {
+  const found = await readDirect({
+    policies: [buildPolicy(77, 'running'), buildPolicy(78, 'running', 'Second')],
+    builds: { 77: failedShow(77), 78: build(78, 'completed', 'failed') },
+  });
+  assert.deepEqual(found.checks.map(item => [item.name, item.state]), [['Build validation', 'running'], ['Second', 'failed']]);
+});
+
+test('an unread Azure DevOps build with no name anywhere but its id is named Build and the id', async () => {
+  const found = await readDirect({ policies: [unnamed(buildPolicy(77, 'queued'))], builds: { 77: failedShow(77) } });
+  assert.deepEqual(shown(found.checks), [{ name: 'Build 77', url: resultsLink(77), state: 'running' }]);
+});
+
+for (const [status, state] of [['approved', 'passed'], ['rejected', 'failed'], ['broken', 'failed']]) {
+  test('an unread Azure DevOps build whose policy ended ' + status + ' before the merge takes the policy result and is not followed', async t => {
+    const completedDate = ago(30);
+    const options = { policies: [{ ...buildPolicy(77, status), completedDate }], builds: { 77: failedShow(77) } };
+    const found = await readDirect(options);
+    assert.equal(found.status, 'merged');
+    assert.deepEqual(found.checks.map(item => [item.state, item.endedAt]), [[state, completedDate]]);
+    const f = fixture(t, { url: AZURE });
+    await azureRead(f, options);
+    assert.equal(f.story().prObservation.status, 'merged');
+    assert.deepEqual(f.checks(), []);
+    assert.equal(f.story().mergedChecks.read, true);
+    assert.equal(f.followed(), false);
+  });
+}
+
+test('an unread Azure DevOps build whose policy ended after the merge is followed as running', async t => {
+  const f = fixture(t, { url: AZURE });
+  await azureRead(f, { policies: [buildPolicy(77, 'rejected')], builds: { 77: failedShow(77) } });
+  assert.deepEqual(shown(f.checks()), [{ name: 'Build validation', url: resultsLink(77), state: 'running' }]);
+  assert.ok(f.followed());
+});
+
+for (const [path, id, options, seed] of [
+  ['build policy', 77, { policies: [buildPolicy(77, 'running')] }, () => {}],
+  ['recorded pipeline run', 91, {}, f => f.record('activity', { detail: 'Pipeline started.', run: deployRun })],
+]) {
+  test('a ' + path + ' whose build can never be read stays followed for six hours and then reads unknown', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const f = fixture(t, { url: AZURE });
+    seed(f);
+    const mergedAt = ago(5);
+    const read = () => azureRead(f, { ...options, mergedAt, builds: { [id]: failedShow(id) } });
+    await read();
+    f.record('merged', { detail: 'Merged at 1234abc.' });
+    t.mock.timers.setTime(Date.parse(mergedAt) + (6 * HOUR - 1) * 60000);
+    await read();
+    assert.deepEqual(f.checks().map(item => item.state), ['running']);
+    assert.ok(f.followed());
+    t.mock.timers.setTime(Date.parse(mergedAt) + (6 * HOUR + 1) * 60000);
+    f.reopen();
+    await read();
+    assert.deepEqual(f.checks().map(item => item.state), ['unknown']);
+    assert.equal(f.followed(), false);
+  });
+
+  test('a ' + path + ' read after a failed read records the failure', async t => {
+    const f = fixture(t, { url: AZURE });
+    seed(f);
+    await azureRead(f, { ...options, builds: { [id]: failedShow(id) } });
+    f.record('merged', { detail: 'Merged at 1234abc.' });
+    f.reopen();
+    await azureRead(f, { ...options, builds: { [id]: build(id, 'completed', 'failed') } });
+    assert.deepEqual(f.checks().map(item => item.state), ['failed']);
+    assert.equal(unseenFailures(f.story().mergedChecks).length, 1);
+    assert.equal(f.followed(), false);
+  });
+}
+
+test('a check first named by its build id keeps that name when a later read finds the definition name', async t => {
+  const f = fixture(t, { url: AZURE });
+  const policies = [unnamed(buildPolicy(77, 'running'))];
+  await azureRead(f, { policies, builds: { 77: failedShow(77) } });
+  f.record('merged', { detail: 'Merged at 1234abc.' });
+  f.reopen();
+  await azureRead(f, { policies, builds: { 77: build(77, 'completed', 'failed') } });
+  assert.deepEqual(f.checks().map(item => [item.name, item.state]), [['Build 77', 'failed']]);
+  assert.deepEqual(unseenFailures(f.story().mergedChecks).map(item => item.name), ['Build 77']);
+  assert.equal(f.followed(), false);
+});
+
+test('a check first named by its build definition stays one check when a later read of it fails', async t => {
+  const f = fixture(t, { url: AZURE });
+  const policies = [unnamed(buildPolicy(77, 'running'))];
+  await azureRead(f, { policies, builds: { 77: build(77, 'inProgress', null) } });
+  f.record('merged', { detail: 'Merged at 1234abc.' });
+  await azureRead(f, { policies, builds: { 77: failedShow(77) } });
+  assert.deepEqual(f.checks().map(item => [item.name, item.state]), [['nightly', 'running']]);
+  f.reopen();
+  await azureRead(f, { policies, builds: { 77: build(77, 'completed', 'failed') } });
+  assert.deepEqual(f.checks().map(item => [item.name, item.state]), [['nightly', 'failed']]);
+});
+
+for (const [path, id, extra, seed, name] of [
+  ['build policy', 77, [buildPolicy(77, 'running')], () => {}, 'Build validation'],
+  ['build policy without a name', 77, [unnamed(buildPolicy(77, 'running'))], () => {}, 'nightly'],
+  ['recorded pipeline run', 91, [], f => f.record('activity', { detail: 'Pipeline started.', run: deployRun }), 'Deploy check'],
+]) {
+  for (const [result, state] of [['failed', 'failed'], ['succeeded', 'passed']]) {
+    test('a failed read of a ' + path + ' already recorded ' + state + ' leaves that result', async t => {
+      const f = fixture(t, { url: AZURE });
+      seed(f);
+      const policies = [...extra, statusPolicy('running')];
+      await azureRead(f, { policies, builds: { [id]: build(id, 'completed', result) } });
+      f.record('merged', { detail: 'Merged at 1234abc.' });
+      if (state === 'failed') f.record('checks-seen');
+      f.reopen();
+      await azureRead(f, { policies, builds: { [id]: failedShow(id) } });
+      assert.deepEqual(f.checks().map(item => [item.name, item.state]).sort(), [[name, state], ['external-gate', 'running']].sort());
+      assert.deepEqual(unseenFailures(f.story().mergedChecks), []);
+    });
+  }
+}
