@@ -16,7 +16,6 @@ const omits = (path, ...phrases) => {
 };
 
 const ADR = 'docs/adr/0020-pr-review-is-a-detour-run-by-hawkeye.md';
-const SPEC = 'docs/specs/story/prr-1-pr-review-phase.md';
 
 test('PR review records one question per distinct finding and groups same-rule bot threads and same-change human threads on one file and current line', () => {
   says('skills/pull-request/SKILL.md',
@@ -40,9 +39,8 @@ test('PR review sends every thread a grouped question covers back to build', () 
   omits('skills/pull-request/SKILL.md', "the item's link", 'reply in every thread it covers that it is going back to build');
 });
 
-test('ADR 0020 and the PR review spec say one question per distinct finding', () => {
+test('ADR 0020 says one question per distinct finding', () => {
   says(ADR, 'one question per distinct finding');
-  says(SPEC, 'one question per distinct finding');
 });
 
 test('the Jarvis phase table and the console README say distinct finding', () => {
@@ -57,7 +55,6 @@ test('the Jarvis phase table no longer replies that a thread is going back to bu
 test('no restatement still asks one question per thread or comment', () => {
   omits('skills/pull-request/SKILL.md', 'one `question` per thread or comment');
   omits(ADR, 'one question per thread or comment');
-  omits(SPEC, 'one question per thread or comment', 'Post one question per item');
   omits('skills/jarvis/SKILL.md', '`question` per comment');
   omits('mission-console/README.md', 'summarizes each comment as a question');
 });

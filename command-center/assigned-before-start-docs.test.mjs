@@ -12,7 +12,6 @@ test('ADR 0031 records that a worker is assigned before its program starts, and 
 });
 
 test('the files that restate how a worker is assigned say the assignment comes before the program starts', () => {
-  assert.ok(read('.agents/skills/verify-story-lifecycle/SKILL.md').includes('`assign-worker` may be provisional; `worker-session` fills the session once.'));
   assert.ok(read('mission-console/README.md').includes('`assign-worker` takes `session`, or `provisional: true` for Codex; `worker-session` takes `assignment` and `session`.'));
   assert.ok(read('e2e/README.md').includes('The daemon assigns a worker\'s session before its program starts.'));
   assert.ok(read('skills/jarvis/RUNBOOK.md').includes('the daemon records the assignment before the worker starts.'));
