@@ -17,7 +17,7 @@ const eventRoles = {
   answer: 'approver', approve: 'approver', 'comparison-choice': 'approver', 'request-cleanup': 'approver',
   'assign-worker': 'coordinator', 'release-worker': 'coordinator', handoff: 'coordinator',
   'jarvis-woken': 'coordinator', 'jarvis-turn-started': 'coordinator', 'jarvis-turn-ended': 'coordinator',
-  'pr-opened': 'watcher', 'pr-observed': 'watcher', 'pr-ready': 'watcher', 'pr-review-start': 'watcher', merged: 'watcher',
+  'pr-opened': 'watcher', 'pr-observed': 'watcher', 'merged-checks': 'watcher', 'checks-seen': 'approver', 'pr-ready': 'watcher', 'pr-review-start': 'watcher', merged: 'watcher',
 };
 
 let meta = { roles: {}, phases: {} };
@@ -266,6 +266,8 @@ function ownerOf(story) {
 }
 const openQuestions = story => (story.questions ?? []).filter(question => !question.answer && !question.withdrawn && (story.phase !== 'closed' || question.id.startsWith('action-jarvis-')));
 const waitingOnYou = story => story.phase === 'approval' || (story.phase === 'comparison-choice' && !jarvisHold(story)) || openQuestions(story).length > 0;
+const unseenFailures = story => story.mergedChecks?.checks.filter(check => check.state === 'failed' && !check.seen) ?? [];
+const needsYou = story => waitingOnYou(story) || unseenFailures(story).length > 0;
 const jarvisHolds = story => !story.worker && !story.blocked && story.phase !== 'closed' && !waitingOnYou(story) && jarvisHold(story);
 const idleReasons = {
   scout: 'no scout session active', gates: 'waiting for the deterministic gates', mutation: 'waiting for the mutation check', retro: 'waiting for the retro', lessons: 'Waiting on lesson PRs',
@@ -336,7 +338,7 @@ const stepLabel = (story, column) => column.phases.includes('comparison') && sto
   ? [column.name + (story.comparisonRequested ? ' ✓' : ' ✗'), column.name + ' · before & after ' + (story.comparisonRequested ? 'planned' : 'skipped')]
   : [column.name, column.name];
 const columnIndex = story => columns.findIndex(column => column.phases.includes(story.phase));
-const belongsTo = (story, role) => ownerOf(story) === role || (role === 'approver' && waitingOnYou(story));
+const belongsTo = (story, role) => ownerOf(story) === role || (role === 'approver' && needsYou(story));
 const repos = () => [...new Set(stories.map(story => story.repo).filter(Boolean))].sort();
 const visible = () => stories.filter(story => (!filterRole || belongsTo(story, filterRole)) && (!filterRepo || story.repo === filterRepo));
 
@@ -364,7 +366,7 @@ function renderStats() {
   const open = stories.filter(story => story.phase !== 'closed');
   $('stat-active').textContent = open.length;
   $('stat-agents').textContent = new Set(open.filter(isBusy).map(ownerOf)).size;
-  const waiting = stories.filter(waitingOnYou);
+  const waiting = stories.filter(needsYou);
   $('stat-waiting').textContent = waiting.length;
   $('stat-shipped').textContent = shipped().length;
   $('stat-waiting').parentElement.classList.toggle('hot', waiting.length > 0);
@@ -378,8 +380,10 @@ let announced = null;
 function announce(waiting) {
   const { seen, fresh } = newlyWaiting(announced, waiting.map(story => {
     const questions = openQuestions(story);
-    const needs = questions[0]?.prompt ?? (story.phase === 'approval' ? 'The plan is ready for your approval.' : 'A decision is waiting on you.');
-    return { key: [story.id, story.phase, ...questions.map(question => question.id)].join('|'), story, needs };
+    const failures = unseenFailures(story);
+    const needs = questions[0]?.prompt ?? (story.phase === 'approval' ? 'The plan is ready for your approval.'
+      : failures.length ? 'Failed after the merge: ' + failures.map(check => check.name).join(', ') : 'A decision is waiting on you.');
+    return { key: [story.id, story.phase, ...questions.map(question => question.id), ...failures.map(check => check.name + ' ' + check.url)].join('|'), story, needs };
   }));
   announced = seen;
   if (globalThis.Notification?.permission !== 'granted') return;
@@ -392,8 +396,9 @@ function announce(waiting) {
 function renderCrew() {
   const work = new Map();
   for (const story of stories) {
-    if (story.phase === 'closed' && !openQuestions(story).length) continue;
-    for (const role of new Set([ownerOf(story), ...(waitingOnYou(story) ? ['approver'] : [])])) {
+    const finished = story.phase === 'closed' && !openQuestions(story).length;
+    if (finished && !needsYou(story)) continue;
+    for (const role of new Set([...(finished ? [] : [ownerOf(story)]), ...(needsYou(story) ? ['approver'] : [])])) {
       if (!work.has(role)) work.set(role, []);
       work.get(role).push(story);
     }
@@ -401,7 +406,7 @@ function renderCrew() {
   $('crew').classList.toggle('filtering', Boolean(filterRole));
   $('crew').replaceChildren(...crewOrder.filter(role => meta.roles[role]).map(role => {
     const assigned = work.get(role) ?? [];
-    const busy = assigned.some(story => role === 'approver' ? waitingOnYou(story) : isBusy(story));
+    const busy = assigned.some(story => role === 'approver' ? needsYou(story) : isBusy(story));
     const state = busy ? (role === 'approver' ? 'needs' : 'busy') : assigned.length ? 'queued' : 'idle';
     return el('button', {
       type: 'button', class: 'agent ' + state + (filterRole === role ? ' selected' : ''), 'data-role': role,
@@ -521,7 +526,7 @@ function renderAgents(items) {
   const rows = crewOrder.map(role => [role, items.filter(story => ownerOf(story) === role)]).filter(([, list]) => list.length);
   if (!rows.length) return [emptyBoard()];
   return rows.map(([role, list]) => {
-    const busy = list.some(story => role === 'approver' ? waitingOnYou(story) : isBusy(story));
+    const busy = list.some(story => role === 'approver' ? needsYou(story) : isBusy(story));
     return el('section', { class: 'swim' + (busy ? ' hot' : ''), 'data-role': role },
       el('button', { type: 'button', class: 'swim-head', onclick: () => setFilter(role), title: 'Filter to ' + alias(role) },
         avatar(role, { moving: busy && role !== 'approver' }),
@@ -868,6 +873,14 @@ function decisionCards(story, focus, inWindow) {
           el('button', { type: 'button', onclick: e => decide(story, { type: 'comparison-choice', run: false }, e.currentTarget) }, 'Skip'))));
     }
   }
+  const failures = unseenFailures(story);
+  if (failures.length) {
+    cards.push(el('div', { class: 'decision', 'data-story': story.id, 'data-kind': 'checks' },
+      el('header', {}, el('small', {}, story.id + ' · failed after the merge'), !inWindow && el('button', { type: 'button', class: 'link', onclick: () => openDetail(story.id) }, 'Details')),
+      el('p', { class: 'title' }, story.title),
+      failures.map(checkLine),
+      el('div', { class: 'send' }, el('button', { type: 'button', class: 'primary', onclick: e => decide(story, { type: 'checks-seen', key: crypto.randomUUID() }, e.currentTarget) }, 'Seen'))));
+  }
   if (focus && !inWindow) {
     const evidence = captureCount(story);
     for (const card of cards) {
@@ -876,6 +889,16 @@ function decisionCards(story, focus, inWindow) {
     }
   }
   return cards;
+}
+
+const checkLine = check => el('p', { class: 'check-line' },
+  check.url ? el('a', { href: check.url, target: '_blank', rel: 'noopener' }, check.name) : check.name, ' · ' + check.state);
+
+function mergedChecksSection(story) {
+  const merged = story.mergedChecks;
+  if (!merged?.checks.length && !merged?.unreadable) return null;
+  return el('section', { class: 'merged-checks' }, el('h3', {}, 'Merged before its checks finished'),
+    merged.unreadable ? el('p', {}, 'The checks could not be read, so their result is unknown.') : merged.checks.map(checkLine));
 }
 
 function renderDecisions() {
@@ -1573,7 +1596,7 @@ function refreshWindowDecisions() {
   const story = stories.find(item => item.id === detailFor);
   if (host && story) host.replaceChildren(...decisionCards(story, false, true));
 }
-const decisionKey = story => JSON.stringify([story.workerHealth, story.phase, story.planSeq ?? null, openQuestions(story).map(question => question.id), story.blocked ?? null]);
+const decisionKey = story => JSON.stringify([story.workerHealth, story.phase, story.planSeq ?? null, openQuestions(story).map(question => question.id), story.blocked ?? null, story.mergedChecks ?? null]);
 function syncDetail() {
   const story = stories.find(item => item.id === detailFor);
   if (!story || !$('detail').open || decisionKey(story) === detailKey) return;
@@ -1625,6 +1648,7 @@ function openDetail(id, toEvidence, stage) {
     el('h2', {}, story.title),
     el('p', {}, story.brief),
     story.workerHealth && el('p', { class: 'failure', role: 'status' }, story.workerHealth),
+    mergedChecksSection(story),
     story.timeline && el('section', { class: 'time-section' }, ...timeParts(story)),
     el('div', { class: 'stages' }, stageRail(story, view, pick), el('div', { class: 'stage-pane' }, ...pane.flat(Infinity).filter(Boolean))),
     el('details', { class: 'session', open: Boolean(story.blocked || failureOf(story)) }, el('summary', {}, 'Session, repository and pull request'), el('dl', {},
@@ -1670,7 +1694,7 @@ function render() {
   if (changed('crew', [stories, busyKey, filterRole])) renderCrew();
   if (filterRepo && !repos().includes(filterRepo)) filterRepo = '';
   if (changed('toolbar', [view, filterRole, filterRepo, repos(), stories.length, visible().length])) renderToolbar();
-  const decisionKey = [filterRole === 'approver', stories.map(story => [story.id, story.repo, story.branch, captureCount(story), story.phase, openQuestions(story).map(question => question.id), story.plan, story.planSeq, story.draftPlan?.text, waitingOnYou(story), story.phase === 'comparison-choice' && !jarvisHold(story), story.phase === 'comparison' && hasSidedCapture(story)])];
+  const decisionKey = [filterRole === 'approver', stories.map(story => [story.id, story.repo, story.branch, captureCount(story), story.phase, openQuestions(story).map(question => question.id), story.plan, story.planSeq, story.draftPlan?.text, waitingOnYou(story), story.phase === 'comparison-choice' && !jarvisHold(story), story.phase === 'comparison' && hasSidedCapture(story), unseenFailures(story)])];
   if (changed('decisions', decisionKey)) renderDecisions();
   if (changed('board', [stories, busyKey, stories.map(stalled), view, filterRole, filterRepo, [...clearing]])) renderBoard();
   if (changed('feed', [lastFrameAt > 0, stories.map(story => story.events?.[0]?.seq), filterRole, filterRepo, feedKeyword, feedStory])) renderFeed();
@@ -1717,7 +1741,7 @@ function connect() {
   source.addEventListener('stories', message => {
     const frame = JSON.parse(message.data);
     stories = frame.stories;
-    if (!lastFrameAt && !localStorage.getItem('aisdlc-view') && stories.some(waitingOnYou)) filterRole = 'approver';
+    if (!lastFrameAt && !localStorage.getItem('aisdlc-view') && stories.some(needsYou)) filterRole = 'approver';
     lastFrameAt = Date.now();
     render();
     syncDetail();

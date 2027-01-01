@@ -570,4 +570,5 @@ dialog.viewer .viewer-caption { flex: 1; min-width: 0; font: 13px var(--mono); o
 .diff-table .added::before { content: '+'; }
 .diff-table .blank { background: rgba(255, 255, 255, .03); }
 .diff-table .hunk td { padding: 4px 12px; color: var(--muted); background: rgba(91, 157, 255, .08); overflow-wrap: anywhere; }
+.check-line { margin: 0; overflow-wrap: anywhere; }
 .decision-context { color: var(--muted); font: 12px var(--mono); overflow-wrap: anywhere; }

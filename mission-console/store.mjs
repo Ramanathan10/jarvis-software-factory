@@ -46,6 +46,12 @@ export const wakes = new Set([
   'diagram-start', 'pr-review-start', 'lesson-pr',
 ]);
 
+export const backgroundEvents = new Set(['merged-checks', 'checks-seen']);
+export const FOLLOW_MS = 6 * 60 * 60 * 1000;
+export const followsChecks = merged => Boolean(merged) && (!merged.read || merged.checks.some(check => check.state === 'running'));
+export const unseenFailures = merged => merged?.checks.filter(check => check.state === 'failed' && !check.seen) ?? [];
+const followable = url => ['github', 'azure-devops'].includes(pullRequestUrl(url)?.kind);
+
 const envelope = ['story', 'key', 'type', 'revision', 'by', 'harness', 'assignment', 'detail'];
 export const eventFields = {
   create: ['title', 'detail', 'branch', 'worktree', 'repo', 'mode'],
@@ -76,6 +82,8 @@ export const eventFields = {
   'pr-opened': ['url', 'requiredPipelines'],
   'pr-ready': ['detail', 'head'],
   'pr-observed': ['url', 'observation'],
+  'merged-checks': ['url', 'observation'],
+  'checks-seen': [],
   'diagram-start': ['detail'],
   'retro-start': ['detail'],
   'pr-review-start': ['detail'],
@@ -265,13 +273,77 @@ function lessonEntry(story, url, recorded = false) {
   return holds && found ? story.retro.lessonPrs?.find(item => item.url === found.canonical) : undefined;
 }
 
+const runningChecks = merged => {
+  const running = merged?.checks.filter(check => check.state === 'running') ?? [];
+  return running.length ? 'Checks still running on ' + merged.head.slice(0, 12) + ': ' + running.map(check => check.name).join(', ') : '';
+};
+
+function checksOf(list) {
+  requireThat(Array.isArray(list) && list.length <= 30 && list.every(check => check && text(check.name, 160) && short(check.url, 500) &&
+    (check.url === '' || /^https?:\/\//.test(check.url)) && ['running', 'passed', 'failed'].includes(check.state)), 'Supply valid merged checks.');
+  return list.map(({ name, url, state }) => ({ name, url, state }));
+}
+
+function followMerge(story, observation, now) {
+  const merged = story.mergedChecks;
+  if (merged && !followsChecks(merged)) return false;
+  const expired = from => Date.parse(now) - Date.parse(from) >= FOLLOW_MS;
+  let next;
+  if (!observation) {
+    requireThat(merged && expired(merged.mergedAt), 'Supply the observed merge.', 409);
+    next = { ...merged, read: true, ...(merged.read ? {} : { unreadable: true }) };
+  } else {
+    if (observation.checks === undefined || !followable(story.pr)) return false;
+    requireThat(validHead(observation.head) && short(observation.mergedAt, 40) && Number.isFinite(Date.parse(observation.mergedAt)), 'Supply the observed merge.');
+    const seen = checksOf(observation.checks);
+    if (merged?.read && merged.head !== observation.head) return false;
+    next = merged?.read ? { ...merged, checks: [...merged.checks] } : { head: observation.head, mergedAt: observation.mergedAt, read: true, checks: [] };
+    const open = !merged?.read || merged.checks.some(check => check.state === 'running');
+    for (const check of seen) {
+      const at = next.checks.findIndex(item => item.name === check.name);
+      if (at >= 0) {
+        if (next.checks[at].state !== check.state || next.checks[at].url !== check.url) next.checks[at] = check;
+      } else if (open && next.checks.length < 30 && (!merged?.read || check.state === 'running')) next.checks.push(check);
+    }
+  }
+  if (expired(next.mergedAt)) next.checks = next.checks.map(check => (check.state === 'running' ? { ...check, state: 'unknown' } : check));
+  if (JSON.stringify(next) === JSON.stringify(merged)) return false;
+  story.mergedChecks = next;
+  return true;
+}
+
+function observeMerged(story, input, now) {
+  requireThat(story.pr && input.url === story.pr, 'The registered PR is no longer being watched.', 409);
+  const { observation } = input;
+  requireThat(!observation || observation.status === 'merged', 'Only a merged read follows checks.');
+  if (!followMerge(story, observation, now)) return null;
+  const { head, checks, unreadable } = story.mergedChecks;
+  const previous = story.prObservation;
+  if (observation && (previous?.status !== 'merged' || previous.head !== observation.head)) {
+    story.prObservation = { head: observation.head, status: 'merged', failedCount: 0, failures: [], ...(previous?.review ? { review: previous.review } : {}), at: now };
+  }
+  const named = state => checks.filter(check => check.state === state).map(check => check.name);
+  const said = [runningChecks(story.mergedChecks),
+    ...['failed', 'unknown'].map(state => named(state).length && 'Checks ' + state + ': ' + named(state).join(', '))].filter(Boolean);
+  return 'Hawkeye · After the merge' + (head ? ' · ' + head.slice(0, 12) : '') + ' · ' +
+    (said.join(' · ') || (unreadable ? 'The merge could not be read' : checks.length ? 'All followed checks passed' : 'No checks to follow'));
+}
+
+function seeChecks(story) {
+  const failures = unseenFailures(story.mergedChecks);
+  requireThat(failures.length, 'There is no unseen failed check.', 409);
+  for (const check of failures) check.seen = true;
+  return 'Failed checks seen: ' + failures.map(check => check.name).join(', ');
+}
+
 function observePr(story, input, now) {
   const lesson = lessonEntry(story, input.url);
   requireThat(lesson || (story.phase !== 'closed' && story.pr && input.url === story.pr),
     'The registered PR is no longer being watched.', 409);
   const target = lesson ?? story;
   const seenKey = lesson ? 'seen' : 'prSeen';
-  const watching = Boolean(lesson) || ['ci', 'merge', 'pr-review'].includes(story.phase);
+  const mergedBefore = !lesson && story.prObservation?.status === 'merged' && input.observation?.status === 'merged';
+  const watching = !mergedBefore && (Boolean(lesson) || ['ci', 'merge', 'pr-review'].includes(story.phase));
   const observation = input.observation;
   if (!watching && !['merged', 'closed'].includes(observation?.status)) return null;
   requireThat(validHead(observation?.head), 'Supply the observed PR head.');
@@ -296,7 +368,8 @@ function observePr(story, input, now) {
   const earlier = new Set(reviewing ? previous?.review?.keys : []);
   const fresh = review ? review.keys.filter(key => !seen.has(key) && !earlier.has(key)) : [];
   const newlyBlocked = !reviewing && !['merged', 'closed'].includes(status) && reviewBlocks(review) && (story.phase === 'merge' || !reviewBlocks(previous?.review));
-  if (!newlyBlocked && checksSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
+  const followed = !lesson && status === 'merged' && followMerge(story, observation, now);
+  if (!followed && !newlyBlocked && checksSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
   const priorHead = previous?.head ?? (lesson ? undefined : story.readyHead);
   const newHead = Boolean(priorHead && priorHead !== current.head);
   const reconcileReady = story.phase === 'merge' && !previous && !story.readyHead;
@@ -311,7 +384,8 @@ function observePr(story, input, now) {
   const shown = merge === 'conflicting' ? ' · Merge conflict with main' : merge === 'behind' ? ' · Behind main' : '';
   const stuck = rebase === 'conflicting' && merge !== 'conflicting'
     ? ' · Rebase and merge would conflict: use ' + (safe === 'squash' ? 'Squash and merge' : 'a merge commit') : '';
-  const detail = 'Hawkeye · ' + (newHead ? 'New head · ' : '') + labels[status] + ' · ' + head.slice(0, 12) + listed + shown + stuck + said;
+  const detail = 'Hawkeye · ' + (newHead ? 'New head · ' : '') + labels[status] + ' · ' + head.slice(0, 12) + listed + shown + stuck + said +
+    (followed && runningChecks(story.mergedChecks) ? ' · ' + runningChecks(story.mergedChecks) : '');
   const stored = { ...current, ...(merge ? { merge } : {}), ...(rebase ? { rebase } : {}), ...(safe ? { safe } : {}), ...(kept ? { review: kept } : {}), at: now };
   if (lesson) lesson.observation = stored;
   else story.prObservation = stored;
@@ -819,16 +893,19 @@ function apply(story, input, now, reviewRoundLimit) {
     case 'merged':
       requireThat(story.pr && story.phase !== 'closed', 'There is no open PR to reconcile in this phase.', 409);
       requireThat(story.phase !== 'lessons', 'The merge is already recorded.', 409);
+      if (followable(story.pr)) story.mergedChecks ??= { mergedAt: now, read: false, checks: [] };
+      const followed = runningChecks(story.mergedChecks);
+      const left = followed ? ' ' + followed + '.' : '';
       if (story.phase === 'retro') {
         requireThat(!story.retro.mergedAt, 'The merge is already recorded.', 409);
         story.retro.mergedAt = now;
         const given = string(input.detail, 'merge evidence');
-        story.retro.mergeDetail = given + withdrawQuestions(story, now, question => pullRequestQuestion(question.id));
+        story.retro.mergeDetail = given + withdrawQuestions(story, now, question => pullRequestQuestion(question.id)) + left;
         delete story.blocked;
         return story.retro.mergeDetail;
       }
       const given = string(input.detail, 'merge evidence');
-      const detail = given + withdrawQuestions(story, now, () => true);
+      const detail = given + withdrawQuestions(story, now, () => true) + left;
       if (story.retro?.completedAt) {
         story.retro.mergedAt = now;
         story.phase = 'closed';
@@ -968,7 +1045,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
     },
     watchTargets() {
       return all.all().map(({ state }) => JSON.parse(state)).filter(story =>
-        !story.cleanup && story.phase !== 'closed' && (story.pr || story.phase === 'lessons'));
+        !story.cleanup && ((story.pr && followsChecks(story.mergedChecks)) || (story.phase !== 'closed' && (story.pr || story.phase === 'lessons'))));
     },
     handover(id) {
       identifier(id, 'story ID');
@@ -1069,6 +1146,15 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
             }
             ({ detail, wake, feedback, conflict } = observed);
             lessonWake = observed.url ? observed : undefined;
+          } else if (input.type === 'merged-checks') {
+            detail = observeMerged(story, input, now);
+            if (!detail) {
+              db.exec('COMMIT');
+              return { unchanged: true };
+            }
+          } else if (input.type === 'checks-seen') {
+            requireThat(!story.cleanup, 'Story is awaiting cleanup.', 409);
+            detail = seeChecks(story);
           } else {
             if (story.cleanup && input.type === 'release-worker') {
               requireThat(worker && worker.id === input.assignment, 'Current assignment does not match.', 409);
@@ -1101,7 +1187,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
         if (feedback) event.feedback = true;
         if (conflict) event.conflict = true;
         if (releasedEnd) event.worker = releasedEnd;
-        else if (story.worker || worker) event.worker = story.worker ?? worker;
+        else if (!backgroundEvents.has(input.type) && (story.worker || worker)) event.worker = story.worker ?? worker;
         if (input.type === 'pr-ready' && story.readyHead) event.head = story.readyHead;
         if (input.mode) event.mode = input.mode;
         if (input.reviewMethod) event.reviewMethod = input.reviewMethod;
