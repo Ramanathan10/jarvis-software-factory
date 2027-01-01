@@ -67,7 +67,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
   const held = (story, event) => /^Hold/.test(answered(story, event)) || (story.phase === 'closed' && Boolean(answered(story, event)));
 
   function needs(story, pending) {
-    if (story.phase === 'closed' || !commandLine(story) || releasing(story)) return [];
+    if (story.phase === 'closed' || !commandLine(story)) return [];
     if (waking.has(story.id) || story.jarvis?.turn || story.jarvis?.waking || busy(story.id)) return [];
     if (story.questions.some(question => question.id.startsWith(notice) && !question.answer && !question.withdrawn)) return [];
     const news = pending.filter(event => event.story === story.id && !held(story, event) && (failed.has(event.seq) ||
@@ -106,7 +106,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
       history.slice(at + 1).every(event => owns(story, event));
   }
 
-  const unstaffed = (story, pending) => commandLine(story) && !releasing(story) && workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker && !story.blocked &&
+  const unstaffed = (story, pending) => commandLine(story) && workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker && !story.blocked &&
     !story.cleanup && !waking.has(story.id) && !story.jarvis?.turn && !story.jarvis?.waking && !busy(story.id) &&
     story.questions.every(question => question.answer || question.withdrawn) && !pending.some(event => event.story === story.id && event.type === 'approve');
 
@@ -266,6 +266,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
     waiting(story) {
       let news;
       try {
+        if (commandLine(story) && releasing(story)) return undefined;
         news = unhandled(story, needs(story, service.store.pendingFor(story.id)));
       } catch {
         return undefined;
@@ -282,6 +283,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
         reconcile(story);
       }
       for (const story of service.snapshot()) {
+        if (commandLine(story) && releasing(story)) continue;
         const news = needs(story, pending);
         const intake = ['scout', 'planning'].includes(story.phase) && !news.length && !service.store.history(story.id).some(event => event.type === 'assign-worker');
         const urgent = news.some(event => failed.has(event.seq));
