@@ -18,6 +18,35 @@ export const profileHome = (env = process.env) => env.AI_SDLC_HOME || join(homed
 
 const typeOf = value => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
 
+export const factorySkills = [
+  'adversarial-code-review', 'ai-sdlc', 'ai-sdlc-setup', 'before-and-after', 'diagram-design', 'explainer', 'greploop',
+  'grill-me', 'jarvis', 'learnings', 'ponytail', 'pull-request', 'self-improvement',
+];
+const replaceablePhases = ['planInterview', 'testFirst', 'implementation', 'review', 'beforeAndAfter', 'diagram'];
+const skillName = /^[a-z0-9][\w.-]*$/i;
+
+function replacementProblem(phase, name, skills) {
+  if (!replaceablePhases.includes(phase)) return 'that phase cannot be replaced';
+  if (typeof name !== 'string' || !skillName.test(name)) return 'it is not a skill folder name';
+  if (factorySkills.includes(name.toLowerCase())) return 'it is a factory skill';
+  if (!skills) return 'it was not looked up without a harness';
+  return existsSync(join(skills, name, 'SKILL.md')) ? null : `it is not installed in ${skills}`;
+}
+
+function replacementSkills(machine, repoProfile, env, harness) {
+  const declared = section => (typeOf(section?.replacementSkills) === 'object' ? section.replacementSkills : {});
+  const skills = harness?.skillsFolder?.(env);
+  const replacements = {};
+  const warnings = [];
+  for (const [phase, name] of Object.entries({ ...declared(machine), ...declared(repoProfile) })) {
+    if (name === null) continue;
+    const problem = replacementProblem(phase, name, skills);
+    if (problem) warnings.push(`The replacement skill ${JSON.stringify(name)} for ${phase} is not used, because ${problem}. The default is used.`);
+    else replacements[phase] = { skill: name, path: join(skills, name, 'SKILL.md') };
+  }
+  return { replacements, warnings };
+}
+
 export function validate(value, rules, at = 'profile') {
   if (rules.enum) return rules.enum.includes(value) ? [] : [`${at} must be one of ${JSON.stringify(rules.enum)}`];
   const types = [rules.type ?? []].flat();
@@ -341,7 +370,8 @@ export function check(repo = '.', env = process.env, found = findCommandCenter()
   const tiers = { ...phaseTiers, ...machine?.phaseTiers };
   const open = unanswered(machine, repoProfile);
   const asks = [...open.map(entry => unansweredWarning(entry, machine)), machine && modelWarning(machine.models, tiers, harness)].filter(Boolean);
-  const notes = [machine && permissionWarning(permissionsOf(machine), harness)].filter(Boolean);
+  const { replacements, warnings: unused } = replacementSkills(machine, repoProfile, env, harness);
+  const notes = [machine && permissionWarning(permissionsOf(machine), harness), ...unused].filter(Boolean);
   warnings.push(...asks, ...notes, ...staleTrackerWarnings(repoProfile?.readiness, slug));
 
   return {
@@ -361,6 +391,7 @@ export function check(repo = '.', env = process.env, found = findCommandCenter()
     workerPermissions: permissionsOf(machine),
     models: machine?.models ?? {},
     phaseTiers: tiers,
+    replacements,
     commandCenter: machine && !centerProblem
       ? { path: centerPath, ...Object.fromEntries(Object.entries(commandCenterFiles).map(([name, file]) => [name, join(centerPath, file)])) }
       : null,
@@ -397,8 +428,8 @@ export function answers(repo = '.', env = process.env) {
       })),
     ].sort((a, b) => a.question - b.question);
   };
-  const machineRows = rows('machine', machine, [[7, 'Models', 'phaseTiers', {}], [8, 'Missing components', 'declinedComponents', []]], `Machine profile at ${machinePath}`);
-  const repositoryRows = rows('repository', repoProfile, [[2, 'Missing tools', null, null], [7, 'Sharing limit', 'crossModelReviewAuthorized', null]], `repos.${slug}`);
+  const machineRows = rows('machine', machine, [[7, 'Models', 'phaseTiers', {}], [8, 'Missing components', 'declinedComponents', []], [9, 'Replacement skills', 'replacementSkills', {}]], `Machine profile at ${machinePath}`);
+  const repositoryRows = rows('repository', repoProfile, [[2, 'Missing tools', null, null], [7, 'Sharing limit', 'crossModelReviewAuthorized', null], [14, 'Replacement skills', 'replacementSkills', {}]], `repos.${slug}`);
   return { profile: machinePath, slug, problems, machine: machineRows, repository: repositoryRows };
 }
 
