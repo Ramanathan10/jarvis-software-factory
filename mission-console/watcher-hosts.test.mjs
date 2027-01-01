@@ -746,3 +746,57 @@ test('REPLY-33: the Azure DevOps owner is read with az account show', async () =
   await reader('readAzurePr')(ORG_URL, undefined, [], { run, owed: [owedThread('9')] });
   assert.deepEqual(asked, [['az', ['account', 'show', '-o', 'json']]]);
 });
+
+test('REPLY-33: a poll hands the reader the replies the story owes, so a reply it finds clears the debt', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'owed-poll-'));
+  const store = openStore(join(directory, 'stories.db'));
+  t.after(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const record = toCi(store, 'owedpoll', ORG_URL);
+  const asked = replyAt(1, 'dev@example.com', 10);
+  let comments = [asked];
+  const readPr = (url, signal, posted, options) => {
+    const stub = azStub({ threads: [fileThread(5, comments)] });
+    const run = async (file, args) => args[0] === 'account' ? { stdout: JSON.stringify({ user: { name: 'owner@example.com' } }) } : stub.run(file, args);
+    return reader('readAzurePr')(url, signal, posted, { ...options, run });
+  };
+  const poll = () => watcher.watchOnce(store, { readPr, warn: message => assert.fail(message) });
+  const owedNow = () => (store.handover('owedpoll').story.prOwed ?? []).map(item => item.thread);
+  await poll();
+  record('pr-review-start', { detail: 'One thread.' });
+  record('return-to-build', { detail: 'Rename it.', threads: [{ author: 'dev@example.com', path: '/src/a.mjs', line: 1, comment: 'Reply', outcome: 'to-build', thread: '5' }] });
+  for (const detail of ['Green.', 'Gates.', 'Mutation.']) record('handoff', { detail, command: 'node --test' });
+  record('handoff', { detail: 'Reviewed.' });
+  record('pr-opened', { url: ORG_URL });
+  await poll();
+  assert.deepEqual(owedNow(), ['5']);
+  comments = [asked, replyAt(2, 'owner@example.com', 30)];
+  await poll();
+  assert.deepEqual(owedNow(), []);
+});
+
+test('a pull request observed as merged is not read again, while one with any other status is', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'merged-skip-'));
+  const store = openStore(join(directory, 'stories.db'));
+  t.after(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  toCi(store, 'mergedskip', ORG_URL);
+  let status = 'passed';
+  let reads = 0;
+  const readPr = async () => {
+    reads += 1;
+    return { head: HEAD, status, failedCount: 0, failures: [] };
+  };
+  const poll = () => watcher.watchOnce(store, { readPr, warn: message => assert.fail(message) });
+  await poll();
+  status = 'merged';
+  await poll();
+  assert.equal(reads, 2);
+  assert.equal(store.handover('mergedskip').story.prObservation.status, 'merged');
+  await poll();
+  assert.equal(reads, 2);
+});

@@ -364,7 +364,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
     let revision = story.revision;
     const targets = story.phase === 'lessons'
       ? story.retro.lessonPrs.map(item => ({ url: item.url, posted: item.posted ?? [], lesson: true }))
-      : [{ url: story.pr, posted: story.prPosted ?? [], owed: story.prOwed, skip: story.prObservation?.status === 'merged' }];
+      : [{ url: story.pr, posted: story.prPosted, owed: story.prOwed, skip: story.prObservation?.status === 'merged' }];
     for (const target of targets) {
       if (signal?.aborted) break;
       const found = pullRequestUrl(target.url);
@@ -372,7 +372,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
       try {
         const event = fitReview({
           key: randomUUID(), type: 'pr-observed', story: story.id, revision,
-          url: target.url, observation: await readPr(target.url, signal, target.posted, { owed: target.owed ?? [] }),
+          url: target.url, observation: await readPr(target.url, signal, target.posted, { owed: target.owed }),
         });
         const { observation } = event;
         if (signal?.aborted) break;
