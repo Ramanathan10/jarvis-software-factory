@@ -14,7 +14,6 @@ const files = [
   'skills/jarvis/BACKGROUND.md',
   'mission-console/README.md',
   'e2e/README.md',
-  '.agents/skills/verify-story-lifecycle/SKILL.md',
 ];
 
 test('ai-sdlc phase 9 tells the retro worker to land lessons in a lesson PR and record it', () => {

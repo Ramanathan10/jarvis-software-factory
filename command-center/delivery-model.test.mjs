@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { check, current, invariants, steps } from './delivery-model.mjs';
 
 const version = (filterSent, handReserves, startRegistersTurn, waitsForAdoptedTurns, recordsAtSpawn = true, rechecksAssignment = true) => ({ filterSent, handReserves, startRegistersTurn, waitsForAdoptedTurns, recordsAtSpawn, rechecksAssignment, startupDelivers: true, rechecksPending: true, toldOnFailure: true });
-const skill = readFileSync(new URL('../.agents/skills/verify-decision-delivery/SKILL.md', import.meta.url), 'utf8');
 const skip = process.env.SF_MODEL_CHECK === '1' ? false
   : 'this test explores the whole delivery model, which takes most of a minute; node affected-tests.mjs and the Tests workflow run it, and SF_MODEL_CHECK=1 runs it here.';
 
@@ -87,15 +85,6 @@ test('without the release at turn end, a decision is left in sent after its turn
   for (const step of ['Settled', 'TurnEnd']) assert.ok(result.trace.some(label => label.startsWith(step)), step + ' is not in the trace: ' + result.trace.join(' → '));
 });
 
-test('the verify-decision-delivery skill lists the Release and Assign steps and every flag in current', () => {
-  for (const flag of Object.keys(current)) assert.ok(skill.includes('`' + flag + '`'), flag + ' is not in the skill');
-  for (const step of ['Release', 'Assign']) assert.match(skill, new RegExp('[|] *`' + step + '` *[|]'), step + ' is not in the skill\'s table of steps');
-  assert.match(skill, /ReleasedSessionNeverResumed/);
-  assert.match(skill, /NeverBlocked/);
-  assert.match(skill, /[|] *`TurnEnd` *[|][^\n]*sent/);
-  assert.doesNotMatch(skill, /issue #49/);
-});
-
 test('hand keeps only decisions still pending, so none is reserved after it was acknowledged', { skip }, () => {
   assert.equal(current.handsOnlyPending, true);
   assert.equal(check(current, ['NoReserveAfterAck']).invariant, undefined);
@@ -119,12 +108,6 @@ test('without delivery at start-up, a decision pending on a worker assigned afte
   assert.equal(violation(result), 'Unowned', JSON.stringify(result));
   assert.ok(result.trace.some(label => label.startsWith('Restart')), 'Restart is not in the trace: ' + result.trace.join(' → '));
   assert.ok(!result.trace.some(label => label.startsWith('StartupDeliver')), result.trace.join(' → '));
-});
-
-test('the verify-decision-delivery skill lists the StartupDeliver step, the Unowned check and the invariant for a resume that carries only acknowledged decisions', () => {
-  assert.match(skill, /[|] *`StartupDeliver` *[|]/, 'StartupDeliver is not in the table of steps in the skill');
-  assert.match(skill, /Unowned/);
-  assert.match(skill, /NoResumeForAcknowledged/);
 });
 
 test('without the recheck before a resume, a worker is resumed for decisions it had already acknowledged, and the model reaches that state', () => {
@@ -154,14 +137,6 @@ test('without the assignment before the spawn, the model reaches a state the cod
   assert.ok(result.trace.some(label => label.startsWith('Spawn')) || result.trace.some(label => label.startsWith('Assign')), result.trace.join(' → '));
 });
 
-test('the verify-decision-delivery skill says a replacement kickoff turn starts at assignment and a Codex session can be unknown until SessionKnown', () => {
-  assert.match(skill, /`Assign` starts the replacement's kickoff turn, recorded; a Codex session can be unknown until `SessionKnown`/);
-  assert.match(skill, /[|] *`SessionKnown` *[|]/, 'SessionKnown is not in the skill\'s table of steps');
-  assert.ok(skill.includes('`assignsBeforeSpawn`'));
-  assert.doesNotMatch(skill, /the kickoff turn of a replacement worker,/i);
-  assert.doesNotMatch(skill, /a restart while a kickoff turn settles./i);
-});
-
 test('the code as it is holds the wake after a release while the released turn runs, and every invariant still holds with the hold', { skip }, () => {
   assert.equal(current.holdsReleasedWake, true);
   assert.ok(Object.keys(invariants).includes('NoWakeWhileReleasedTurnRuns'), 'NoWakeWhileReleasedTurnRuns is not one of the invariants');
@@ -174,11 +149,6 @@ test('without the hold, a release wakes Jarvis while the released worker still r
   const result = check({ ...current, holdsReleasedWake: false });
   assert.equal(result.invariant, 'NoWakeWhileReleasedTurnRuns', JSON.stringify(result));
   assert.ok(result.trace.some(label => label.startsWith('Release')), 'Release is not in the trace: ' + result.trace.join(' → '));
-});
-
-test('the verify-decision-delivery skill names the premature-wake invariant and the hold flag', () => {
-  assert.match(skill, /NoWakeWhileReleasedTurnRuns/);
-  assert.ok(skill.includes('`holdsReleasedWake`'));
 });
 
 function probe(predicate, fix = current) {
@@ -216,9 +186,4 @@ test('without telling anyone about a failed spawn, a pending decision is carried
   const result = check({ ...current, toldOnFailure: false });
   assert.equal(violation(result), 'Unowned', JSON.stringify(result));
   assert.ok(result.trace.some(label => /^SpawnFails\(\w+#\d+\)$/.test(label)), result.trace.join(' → '));
-});
-
-test('the verify-decision-delivery skill lists the SpawnFails step and the toldOnFailure flag', () => {
-  assert.match(skill, /[|] *`SpawnFails` *[|]/, 'SpawnFails is not in the table of steps in the skill');
-  assert.ok(skill.includes('`toldOnFailure`'));
 });

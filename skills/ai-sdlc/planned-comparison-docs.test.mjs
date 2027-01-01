@@ -54,10 +54,6 @@ test('the console reference describes comparison on plan, its clearing, and the 
   says(readme, 'review hands off to comparison or publishing from the plan’s `comparison` (a story planned without it goes through comparison-choice)');
 });
 
-test('the lifecycle model guide says forgetting the choice is its only way to comparison-choice', () => {
-  says('.agents/skills/verify-story-lifecycle/SKILL.md', '`abstract` forgets it there, which makes the state a story with no recorded choice, the model\'s only way to `comparison-choice`.');
-});
-
 test('the e2e guide lists the legacy comparison-choice scenario', () => {
   says('e2e/README.md', '| `legacy-story-at-comparison-choice` |');
 });

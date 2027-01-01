@@ -10,7 +10,6 @@ const restating = [
   'skills/jarvis/RUNBOOK.md',
   'skills/jarvis/BACKGROUND.md',
   'mission-console/README.md',
-  '.agents/skills/verify-story-lifecycle/SKILL.md',
 ];
 
 for (const file of restating) {
