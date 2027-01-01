@@ -6,6 +6,8 @@ import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { branchPatternProblem, check, componentSeverity, components, detect, findCommandCenter, nextSteps, onPath, phaseTiers, validate } from './preflight.mjs';
+import * as preflightExports from './preflight.mjs';
+import { folders, harnesses, row } from '../../../adapters/harnesses.mjs';
 
 const asset = name => JSON.parse(readFileSync(fileURLToPath(new URL(`../assets/${name}`, import.meta.url)), 'utf8'));
 const checkout = findCommandCenter();
@@ -332,8 +334,8 @@ test('answers lists every machine and repository question with its current answe
   assert.equal(json.profile, join(env.AI_SDLC_HOME, 'profile.json'));
   assert.equal(json.slug, 'acme/widgets');
   assert.deepEqual(Object.keys(json.machine[0]).sort(), ['answered', 'field', 'name', 'question', 'value']);
-  assert.deepEqual([...new Set(json.machine.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.deepEqual([...new Set(json.repository.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual([...new Set(json.machine.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual([...new Set(json.repository.map(row => row.question))].sort((x, y) => x - y), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   assert.deepEqual(rowOf(json.machine, 'ownerName'), { question: 1, name: 'Name', field: 'ownerName', answered: true, value: 'Sam' });
   assert.deepEqual(rowOf(json.machine, 'reviewRoundLimit'), { question: 4, name: 'Review round limit', field: 'reviewRoundLimit', answered: true, value: 3 });
   assert.deepEqual(rowOf(json.machine, 'models').value, { 'claude-code': { deep: 'opus', standard: null } });
@@ -1109,12 +1111,12 @@ const movedFields = [['sharedResources', 'Shared resources', 12], ['defaultVerif
 const without = (object, ...keys) => Object.fromEntries(Object.entries(object).filter(([name]) => !keys.includes(name)));
 const movedRepo = without(completeRepo, 'sharedResources', 'defaultVerificationEnvironment');
 
-test('PROFQ-1 criterion 1: the machine questions are 1 to 7 and Missing components is 8, the repository questions 1 to 13', t => {
+test('PROFQ-1 criterion 1: the machine questions are 1 to 9 with Missing components at 8, the repository questions 1 to 14', t => {
   const { repo, env } = workspace(t, { machineProfile: completeMachine, repoEntry: completeRepo });
   const { json } = run('answers', repo, env);
   assert.deepEqual(json.machine.map(row => [row.question, row.field]), [
     [1, 'ownerName'], [2, 'crossModelReviewAuthorized'], [3, 'implementationLevel'], [4, 'reviewRoundLimit'],
-    [5, 'beforeAndAfter'], [6, 'architectureDiagram'], [7, 'models'], [7, 'phaseTiers'], [8, 'declinedComponents'],
+    [5, 'beforeAndAfter'], [6, 'architectureDiagram'], [7, 'models'], [7, 'phaseTiers'], [8, 'declinedComponents'], [9, 'replacementSkills'],
   ]);
   assert.deepEqual(rowOf(json.repository, 'sharedResources'), { question: 12, name: 'Shared resources', field: 'sharedResources', answered: true, value: [] });
   assert.deepEqual(rowOf(json.repository, 'defaultVerificationEnvironment'), { question: 13, name: 'Verification environment', field: 'defaultVerificationEnvironment', answered: true, value: 'localhost' });
@@ -1230,4 +1232,219 @@ test('PROFQ-1 criterion 4: answers prints a free-text ask as saved', t => {
   assert.equal(rowOf(json.machine, 'ownerName').value, 'ask');
   assert.equal(rowOf(json.repository, 'defaultVerificationEnvironment').value, 'ask');
   assert.equal(rowOf(json.repository, 'specDir').value, 'ask');
+});
+
+const userFolders = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+
+function skillsWorkspace(t, { mine, repos, harness = 'claude-code', installed = [] } = {}) {
+  const space = workspace(t, {
+    machineProfile: mine === undefined ? machine : { ...machine, replacementSkills: mine },
+    repoEntry: repos === undefined ? repoProfile({}) : { ...repoProfile({}), replacementSkills: repos },
+  });
+  const user = join(space.repo, '..', 'user');
+  mkdirSync(user);
+  const restore = () => {
+    for (const [name, value] of Object.entries(userFolders)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  t.after(restore);
+  Object.assign(process.env, { HOME: user, USERPROFILE: user });
+  const env = { ...space.env, HOME: user, USERPROFILE: user, CLAUDE_CONFIG_DIR: join(user, 'claude-config') };
+  delete env.CODEX_HOME;
+  const skills = folders(row(harness), user, env).skills;
+  for (const name of installed) {
+    mkdirSync(join(skills, name), { recursive: true });
+    writeFileSync(join(skills, name, 'SKILL.md'), '# ' + name);
+  }
+  const run = (asked = harness) => check(space.repo, env, checkout, asked === null ? null : row(asked));
+  const entry = name => ({ skill: name, path: join(skills, name, 'SKILL.md') });
+  return { ...space, env, skills, run, entry };
+}
+
+const warningsAdded = (t, result, options = {}) => {
+  const before = skillsWorkspace(t, { ...options, mine: undefined, repos: undefined }).run(options.asked);
+  assert.deepEqual(result.nextSteps, before.nextSteps, 'a replacement warning asks for nothing to be installed');
+  return result.warnings.filter(warning => !before.warnings.includes(warning));
+};
+
+const phaseKeys = ['planInterview', 'testFirst', 'implementation', 'review', 'beforeAndAfter', 'diagram'];
+
+test('SKILLS-29 criterion 1: with nothing declared, check returns no replacements', t => {
+  for (const mine of [undefined, {}, { review: null }]) {
+    const space = skillsWorkspace(t, { mine });
+    const result = space.run();
+    assert.deepEqual(result.replacements, {}, JSON.stringify(mine));
+    assert.deepEqual(warningsAdded(t, result), []);
+  }
+});
+
+for (const harness of Object.values(harnesses).map(entry => entry.id)) {
+  test(`SKILLS-29 criterion 2: an installed machine declaration is found in the ${harness} skills folder`, t => {
+    const mine = Object.fromEntries(phaseKeys.map(key => [key, 'My_' + key + '.v2']));
+    const space = skillsWorkspace(t, { mine, harness, installed: Object.values(mine) });
+    const result = space.run();
+    assert.deepEqual(result.problems, []);
+    assert.deepEqual(result.replacements, Object.fromEntries(phaseKeys.map(key => [key, space.entry(mine[key])])));
+    assert.deepEqual(warningsAdded(t, result, { harness }), []);
+  });
+}
+
+test('SKILLS-29 criterion 2: the check command run with a harness reports the replacement under CLAUDE_CONFIG_DIR', t => {
+  const space = skillsWorkspace(t, { mine: { review: 'my-review' }, installed: ['my-review'] });
+  assert.equal(space.skills, join(space.env.CLAUDE_CONFIG_DIR, 'skills'));
+  const ran = spawnSync(process.execPath, [script, 'check', space.repo, 'Claude Code'], { env: space.env, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(ran.stdout).replacements, { review: space.entry('my-review') });
+});
+
+test('SKILLS-29 criterion 3: the repository wins phase by phase, and null or a bad value there gives the factory default', t => {
+  const space = skillsWorkspace(t, {
+    mine: { planInterview: 'mine-plan', testFirst: 'mine-test', implementation: 'mine-build', review: 'mine-review', diagram: 'mine-draw' },
+    repos: { testFirst: 'team-test', implementation: null, review: 'not-installed', diagram: 'a/b', beforeAndAfter: 'team-shots' },
+    installed: ['mine-plan', 'mine-test', 'mine-build', 'mine-review', 'mine-draw', 'team-test', 'team-shots'],
+  });
+  const result = space.run();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.replacements, { planInterview: space.entry('mine-plan'), testFirst: space.entry('team-test'), beforeAndAfter: space.entry('team-shots') });
+  const added = warningsAdded(t, result);
+  assert.equal(added.length, 2, added.join('\n'));
+  assert.ok(added.some(warning => warning.includes('review') && warning.includes('not-installed')), added.join('\n'));
+  assert.ok(added.some(warning => warning.includes('diagram') && warning.includes('a/b')), added.join('\n'));
+});
+
+const refused = [
+  ['a skill that is not installed', 'implementation', 'absent-skill'],
+  ['a folder without SKILL.md', 'implementation', 'hollow'],
+  ['a SKILL.md that is a folder', 'implementation', 'folder-doc'],
+  ['a SKILL.md that links to a folder', 'implementation', 'linked-folder-doc'],
+  ['a factory skill', 'implementation', 'grill-me'],
+  ['a factory skill in another case', 'implementation', 'Grill-Me'],
+  ['a path', 'implementation', 'nested/skill'],
+  ['a single dot', 'implementation', '.'],
+  ['two dots', 'implementation', '..'],
+  ['a wildcard', 'implementation', '*'],
+  ['a name that starts with a hyphen', 'implementation', '-lead'],
+  ['an empty value', 'implementation', ''],
+  ['a number', 'implementation', 42],
+  ['an unknown phase', 'publishing', 'my-skill'],
+  ['an unknown phase named like an object member', 'constructor', 'my-skill'],
+];
+
+for (const [what, phase, value] of refused) {
+  for (const scope of ['machine', 'repository']) {
+    test(`SKILLS-29 criterion 4: ${what} in the ${scope} map gets one warning and the default`, t => {
+      const declared = { [phase]: value };
+      const space = skillsWorkspace(t, {
+        [scope === 'machine' ? 'mine' : 'repos']: declared,
+        installed: ['grill-me', 'nested/skill', '-lead', 'my-skill'],
+      });
+      mkdirSync(join(space.skills, 'hollow'), { recursive: true });
+      mkdirSync(join(space.skills, 'folder-doc', 'SKILL.md'), { recursive: true });
+      mkdirSync(join(space.skills, 'linked-folder-doc'), { recursive: true });
+      symlinkSync(join(space.skills, 'hollow'), join(space.skills, 'linked-folder-doc', 'SKILL.md'), 'junction');
+      writeFileSync(join(space.skills, 'SKILL.md'), 'not a skill');
+      writeFileSync(join(space.skills, '..', 'SKILL.md'), 'not a skill');
+      const result = space.run();
+      assert.equal(result.ok, true);
+      assert.deepEqual(result.replacements, {});
+      const added = warningsAdded(t, result);
+      assert.equal(added.length, 1, added.join('\n'));
+      assert.ok(added[0].includes(phase), added[0]);
+      assert.ok(added[0].includes(String(value)), added[0]);
+      assert.match(added[0], /default/i);
+    });
+  }
+}
+
+test('SKILLS-29 criterion 2: a SKILL.md that links to a file is accepted', t => {
+  const space = skillsWorkspace(t, { mine: { review: 'linked-skill' } });
+  const target = join(space.repo, '..', 'shared-skill.md');
+  writeFileSync(target, '# linked-skill');
+  mkdirSync(join(space.skills, 'linked-skill'), { recursive: true });
+  try {
+    symlinkSync(target, join(space.skills, 'linked-skill', 'SKILL.md'), 'file');
+  } catch (error) {
+    if (error.code !== 'EPERM') throw error;
+    return t.skip('the OS refuses to create file symlinks');
+  }
+  const result = space.run();
+  assert.deepEqual(result.replacements, { review: space.entry('linked-skill') });
+  assert.deepEqual(warningsAdded(t, result), []);
+});
+
+test('SKILLS-29 criterion 4: a skill name the file system cannot look up gets one warning and the default, not a failed check', t => {
+  const long = 'x'.repeat(40000);
+  const space = skillsWorkspace(t, { mine: { implementation: long, review: 'my-review' }, installed: ['my-review'] });
+  const result = space.run();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.replacements, { review: space.entry('my-review') });
+  const added = warningsAdded(t, result);
+  assert.equal(added.length, 1);
+  assert.ok(added[0].includes('implementation'));
+  assert.ok(added[0].includes(long));
+  assert.match(added[0], /default is used/i);
+});
+
+test('SKILLS-29 criterion 4: without a harness argument each declaration warns that it was not looked up', t => {
+  const space = skillsWorkspace(t, { mine: { review: 'my-review', diagram: 'my-draw' }, installed: ['my-review', 'my-draw'] });
+  const result = space.run(null);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.replacements, {});
+  const added = warningsAdded(t, result, { asked: null });
+  assert.equal(added.length, 2, added.join('\n'));
+  for (const [phase, name] of [['review', 'my-review'], ['diagram', 'my-draw']]) {
+    assert.ok(added.some(warning => warning.includes(phase) && warning.includes(name) && /harness/i.test(warning) && /default/i.test(warning)), added.join('\n'));
+  }
+});
+
+test('SKILLS-29: a harness row from an older Command Center, with no skills folder, does not fail the check', t => {
+  const older = { ...row('claude-code'), skillsFolder: undefined };
+  const bare = skillsWorkspace(t);
+  const nothing = check(bare.repo, bare.env, checkout, older);
+  assert.deepEqual([nothing.ok, nothing.problems, nothing.replacements], [true, [], {}]);
+  const space = skillsWorkspace(t, { mine: { review: 'my-review' }, installed: ['my-review'] });
+  const result = check(space.repo, space.env, checkout, older);
+  assert.deepEqual([result.ok, result.problems, result.replacements], [true, [], {}]);
+  const added = result.warnings.filter(warning => !nothing.warnings.includes(warning));
+  assert.equal(added.length, 1, added.join('\n'));
+  assert.match(added[0], /review.*older Command Center.*default/i);
+  assert.doesNotMatch(added[0], /without a harness/);
+});
+
+test('SKILLS-29 criterion 5: replacementSkills that is a string or an array fails the check', t => {
+  for (const bad of ['my-review', ['my-review']]) {
+    for (const scope of ['mine', 'repos']) {
+      const result = skillsWorkspace(t, { [scope]: bad }).run();
+      assert.equal(result.ok, false);
+      assert.match(result.problems.join('\n'), /replacementSkills must be (an )?object/);
+    }
+  }
+});
+
+test('SKILLS-29: the schema takes any entry in replacementSkills, and the example profile shows the field', () => {
+  const odd = { publishing: 'x', review: 42, diagram: '*', testFirst: null };
+  assert.deepEqual(validate({ ...machine, replacementSkills: odd, repos: { 'acme/widgets': { gates: {}, replacementSkills: odd } } }, asset('profile.schema.json')), []);
+  const example = asset('profile.example.json');
+  assert.ok('replacementSkills' in example || Object.values(example.repos ?? {}).some(entry => 'replacementSkills' in entry));
+});
+
+test('SKILLS-29 criterion 6: factorySkills lists the skills the repository ships', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const shipped = readdirSync(root).filter(name => existsSync(join(root, name, 'SKILL.md')));
+  assert.deepEqual([...(preflightExports.factorySkills ?? [])].sort(), shipped.sort());
+});
+
+test('SKILLS-29 criterion 7: answers shows the replacement rows and never counts them as unanswered', t => {
+  const unset = workspace(t, { machineProfile: completeMachine, repoEntry: completeRepo });
+  const saved = workspace(t, {
+    machineProfile: { ...completeMachine, replacementSkills: { review: 'my-review' } },
+    repoEntry: { ...completeRepo, replacementSkills: { review: null } },
+  });
+  for (const [space, mine, theirs] of [[unset, {}, {}], [saved, { review: 'my-review' }, { review: null }]]) {
+    const { json } = run('answers', space.repo, space.env);
+    assert.deepEqual(rowOf(json.machine, 'replacementSkills'), { question: 9, name: 'Replacement skills', field: 'replacementSkills', answered: true, value: mine });
+    assert.deepEqual(rowOf(json.repository, 'replacementSkills'), { question: 14, name: 'Replacement skills', field: 'replacementSkills', answered: true, value: theirs });
+    assert.deepEqual(check(space.repo, space.env).unanswered.filter(entry => entry.field === 'replacementSkills'), []);
+  }
 });

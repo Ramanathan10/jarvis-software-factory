@@ -40,8 +40,8 @@ const completeRepo = () => ({
 });
 
 const notAskedMachine = ['schemaVersion', 'commandCenterPath', 'phaseTiers', 'adapters', 'repos', 'declinedComponents',
-  'workerPermissions', 'sharedResources', 'defaultVerificationEnvironment'];
-const notAskedRepo = ['schemaVersion', 'crossModelReviewAuthorized'];
+  'workerPermissions', 'sharedResources', 'defaultVerificationEnvironment', 'replacementSkills'];
+const notAskedRepo = ['schemaVersion', 'crossModelReviewAuthorized', 'replacementSkills'];
 
 function workspace(t, machineProfile, repoEntry) {
   const dir = mkdtempSync(join(tmpdir(), 'ai-sdlc-models-'));
@@ -181,6 +181,8 @@ test('each gate is its own question, and a gate declined as null counts as answe
 test('every profile field is either asked by setup or marked as not asked', t => {
   const schema = asset('profile.schema.json');
   const repoSchema = schema.properties.repos.additionalProperties;
+  for (const field of notAskedMachine) assert.ok(field in schema.properties, `machine field ${field} is marked as not asked but is not in the schema`);
+  for (const field of notAskedRepo) assert.ok(field in repoSchema.properties, `repository field ${field} is marked as not asked but is not in the schema`);
   const asked = [];
   for (const field of Object.keys(schema.properties).filter(field => !notAskedMachine.includes(field))) {
     asked.push(['machine', field, without(completeMachine(), field), completeRepo()]);
