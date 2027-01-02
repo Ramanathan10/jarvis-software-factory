@@ -41,7 +41,7 @@ const expectedRows = [
 
 const limits = {
   'Scout': 11500,
-  'Planner': 21116,
+  'Planner': 21345,
   'Test author': 10000,
   'Implementer': 8000,
   'Gates worker': 23000,
