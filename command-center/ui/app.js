@@ -377,7 +377,6 @@ function renderStats() {
 }
 
 let announced = null;
-// Decisions and failed checks are separate notifications with separate tags, so neither hides or replaces the other.
 function announce(waiting) {
   const decisions = waiting.filter(waitingOnYou).map(story => {
     const questions = openQuestions(story);
