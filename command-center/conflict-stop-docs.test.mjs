@@ -10,8 +10,15 @@ test('the runbook states when the Command Center stops a worker for a conflict a
   const runbook = 'skills/jarvis/RUNBOOK.md';
   says(runbook, "The Command Center stops a running worker turn when its story's pull request starts conflicting in `ci`, `merge`, `publishing` or `pr-review`, then wakes Jarvis.");
   says(runbook, "Before the return from `pr-review`, withdraw each open `pr-` question with the detail `Merge conflict: asked again after the rebuild.`, omit `seen`, and quote each answer not yet acted on in the return's `detail`. Withdraw any other open question the stopped worker asked.");
-  says(runbook, 'In that return, also send `threads` with one `to-build` entry, with `thread` (the review thread id from the question prompt), for each answer not yet acted on that asks for a fix, including conversation comments without a thread id, so the publisher replies to them; with none, send no `threads`.');
+  says(runbook, 'In that return, also send `threads` with one `to-build` entry for each answer not yet acted on that asks for a fix, including conversation comments without a thread id, so the publisher replies to them; with none, send no `threads`.');
+  says(runbook, 'Fill each entry as PR review step 8 of the `pull-request` skill says (`author`, `comment`, `outcome`, `path`, `line` and `thread`).');
+  says(runbook, "Take `thread` from the question prompt; when an older prompt lacks it, take it from the round's summary `document` artifact, or from the start of the `key` of the `prObservation.review.items` entry whose `url` is that thread's link, and never guess.");
+  says(runbook, "When a thread's id cannot be found, send its entry without `path`, `line` and `thread`, start its `comment` with the thread's link, or its file and line when there is no link, and say in the return's `detail` that the publisher replies in that thread and resolves it.");
   says(runbook, "After a stopped turn, the return's `detail` also says: abort any unfinished merge or rebase and check for uncommitted changes and a leftover git lock first.");
+});
+
+test('PR review puts the thread id in every question prompt about review threads', () => {
+  says('skills/pull-request/SKILL.md', "Every prompt about review threads gives each thread's thread id (`PRRT_...` on GitHub, the number on Azure DevOps), grouped or not. A grouped question's prompt also lists the author and link of every thread it covers");
 });
 
 for (const file of ['skills/jarvis/BACKGROUND.md', 'skills/jarvis/SKILL.md']) {
