@@ -712,7 +712,7 @@ function apply(story, input, now, reviewRoundLimit) {
       return 'Retro started.';
     case 'pr-review-start':
       requireThat(['ci', 'merge'].includes(story.phase) && story.pr, 'Start PR review while the pull request is open.', 409);
-      story.prReview = { returnPhase: 'ci', startedAt: now, detail: string(input.detail, 'review feedback'), keys: story.feedbackKeys ?? [] };
+      story.prReview = { returnPhase: 'ci', startedAt: now, detail: string(input.detail, 'review feedback'), keys: story.feedbackKeys };
       delete story.feedbackKeys;
       delete story.readyHead;
       delete story.conflictFresh;

@@ -2480,6 +2480,9 @@ async function running(t, phase, options) {
   const { port } = await rig.open({ launch: crew.launch });
   const started = requestStart('tl-1', 'You are the watcher for tl-1.', port);
   await until('the worker turn', () => rig.story().worker?.turn);
+  // A slow start leaves publishing and pr-review unstaffed long enough to wake Jarvis with no news, and that open turn holds back the next wake.
+  for (const entry of rig.jarvis) entry.end(0);
+  await until('no Jarvis turn', () => !rig.story().jarvis?.turn);
   return { rig, write, crew, port, started };
 }
 
@@ -2488,13 +2491,15 @@ for (const phase of ['ci', 'publishing', 'pr-review']) {
     const { rig, write, crew, port, started } = await running(t, phase);
     await started;
     const [first] = crew.turns;
+    const earlier = rig.jarvisTurns();
     const seen = write('pr-observed', merged('conflicting'));
     await until('the worker to be stopped', () => first.stops.length);
     assert.equal(first.stops[0].worker, undefined, 'released before the stop');
     assert.equal(releases(rig).length, 1);
     assert.equal(releases(rig)[0].detail, 'The pull request conflicts with main, so the Command Center stopped this worker turn.');
-    await until('Jarvis to be woken', () => rig.jarvis.length);
-    assert.ok(rig.jarvis[0].input.prompt.includes(String(seen.seq)), 'the kickoff carries the conflict');
+    // After a no-news turn, Jarvis is resumed by message instead of launched.
+    const woken = await until('Jarvis to be woken', () => [...rig.jarvis, ...rig.jarvisMessages()][earlier]);
+    assert.ok(woken.input.prompt.includes(String(seen.seq)), 'the kickoff carries the conflict');
     write('return-to-build', { detail: 'Merge conflict with main: merge origin/main and resolve the conflict.' });
     const next = requestStart('tl-1', 'You are the implementer for tl-1.', port);
     await pause(QUIET_MS);
@@ -2717,6 +2722,17 @@ test('a later observation without a conflict on the same head does not stop the 
   const { coordinator, stops } = halting(rig);
   coordinator.check();
   assert.deepEqual(stops, []);
+});
+
+// The store refuses a phase change while a worker is assigned, so only a stand-in snapshot can show merge with a running turn.
+test('a conflict in merge stops the running worker turn', t => {
+  const { rig, write } = openedStory(t);
+  assignedTurn(rig, write);
+  write('pr-observed', merged('conflicting'));
+  const service = { ...rig.recorder, snapshot: () => rig.recorder.snapshot().map(story => ({ ...story, phase: 'merge' })) };
+  const { coordinator, stops } = halting(rig, { service });
+  coordinator.check();
+  assert.deepEqual(stops.map(stop => stop.story), ['tl-1']);
 });
 
 test('a worker that could not be stopped is logged with the reason', async t => {
