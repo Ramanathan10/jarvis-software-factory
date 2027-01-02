@@ -183,13 +183,16 @@ test('giving up ignores a conflicting write and reports every other failure', as
   }
 });
 
-test('the read is given only the pipeline runs still running and the replies already posted', async () => {
+test('the read is given only the pipeline runs still running, the replies already posted and the replies owed', async () => {
   const live = { id: '1', result: 'running', head: HEAD };
+  const owed = [{ thread: 'thread-1' }, { thread: 'thread-2' }];
   const story = { pipelineRuns: [live, { id: '2', result: 'succeeded', head: HEAD }], prPosted: ['reply-1'] };
   const first = await watched(story, open);
-  assert.deepEqual(first.reads, [{ url: PR, posted: ['reply-1'], options: { runs: [live] } }]);
+  assert.deepEqual(first.reads, [{ url: PR, posted: ['reply-1'], options: { runs: [live], owed: [] } }]);
   const second = await watched({}, open);
-  assert.deepEqual(second.reads, [{ url: PR, posted: [], options: { runs: [] } }]);
+  assert.deepEqual(second.reads, [{ url: PR, posted: [], options: { runs: [], owed: [] } }]);
+  const third = await watched({ ...story, prOwed: owed }, open);
+  assert.deepEqual(third.reads, [{ url: PR, posted: ['reply-1'], options: { runs: [live], owed } }]);
 });
 
 test('a story waiting on lesson pull requests reads each with its posted replies and not its own merged one', async () => {
