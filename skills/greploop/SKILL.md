@@ -15,7 +15,7 @@ For each cycle:
 2. Read the complete current-head review, including summary comments and every page of unresolved threads. A green check or 5/5 score is not proof that all findings are resolved.
 3. Verify each finding against the surrounding code and tests. Fix only valid issues within the owner's task. Leave out-of-scope findings open and report them; do not change correct code merely to raise a score.
 4. Run relevant checks. Stage only the files for the fix, commit, and push. Do not use `git add -A` in a dirty checkout.
-5. For each addressed Greptile thread, reply **in that thread** with what changed and how it was verified. Confirm the reply posted, then resolve that thread. Leave unaddressed threads open. If the bot auto-resolves a thread, add the explanation when possible and report that it was auto-resolved.
+5. For each addressed Greptile thread, reply **in that thread** as the Replies section of the `pull-request` skill says; how the fix was verified goes in your report, not the reply. Confirm the reply posted, then resolve that thread. Leave unaddressed threads open. If the bot auto-resolves a thread, add the explanation when possible and report that it was auto-resolved.
 6. Recheck the head SHA. If it changed and the budget allows, wait for the new current-head Greptile check before another cycle.
 
 Stop at five cycles, an unavailable integration, a stalled review, or a finding needing a new scope decision. Report the PR URL, reviewed SHA, cycles used, checks, addressed and remaining findings. Never merge automatically or treat a score as a substitute for tests and judgment.

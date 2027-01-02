@@ -218,6 +218,7 @@ function reviewOf(review) {
     count(review.unresolved) && count(review.earlier) && typeof review.more === 'boolean' &&
     [review.moreThreads, review.moreOpinions].every(flag => flag === undefined || typeof flag === 'boolean') &&
     (review.lastActivityAt === undefined || short(review.lastActivityAt, 40)) &&
+    (review.answered === undefined || (Array.isArray(review.answered) && review.answered.length <= 1000 && review.answered.every(id => short(id, 200)))) &&
     Array.isArray(review.keys) && review.keys.length <= 1000 && review.keys.every(key => short(key, 200)) &&
     Array.isArray(review.items) && review.items.length <= 10 && review.items.every(item => item && short(item.key, 200) &&
       itemKinds.includes(item.kind) && short(item.author, 100) && typeof item.bot === 'boolean' && short(item.excerpt, 200) &&
@@ -227,6 +228,7 @@ function reviewOf(review) {
     approvals: review.approvals, changesRequested: review.changesRequested, unresolved: review.unresolved, earlier: review.earlier,
     items: review.items.map(({ key, kind, author, bot, path, line, excerpt, url }) => ({ key, kind, author, bot, path, line, excerpt, url })),
     keys: review.keys, more: review.more, moreThreads: review.moreThreads, moreOpinions: review.moreOpinions, lastActivityAt: review.lastActivityAt,
+    ...(review.answered?.length ? { answered: review.answered } : {}),
   };
 }
 
@@ -289,9 +291,10 @@ function observePr(story, input, now) {
   requireThat([undefined, 'conflicting', 'clean'].includes(observation.rebase) && (observation.rebase === 'conflicting'
     ? ['squash', 'merge'].includes(observation.safe) : observation.safe === undefined), 'Supply a valid rebase answer.');
   const current = { head, status, failedCount: status === 'failed' ? failedCount : 0, failures: status === 'failed' ? failures : [] };
-  const review = watching ? reviewOf(observation.review) : undefined;
+  const { answered, ...review } = (watching ? reviewOf(observation.review) : undefined) ?? {};
+  const seenReview = Object.keys(review).length ? review : undefined;
   const previous = lesson ? lesson.observation : story.prObservation;
-  const kept = watching ? review : previous?.review;
+  const kept = watching ? seenReview : previous?.review;
   const merge = ['merged', 'closed'].includes(status) ? undefined : observation.merge ?? (previous?.head === head ? previous.merge : undefined);
   const unanswered = observation.merge === undefined && observation.rebase === undefined && previous?.head === head;
   const { rebase, safe } = ['merged', 'closed'].includes(status) ? {} : (unanswered ? previous : observation);
@@ -301,9 +304,9 @@ function observePr(story, input, now) {
   const reviewing = story.phase === 'pr-review';
   const seen = new Set(target[seenKey] ?? []);
   const earlier = new Set(reviewing ? previous?.review?.keys : []);
-  const fresh = review ? review.keys.filter(key => !seen.has(key) && !earlier.has(key)) : [];
-  const newlyBlocked = !reviewing && !['merged', 'closed'].includes(status) && reviewBlocks(review) && (story.phase === 'merge' || !reviewBlocks(previous?.review));
-  if (!newlyBlocked && checksSame && listSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
+  const fresh = seenReview ? review.keys.filter(key => !seen.has(key) && !earlier.has(key)) : [];
+  const newlyBlocked = !reviewing && !['merged', 'closed'].includes(status) && reviewBlocks(seenReview) && (story.phase === 'merge' || !reviewBlocks(previous?.review));
+  if (!newlyBlocked && !answered && checksSame && listSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
   const priorHead = previous?.head ?? (lesson ? undefined : story.readyHead);
   const newHead = Boolean(priorHead && priorHead !== current.head);
   const reconcileReady = story.phase === 'merge' && !previous && !story.readyHead;
@@ -322,7 +325,8 @@ function observePr(story, input, now) {
   const stored = { ...current, ...roster, ...(merge ? { merge } : {}), ...(rebase ? { rebase } : {}), ...(safe ? { safe } : {}), ...(kept ? { review: kept } : {}), at: now };
   if (lesson) lesson.observation = stored;
   else story.prObservation = stored;
-  if (review && !reviewing) {
+  if (!lesson && answered && story.prOwed) story.prOwed = story.prOwed.filter(item => !answered.includes(item.thread));
+  if (seenReview && !reviewing) {
     const live = new Set(review.keys);
     target[seenKey] = [...[...seen].filter(key => !live.has(key)), ...live].slice(-1000);
   }
@@ -394,15 +398,22 @@ function findingsOf(story, input) {
   return input.findings.map(({ kind, path, line, summary, severity }) => kept({ kind, path, line, summary, severity }));
 }
 
-function threadsOf(story, input) {
+const threadIds = { github: /^PRRT_[A-Za-z0-9_=-]+$/, 'azure-devops': /^\d+$/ };
+const watchedHost = url => threadIds[pullRequestUrl(url)?.kind];
+
+function threadsOf(story, input, owesReplies) {
   if (input.threads === undefined) return undefined;
   requireThat(story.phase === 'pr-review', 'Only a handoff or return-to-build from pr-review takes threads.');
   const outcomes = input.type === 'handoff' ? threadOutcomes.filter(outcome => outcome !== 'to-build') : threadOutcomes;
-  requireThat(listOf(input.threads, item => only(item, ['author', 'path', 'line', 'comment', 'outcome', 'commit']) && text(item.author, 100) &&
+  requireThat(listOf(input.threads, item => only(item, ['author', 'path', 'line', 'comment', 'outcome', 'commit', 'thread']) && text(item.author, 100) &&
     (item.path === undefined ? item.line === undefined : text(item.path, 500) && lineOf(item)) && text(item.comment, 300) && outcomes.includes(item.outcome) &&
     (item.commit === undefined || (item.outcome === 'fixed' && typeof item.commit === 'string' && /^[a-f0-9]{7,64}$/i.test(item.commit)))),
   'Send threads as a list of 1 to 50, each with author, an optional path and line, comment (its first sentence, at most 300 characters) and outcome (fixed, replied, needs-owner or, on return-to-build, to-build); only a fixed thread takes commit, a hexadecimal hash.');
-  return input.threads.map(({ author, path, line, comment, outcome, commit }) => kept({ author, path, line, comment, outcome, commit }));
+  requireThat(input.threads.every(item => item.thread === undefined
+    ? !(owesReplies && item.outcome === 'to-build' && item.path !== undefined)
+    : item.outcome === 'to-build' && text(item.thread, 200) && (watchedHost(story.pr)?.test(item.thread) ?? true)),
+  'A to-build thread on a file needs thread, its review thread id (PRRT_... on GitHub, the number on Azure DevOps); no other outcome takes it.');
+  return input.threads.map(({ author, path, line, comment, outcome, commit, thread }) => kept({ author, path, line, comment, outcome, commit, thread }));
 }
 
 const LINE = 300;
@@ -475,14 +486,14 @@ function summaryOf(story, input) {
   return { summary, notes };
 }
 
-function stageData(story, input) {
+function stageData(story, input, owesReplies) {
   if (input.reusedPass !== undefined) {
     requireThat(story.phase === 'mutation', 'Only a mutation handoff takes reusedPass.');
     requireThat(validHead(input.reusedPass), 'Send the full commit SHA of the previous passing mutation check.');
     requireThat(input.counts === undefined && input.notRun === undefined, 'Report reusedPass alone without counts or notRun.');
   }
   const data = {
-    reusedPass: input.reusedPass, findings: findingsOf(story, input), threads: threadsOf(story, input),
+    reusedPass: input.reusedPass, findings: findingsOf(story, input), threads: threadsOf(story, input, owesReplies),
     counts: countsOf(story, input), notRun: notRunOf(story, input),
     ...summaryOf(story, input),
   };
@@ -497,7 +508,17 @@ function keepTurn(story, input) {
 const jarvisTurnEvents = ['jarvis-woken', 'jarvis-turn-started', 'jarvis-turn-ended'];
 const jarvisNotice = input => input.type === 'question' && typeof input.question === 'string' && input.question.startsWith('action-jarvis-');
 
-function apply(story, input, now, reviewRoundLimit) {
+function oweReplies(story, threads) {
+  if (!watchedHost(story.pr)) return;
+  const since = story.prObservation?.review?.lastActivityAt;
+  for (const { thread, author, path, line } of threads) {
+    if (thread === undefined) continue;
+    const entry = kept({ thread, author, path, line, since });
+    story.prOwed = [...(story.prOwed ?? []).filter(item => item.thread !== entry.thread), entry];
+  }
+}
+
+function apply(story, input, now, reviewRoundLimit, owesReplies) {
   requireThat(story.harness || ['select-harness', 'release-worker'].includes(input.type), 'Select the story harness first.', 409);
   requireThat(!story.blocked || jarvisNotice(input) || ['resume', 'answer', 'replan', 'assign-worktree', 'release-worker', 'select-harness', 'merged', 'turn-started', 'turn-ended', 'worker-session', ...jarvisTurnEvents].includes(input.type),
     story.retro?.mergedAt ? 'Resume the blocked story first.' : 'Resume or replan the blocked story first.', 409);
@@ -779,7 +800,12 @@ function apply(story, input, now, reviewRoundLimit) {
         delete story.prObservation;
         if (story.conflictFresh) story.prSeen = (story.prSeen ?? []).filter(key => !story.conflictFresh.includes(key));
       }
-      if (story.phase === 'pr-review' && story.prObservation?.merge === 'conflicting') delete story.prObservation;
+      if (story.phase === 'pr-review') {
+        string(input.detail, 'review finding');
+        requireThat(!owesReplies || input.threads !== undefined, 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.', 409);
+        oweReplies(story, input.threads ?? []);
+        if (story.prObservation?.merge === 'conflicting') delete story.prObservation;
+      }
       delete story.conflictFresh;
       if (story.phase === 'review') {
         if (reviewRoundLimit) requireRoundLeft(story, reviewRoundLimit);
@@ -886,9 +912,11 @@ function apply(story, input, now, reviewRoundLimit) {
         const review = story.prObservation?.review;
         requireThat(!incompleteReview(review), 'The observed review has unread threads or opinions.', 409);
         requireThat(!review?.changesRequested.length, 'Changes are requested on the observed head by ' + review?.changesRequested.join(', ') + '.', 409);
-        requireThat(!review?.unresolved, review?.unresolved + ' unresolved review ' + (review?.unresolved === 1 ? 'thread remains' : 'threads remain') + ' on the observed head.', 409);
+        requireThat(!review?.unresolved || story.prOwed?.length, review?.unresolved + ' unresolved review ' + (review?.unresolved === 1 ? 'thread remains' : 'threads remain') + ' on the observed head.', 409);
         story.readyHead = input.head;
       }
+      requireThat(!story.prOwed?.length, 'A missing reply blocks readiness. Sent back for a fix and not answered: ' + story.prOwed?.map(item =>
+        (item.path ? item.path + (item.line ? ':' + item.line : '') : 'conversation') + ' by ' + item.author + ' (' + item.thread + ')').join(', ') + '.', 409);
       delete story.conflictFresh;
       story.phase = 'merge';
       return string(input.detail, 'current-head check and review evidence');
@@ -924,7 +952,7 @@ function apply(story, input, now, reviewRoundLimit) {
   }
 }
 
-export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
+export function openStore(path, { reviewRoundLimit, startsInScout, owesReplies = () => true } = {}) {
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA busy_timeout = 5000;
@@ -1118,7 +1146,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
             'Use the harness selected for this story.', 409);
           note = checkFields(input);
           if ((input.mode !== undefined || input.modeChoice !== undefined) && !story.approved && approval.get(id)) story.approved = true;
-          extra = stageData(story, input);
+          extra = stageData(story, input, owesReplies(input));
           checkEvidence(story.mode, story.phase, input, InputError);
           const from = story.phase;
           worker = story.worker;
@@ -1157,7 +1185,7 @@ export function openStore(path, { reviewRoundLimit, startsInScout } = {}) {
               keepTurn(story, input);
               delete story.worker;
             } else {
-              detail = apply(story, input, now, reviewRoundLimit);
+              detail = apply(story, input, now, reviewRoundLimit, owesReplies(input));
               if (input.type === 'turn-ended') wake = (releasedEnd ? Boolean(input.signal) || (Number.isSafeInteger(input.code) && input.code !== 0) : input.wake === true) && !input.by;
             }
           }

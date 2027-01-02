@@ -310,6 +310,115 @@ for (const [field, flag, last, read] of [
   });
 }
 
+const SINCE = at(20);
+const viewer = (id, minutes) => ({ ...comment(id, user('publisher'), minutes), viewerDidAuthor: true });
+const other = (id, minutes) => ({ ...comment(id, user('reviewer'), minutes), viewerDidAuthor: false });
+const owed = (id, since = SINCE) => ({ thread: id, author: 'reviewer', path: 'src/widget.mjs', line: 12, since });
+const answered = (threads, entries, options = {}, more = false) =>
+  summarize(pullRequest({ threads, more }), { owed: entries, ...options }).answered ?? [];
+
+for (const [name, state] of [['outdated', { outdated: true }], ['current', {}], ['resolved', { resolved: true }]]) {
+  test('REPLY-33: a posted reply newer than the send-back answers an owed ' + name + ' thread', () => {
+    const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 30)], state)];
+    assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), ['PRRT_a']);
+  });
+}
+
+test('REPLY-33: a posted reply from before the send-back does not answer the thread', () => {
+  const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])];
+  assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), []);
+  assert.deepEqual(answered(threads, [owed('PRRT_a', at(15))], { posted: ['C2'] }), []);
+});
+
+test('REPLY-33: with no send-back time any posted reply counts', () => {
+  const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])];
+  assert.deepEqual(answered(threads, [{ thread: 'PRRT_a' }], { posted: ['C2'] }), ['PRRT_a']);
+});
+
+test('REPLY-33: several owed threads are answered one by one', () => {
+  const threads = [
+    thread('PRRT_a', [other('A1', 10), viewer('A2', 30)], { outdated: true }),
+    thread('PRRT_b', [other('B1', 10)], { outdated: true }),
+    thread('PRRT_c', [other('C1', 10), other('C2', 30)]),
+    thread('PRRT_d', [other('D1', 10), viewer('D2', 30)]),
+  ];
+  assert.deepEqual(answered(threads, ['PRRT_a', 'PRRT_b', 'PRRT_c', 'PRRT_d'].map(id => owed(id)), { posted: ['A2', 'D2'] }), ['PRRT_a', 'PRRT_d']);
+});
+
+test('REPLY-33: the owner answering on the pull request settles a thread someone else opened, and not one the owner opened', () => {
+  assert.deepEqual(answered([thread('PRRT_a', [other('C1', 10), viewer('C2', 30)])], [owed('PRRT_a')]), ['PRRT_a']);
+  assert.deepEqual(answered([thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])], [owed('PRRT_a')]), []);
+  assert.deepEqual(answered([thread('PRRT_a', [viewer('C1', 10), viewer('C2', 30)])], [owed('PRRT_a')]), []);
+});
+
+test('REPLY-33: a deleted thread owes nothing, but only once every page of threads was read', () => {
+  assert.deepEqual(answered([], [owed('PRRT_gone')]), ['PRRT_gone']);
+  assert.deepEqual(answered([], [owed('PRRT_gone')], {}, true), []);
+});
+
+test('REPLY-33: a GitHub read asks who wrote each comment and reports the owed threads answered', async () => {
+  const data = pullRequest({ threads: [thread('PRRT_a', [other('C1', 10), viewer('C2', 30)], { outdated: true })] });
+  const queries = [];
+  const run = async (file, args) => {
+    if (args[0] === 'pr') return { stdout: JSON.stringify({ url: PR, state: 'OPEN', headRefOid: HEAD, statusCheckRollup: [] }) };
+    queries.push(args.find(arg => arg.startsWith('query=')));
+    return { stdout: JSON.stringify({ data: { repository: { pullRequest: { headRefOid: HEAD, ...data } } } }) };
+  };
+  const { review } = await watcher.readGitHubPr(PR, undefined, [], { run, owed: [owed('PRRT_a')] });
+  assert.deepEqual(review.answered, ['PRRT_a']);
+  assert.match(queries[0], /viewerDidAuthor/);
+});
+
+test('REPLY-33: a review read with nothing owed reports nothing answered', () => {
+  const read = watcher.summarizeReview(pullRequest({ threads: [] }), { head: HEAD });
+  assert.equal('answered' in read, false);
+});
+
+test('REPLY-33: a resolved or outdated thread without its comments is reported as incomplete thread comments', () => {
+  for (const state of [{ resolved: true }, { outdated: true }]) {
+    const { comments, ...unread } = thread('PRRT_a', [], state);
+    assert.throws(() => summarize(pullRequest({ threads: [unread] })), { message: 'GitHub returned incomplete thread comments.' }, JSON.stringify(state));
+  }
+});
+
+test('REPLY-33: a thread list without page information is read as complete', () => {
+  const data = pullRequest();
+  delete data.reviewThreads.pageInfo;
+  assert.deepEqual(summarize(data, { owed: [owed('PRRT_gone')] }).answered, ['PRRT_gone']);
+});
+
+const stamped = (entry, createdAt) => ({ ...entry, createdAt });
+
+test('REPLY-33: a reply is newer than the send-back by its time, not by how the time is written', () => {
+  for (const [since, replied, expected] of [
+    ['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z', ['PRRT_a']],
+    ['2027-01-01T12:00:00.500Z', '2027-01-01T12:00:00Z', []],
+    ['2027-01-01T12:00:00Z', '2027-01-01T13:00:00+02:00', []],
+  ]) {
+    const threads = [thread('PRRT_a', [other('C1', 10), stamped(viewer('C2', 30), replied)])];
+    assert.deepEqual(answered(threads, [owed('PRRT_a', since)], { posted: ['C2'] }), expected, replied + ' after ' + since);
+  }
+});
+
+test('REPLY-33: with a send-back time a GitHub reply without a readable date does not count', () => {
+  for (const replied of [undefined, null, '', 'soon']) {
+    const threads = [thread('PRRT_a', [other('C1', 10), stamped(viewer('C2', 30), replied)])];
+    assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), [], String(replied));
+    assert.deepEqual(answered(threads, [{ thread: 'PRRT_a' }], { posted: ['C2'] }), ['PRRT_a'], 'no send-back time: ' + replied);
+  }
+});
+
+test('REPLY-33: the last GitHub activity is the latest time, kept as the host wrote it', () => {
+  for (const [times, latest] of [
+    [['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z'], '2027-01-01T12:00:00.123Z'],
+    [['2027-01-01T13:30:00+01:00', '2027-01-01T12:45:00Z'], '2027-01-01T12:45:00Z'],
+    [['2027-01-01T12:00:00Z', 'soon'], '2027-01-01T12:00:00Z'],
+  ]) {
+    const comments = times.map((time, index) => stamped(comment('IC_' + index, user('reviewer'), 1), time));
+    assert.equal(summarize(pullRequest({ comments })).lastActivityAt, latest, times.join(' then '));
+  }
+});
+
 const run = (name, conclusion, status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion });
 const checksOf = statusCheckRollup => watcher.summarizePr({ state: 'OPEN', headRefOid: HEAD, statusCheckRollup });
 
