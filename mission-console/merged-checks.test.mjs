@@ -4,9 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
-import { followsChecks, unseenFailures } from './store.mjs';
+import * as storeModule from './store.mjs';
 import { HEAD, PR, ago, check, closeMerged, merged, runLink, toPublished, writer } from '../e2e/merged-checks.mjs';
-import { readAzurePr, readGitHubPr, watchOnce } from './watcher.mjs';
+import * as watcherModule from './watcher.mjs';
+
+// Read as namespaces so this file also loads on the base commit, where some names do not exist.
+const { followsChecks, unseenFailures } = storeModule;
+const { readAzurePr, readGitHubPr, watchOnce } = watcherModule;
 
 const ID = 'CHECKS-1';
 const HOUR = 60;

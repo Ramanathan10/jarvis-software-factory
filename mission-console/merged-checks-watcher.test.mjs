@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FOLLOW_MS, InputError } from './store.mjs';
-import { readAzurePr, summarizePr, watchOnce } from './watcher.mjs';
+import * as storeModule from './store.mjs';
+import * as watcherModule from './watcher.mjs';
+
+// Read as namespaces so this file also loads on the base commit, where some names do not exist.
+const { FOLLOW_MS, InputError } = storeModule;
+const { readAzurePr, summarizePr, watchOnce } = watcherModule;
 
 const PR = 'https://github.com/example/repo/pull/9';
 const LESSON = 'https://github.com/example/skills/pull/4';
@@ -25,6 +29,9 @@ test('the failed check names of a GitHub read are sorted and cut to ten', () => 
 });
 
 test('only a merged GitHub read with a merge time carries the merge time and the checks', () => {
+  const closed = summary([run('a', 'SUCCESS')]);
+  assert.equal(closed.mergedAt, MERGED_AT);
+  assert.equal('followed' in closed, true);
   for (const extra of [{ state: 'OPEN' }, { state: 'CLOSED' }, { mergedAt: null }]) {
     const found = summary([run('a', 'SUCCESS')], extra);
     assert.equal('mergedAt' in found, false, JSON.stringify(extra));
@@ -112,7 +119,10 @@ test('a check that ended exactly at the merge, or has no end time and was not fo
 
 test('a followed check that finishes without an end time is still reported', async () => {
   const mergedChecks = { head: HEAD, mergedAt: new Date().toISOString(), read: true, checks: [running('gate')] };
-  const checks = await sent([{ name: 'gate', url: '', state: 'failed' }], { mergedChecks });
+  const checks = await sent([
+    { name: 'gate', url: '', state: 'failed' },
+    { name: 'never followed', url: '', state: 'failed' },
+  ], { mergedChecks });
   assert.deepEqual(checks, [{ name: 'gate', url: '', state: 'failed' }]);
 });
 
@@ -225,6 +235,9 @@ async function azureRead({ policies = [], builds = {}, runs, status = 'completed
 const plainCheck = (name, state, endedAt) => ({ name, url: AZURE, state, endedAt });
 
 test('only a completed Azure DevOps pull request with a close time carries the merge time and the checks', async () => {
+  const closed = await azureRead({ policies: [policy('Status', 'approved')] });
+  assert.equal(closed.mergedAt, MERGED_AT);
+  assert.equal('followed' in closed, true);
   for (const options of [{ status: 'abandoned' }, { status: 'active' }, { closedDate: null }]) {
     const found = await azureRead({ policies: [policy('Status', 'approved')], ...options });
     assert.equal('mergedAt' in found, false, JSON.stringify(options));

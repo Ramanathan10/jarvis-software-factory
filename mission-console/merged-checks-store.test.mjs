@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { HEAD, PR, check, merged, toPublished, writer } from '../e2e/merged-checks.mjs';
-import { FOLLOW_MS, backgroundEvents, unseenFailures } from './store.mjs';
+import * as storeModule from './store.mjs';
+
+// Read as namespaces so this file also loads on the base commit, where some names do not exist.
+const { FOLLOW_MS, backgroundEvents, unseenFailures } = storeModule;
 
 const ID = 'CHECKS-2';
 const OTHER = 'e'.repeat(40);
