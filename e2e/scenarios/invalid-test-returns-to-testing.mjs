@@ -47,15 +47,15 @@ export async function run(rig) {
     expect(released && released.seq < returned.seq, 'The implementer did not release before returning the story to testing.');
     expect(returned.phase === 'testing', 'The return landed in ' + returned.phase + ', not in testing.');
   });
-  await rig.step('the background Jarvis staffs the next test author, whose turn starts after the implementer turn ended', async () => {
+  await rig.step('the Command Center starts the next test author, whose turn starts after the implementer turn ended', async () => {
     const returned = rig.event(story, 'return-to-testing');
     const started = await rig.until('the test author turn to start', () => rig.event(story, 'turn-started', item => item.seq > returned.seq), 120000);
     expect(started.phase === 'testing' && started.worker.role === phases.testing[0], 'The turn started in ' + started.phase + ' as ' + started.worker.role + ', not as the test author in testing.');
     const ended = rig.event(story, 'turn-ended', item => item.worker?.role === phases.building[0]);
     expect(ended && ended.seq < started.seq, 'The test author turn started before the implementer turn ended.');
-    expect(rig.jarvisWakes(story).some(wake => wake.seq > returned.seq && wake.seq < started.seq), 'Jarvis was not woken to staff the test author.');
+    expect(!rig.jarvisWakes(story).some(wake => wake.seq > returned.seq && wake.seq < started.seq), 'Jarvis was woken to staff the test author.');
     await rig.worker(story, 2, 'the test author reporting', () => rig.event(story, 'activity', item => /E2E test author correcting/.test(item.detail)));
-    expect(rig.calls().some(call => call.actor !== 'jarvis' && call.prompt.startsWith(next)), 'The test author was not started with the Jarvis kickoff.');
+    expect(rig.calls().some(call => call.actor !== 'jarvis' && call.prompt.includes('E2E greetings.test asserts the old contract')), 'The test author\'s kickoff does not carry the return\'s finding.');
     expect(!rig.event(story, 'activity', item => item.seq > returned.seq && item.detail.startsWith(firstStartMarker)),
       'The daemon treated the return as the first test start after approval.');
   });

@@ -1,10 +1,8 @@
 import { expect } from '../rig.mjs';
 
-export const title = 'A scout releases, keeps running past a quiet period, then hands off; Jarvis is not woken on the release alone, and wakes once with the handoff in its news';
+export const title = 'A scout releases, keeps running past a quiet period, then hands off; Jarvis is not woken on the release or the handoff, and the Command Center starts the planner once';
 
 const story = 'E2E-RELEASE-HOLD';
-
-const handledBy = woken => Number(/event ([0-9]+)/.exec(woken.detail)?.[1]);
 
 export async function run(rig) {
   rig.create(story, { scout: true });
@@ -29,15 +27,13 @@ export async function run(rig) {
   });
   await rig.step('Jarvis was not woken on the release, and no replacement was started for the scout phase', async () => {
     const early = rig.jarvisWakes(story).filter(item => item.seq < handoff.seq);
-    expect(!early.length, 'Jarvis was woken on the release alone, before the handoff (handled ' + early.map(handledBy).join(', ') + ').');
+    expect(!early.length, 'Jarvis was woken on the release alone, before the handoff (' + early.length + ' wakes).');
     const restaffed = rig.history(story).filter(item => item.type === 'assign-worker' && item.seq < handoff.seq && item.worker?.role === 'scout');
     expect(restaffed.length <= 1, 'A replacement scout was assigned before the handoff.');
   });
-  await rig.step('the handoff wakes Jarvis once, and the planner is staffed once', async () => {
+  await rig.step('the Command Center staffs the planner once, with no Jarvis turn before it', async () => {
     const assigned = await rig.until('the planner to be assigned', () => rig.event(story, 'assign-worker', item => item.seq > handoff.seq && item.worker?.role === 'planner'), 60000);
-    const [woken] = rig.jarvisWakes(story);
-    expect(woken && handledBy(woken) >= handoff.seq, 'The first wake handled ' + (woken && handledBy(woken)) + ', before the handoff ' + handoff.seq + '.');
-    expect(woken.seq < assigned.seq, 'The planner was assigned before Jarvis was woken.');
+    expect(!rig.jarvisWakes(story).some(item => item.seq < assigned.seq), 'Jarvis was woken before the planner was assigned.');
     const planners = rig.history(story).filter(item => item.type === 'assign-worker' && item.worker?.role === 'planner');
     expect(planners.length === 1, 'The planner was assigned ' + planners.length + ' times.');
     await rig.worker(story, 2, 'reporting ready', () => rig.event(story, 'activity', item => /E2E planner staffed/i.test(item.detail)));

@@ -153,6 +153,8 @@ Run the focused tests against the unchanged implementation. Record the command a
 
 The test author runs the new and changed tests, the existing tests that read the files the change touches, and the end-to-end scenarios it added or changed. It leaves the rest of the test suite and every other end-to-end scenario to the later phases, with one exception: when the change breaks tests too widely to list them by reading, it may run the full test suite once each time the story is in testing, and after that it reruns only the tests that failed and the ones it edited. When it changes a file that end-to-end scenarios share and none of the scenarios it edited uses the changed part, it also runs one that does; running every scenario is left to publishing, under Affected final checks. The testing handoff names the tests and scenarios that ran, why the full suite ran when it did, and each test it could not run in this phase, so gates or publishing covers it. These limits change neither the red each new test shows nor what gates, publishing and CI run.
 
+Under a story in the console, once red is verified, release your assignment, record the `testing` handoff, then the `red` handoff with `command` and what failed, and end the turn.
+
 Under the Command Center, send `summary` and `notes` on the testing `handoff` and the red `handoff`, as `references/stage-summary.md` says.
 
 ## 3. Implement
@@ -197,6 +199,8 @@ Whether mutation testing runs is `Checks by mode`; what it runs on is as above. 
 
 Record each command and its result. Under a story in the console, put the results in the handoff's `detail`, and name the stage (quick gate) and the head they ran on. The mutation result also says full or incremental, both heads or the full run's reason, how many lines `{ranges}` held after growing, and the minutes the mutation run took. Report a gate the owner declined in the profile as not required, and a gate the environment could not run as not run; neither is reported as passing. Do not add a gate's tool or change a gate's command on your own, beyond the runner and time-limit flags of a timeout rerun; that is a profile change through `ai-sdlc-setup`. Under a story in the console, send the totals as `counts` on the handoff as well, so the story window shows them: `{ "passed": n, "failed": n }` from gates, counting the tests the `test` gate ran, and `{ "killed": n, "total": n }` from mutation, counting the mutants on changed lines, the ones made by hand included. Leave `counts` out when a run gives no total, such as a mutation result of "nothing changed", and keep every result in `detail`. When the tests or the mutation run did not run at all, because the owner declined the gate, the mode skips it, the environment could not run it, or no changed line takes mutants, send `notRun` with the reason in one sentence of at most 300 characters in place of `counts`, so the story window reads "Not run" and not "Done".
 
+Under a story in the console, in the `gates` phase release your assignment, record the `gates` handoff, then the `mutation` handoff with `command` and `counts`, `notRun` or `reusedPass`. Record the second one also when mutation did not run, with `notRun`. Only an unexplained survivor changes that: record `return-to-testing` instead.
+
 Under the Command Center, send `summary` and `notes` on the gates and mutation `handoff`, and on a `return-to-build` from gates or a `return-to-testing` from gates or mutation, as `references/stage-summary.md` says.
 
 ## 5. Adversarial code review
@@ -225,7 +229,7 @@ Under the Command Center, send `summary` and `notes` on the diagram `handoff`, a
 
 ## 8. Pull request
 
-Hawkeye's workers run this phase. Read and follow the `pull-request` skill (`skills/pull-request/SKILL.md` in the factory checkout at the preflight check's `commandCenter.path`; on the GitHub Copilot app, the installed `pull-request` skill): Publishing when Jarvis starts `publishing`, the required-pipelines and rerun rules in `ci` and `merge`, and PR review when Jarvis starts `pr-review`. Finish PR review only after the owner has answered or settled every review question. A new review blocker sends a ready story back to CI, even on the same head.
+Hawkeye's workers run this phase. Read and follow the `pull-request` skill (`skills/pull-request/SKILL.md` in the factory checkout at the preflight check's `commandCenter.path`; on the GitHub Copilot app, the installed `pull-request` skill): Publishing when `publishing` starts (the Command Center starts it on command-line harnesses, Jarvis in the GitHub Copilot app), the required-pipelines and rerun rules in `ci` and `merge`, and PR review when Jarvis starts `pr-review`. Finish PR review only after the owner has answered or settled every review question. A new review blocker sends a ready story back to CI, even on the same head.
 
 ## 9. Retro
 

@@ -123,10 +123,14 @@ const stuckPrompt = "Action for you: nobody is working on tl-1 in planning, and 
 const stuckNotice = story => story.questions.find(question => question.id.startsWith('action-jarvis-') && /nobody is working/.test(question.prompt));
 const notices = rig => rig.story().questions.filter(question => question.id.startsWith('action-jarvis-'));
 
+const startFailed = rig => rig.recorder.recordEvent({ story: 'tl-1', type: 'activity', by: 'jarvis', detail: 'The Command Center could not start the planner: seeded, so the handoff goes to Jarvis.' });
+
 function scoutHandedOff(rig) {
   rig.recorder.recordEvent({ story: 'tl-1', type: 'assign-worker', session: 'scout-1' });
   rig.recorder.recordEvent({ story: 'tl-1', type: 'release-worker', assignment: rig.story().worker.id, detail: 'Scout finished.' });
-  return rig.recorder.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+  const handoff = rig.recorder.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+  startFailed(rig);
+  return handoff;
 }
 
 for (const [late, openDelayMs] of openings) test('news on a story with no worker wakes a background Jarvis once the story has been quiet, in its harness and worktree' + late, async t => {
@@ -1744,6 +1748,7 @@ test('a handoff recorded while the released turn runs wakes Jarvis once, with th
   await pauseUntil(releasedAt, HOLD_QUIET_MS * 5);
   assert.equal(wokenEvents(rig).length, 0, 'Jarvis was woken before the handoff landed');
   const handoff = rig.recorder.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+  startFailed(rig);
   await until('a background Jarvis turn', () => rig.jarvis.length);
   assert.ok(rig.jarvis[0].input.prompt.includes(String(handoff.seq)), 'the kickoff carries the handoff');
   const [woken] = wokenEvents(rig);
