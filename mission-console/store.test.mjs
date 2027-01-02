@@ -1405,6 +1405,23 @@ test('oversized review evidence keeps blockers and subsequent check and merge up
   assert.equal(saved().status, 'merged');
 });
 
+test('the wake of an oversized review carries the trimmed review the store holds', async t => {
+  const store = fixture(t)();
+  toCi(store, 'wake');
+  const keys = Array.from({ length: 1000 }, (_, i) => 'PRRT_abcdefghijklmnop:PRRC_abcdefghijklmnop' + i);
+  const evidence = review(keys, { moreThreads: false, moreOpinions: false });
+  for (const item of evidence.items) item.excerpt = '\u6771'.repeat(200);
+  const [wake] = await watchOnce(store, {
+    readPr: async () => ({ head: REVIEW_HEAD, status: 'passed', failedCount: 0, failures: [], review: evidence }),
+    warn: message => assert.fail(message),
+  });
+  const saved = store.handover('wake').story.prObservation.review;
+  assert.equal(saved.more, true);
+  assert.ok(saved.keys.length < keys.length);
+  assert.equal(wake.review.keys.length, saved.keys.length, 'the wake lists only the keys the store kept');
+  assert.deepEqual(wake.review, saved);
+});
+
 test('unread threads or opinions block readiness while older conversation pages do not', t => {
   const store = fixture(t)();
   const record = toCi(store, 'pages');
