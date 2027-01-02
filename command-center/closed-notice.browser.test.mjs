@@ -191,11 +191,14 @@ test('a closed story with a Jarvis failure notice shows its decision card in Dec
   assert.equal(page.none, null, 'a closed story with no open question has a decision card');
 });
 
-test('the Waiting on you count, and the tab title include a closed story with an open notice, and the page load raises no browser notification', { skip }, async () => {
+test('the Waiting on you count, the tab title and the browser notification include a closed story with an open notice, and nothing for one without', { skip }, async () => {
   const page = await shown();
   assert.equal(page.waiting, '3', 'OPEN-1, MIXED-1 and CLOSED-1 are waiting on the owner');
   assert.equal(page.title, '(3) AI SDLC Command Center');
-  assert.deepEqual(page.notified, []);
+  assert.ok(page.notified.includes('MIXED-1 is waiting on you'), 'no notification for MIXED-1: ' + JSON.stringify(page.notified));
+  assert.ok(page.notified.includes('CLOSED-1 is waiting on you'), 'no notification for CLOSED-1: ' + JSON.stringify(page.notified));
+  assert.ok(page.notified.includes('OPEN-1 is waiting on you'), 'no notification for OPEN-1: ' + JSON.stringify(page.notified));
+  assert.ok(!page.notified.some(title => title.startsWith('CLOSED-2')), 'a closed story with no open question notified');
 });
 
 const inside = (box, card) => box.left >= card.left - 0.5 && box.right <= card.right + 0.5 && box.top >= card.top - 0.5 && box.bottom <= card.bottom + 0.5;

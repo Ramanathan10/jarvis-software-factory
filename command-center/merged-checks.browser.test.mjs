@@ -218,22 +218,16 @@ function assertCard(found) {
   assert.ok(!overlap(link.box, seen.box), 'the link and Seen overlap');
 }
 
-test('a failed check on a closed story is an Inbox card that counts as waiting on you', { skip }, async () => {
+test('a failed check on a closed story is an Inbox card that counts as waiting on you and notifies', { skip }, async () => {
   alone ??= await daemon('alone', { others: false });
   await inbox(alone.center.url);
   const cards = await measure();
   assert.equal(cards.length, 1);
   assertCard(cards[0]);
-  const page = await evaluate(`({ count: document.getElementById('stat-waiting').textContent, title: document.title })`);
+  const page = await evaluate(`({ count: document.getElementById('stat-waiting').textContent, title: document.title, notified: window.__notified })`);
   assert.equal(page.count, '1');
   assert.equal(page.title, '(1) AI SDLC Command Center');
-});
-
-test('RETRO-46: what is already waiting when the page loads raises no notification', { skip }, async () => {
-  beside ??= await daemon('beside', { others: true });
-  await inbox(beside.center.url);
-  await until(`document.getElementById('stat-waiting').textContent === '3'`, 'all three waiting stories');
-  assert.deepEqual(await evaluate('window.__bodies'), []);
+  assert.deepEqual(page.notified, [ID + ' is waiting on you']);
 });
 
 test('the card keeps its layout beside a question card and a plan card', { skip }, async () => {
@@ -288,8 +282,8 @@ test('Seen removes the card, and a later failure raises it and notifies again on
   } finally {
     store.close();
   }
-  await until(`window.__notified.length === 1 && document.getElementById('stat-waiting').textContent === '1'`, 'the notification and the count');
-  assert.deepEqual(await evaluate('window.__bodies'), ['Story ' + ID + '\nFailed after the merge: ' + UBUNTU]);
+  await until(`window.__notified.length === 2 && document.getElementById('stat-waiting').textContent === '1'`, 'a second notification and the count');
+  assert.deepEqual(await evaluate('window.__bodies'), [WINDOWS, UBUNTU].map(name => 'Story ' + ID + '\nFailed after the merge: ' + name));
   await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
   await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
   await until(`document.querySelector(${JSON.stringify(card)})?.textContent.includes(${JSON.stringify(UBUNTU)})`, 'the card for the later failure');
