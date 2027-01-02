@@ -832,7 +832,7 @@ function apply(story, input, now, reviewRoundLimit, owesReplies) {
       }
       if (story.phase === 'pr-review') {
         string(input.detail, 'review finding');
-        requireThat(!owesReplies || story.prReview.conflicted || input.threads !== undefined, 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.', 409);
+        requireThat(!owesReplies || (story.prReview.conflicted && input.by === 'jarvis') || input.threads !== undefined, 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.', 409);
         oweReplies(story, input.threads ?? []);
         if (story.prObservation?.merge === 'conflicting') delete story.prObservation;
       }

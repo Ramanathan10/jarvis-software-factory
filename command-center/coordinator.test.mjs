@@ -2498,7 +2498,7 @@ for (const phase of ['ci', 'publishing', 'pr-review']) {
     assert.equal(releases(rig)[0].detail, 'The pull request conflicts with main, so the Command Center stopped this worker turn.');
     const woken = await until('Jarvis to be woken', () => [...rig.jarvis, ...rig.jarvisMessages()][earlier]);
     assert.ok(woken.input.prompt.includes(String(seen.seq)), 'the kickoff carries the conflict');
-    write('return-to-build', { detail: 'Merge conflict with main: merge origin/main and resolve the conflict.' });
+    write('return-to-build', { by: 'jarvis', detail: 'Merge conflict with main: merge origin/main and resolve the conflict.' });
     const next = requestStart('tl-1', 'You are the implementer for tl-1.', port);
     await pause(QUIET_MS);
     assert.equal(crew.turns.length, 1, 'no second process while the stopped one still runs');

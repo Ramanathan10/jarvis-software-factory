@@ -35,7 +35,7 @@ A story in `ci` with a worker turn running receives a conflicting observation. T
 - `feedbackKeys` collects the keys reported as new in `ci` and `merge`. `pr-review-start` moves them to `prReview.keys`.
 - `return-to-build` and `replan`, from any phase, clear `feedbackKeys`, so a later round holds only its own items.
 - A conflict observed in `pr-review` sets `prReview.conflicted`, even if it clears before the return.
-- A `return-to-build` from `pr-review` with `prReview.conflicted` does not require `threads`: it is not a pass over the review, and the round's items are reported again in `ci`.
+- A `return-to-build` from `pr-review` with `prReview.conflicted` does not require `threads` from Jarvis: it is not a pass over the review. Jarvis sends one `to-build` entry for each answer not yet acted on that asks for a fix, so its reply is owed (ADR 0071); an outdated thread is not reported again in `ci`. A worker's return still takes `threads`.
 - `return-to-build` from `pr-review` with `prReview.conflicted` removes `prReview.keys` from `prSeen`, so only the items that opened this round are reported again in `ci`. Items arriving during the round were never marked seen. `replan` removes them the same way; a `handoff` from `pr-review` keeps them seen.
 
 ### mission-console/lifecycle-model.mjs

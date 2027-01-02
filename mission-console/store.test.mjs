@@ -4766,7 +4766,7 @@ test('a conflict return from pr-review reports the items that opened that round 
     const record = secondRound(store, id);
     record('pr-observed', mergeObserved('conflicting', { review: review(['IC_A', 'IC_B']) }));
     if (cleared) record('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
-    record('return-to-build', { detail: RESOLVE });
+    record('return-to-build', { by: 'jarvis', detail: RESOLVE });
     assert.deepEqual(store.handover(id).story.prSeen, ['IC_A'], id);
     rebuildAndReopen(record);
     const event = reportedAfterRepublish(store, id, record);
@@ -4895,7 +4895,7 @@ test('a conflict return from a round that never saw an item leaves nothing seen'
   const record = toCi(store, 'nothing-seen');
   record('pr-review-start', { detail: 'Asked in chat.' });
   record('pr-observed', mergeObserved('conflicting'));
-  record('return-to-build', { detail: RESOLVE });
+  record('return-to-build', { by: 'jarvis', detail: RESOLVE });
   assert.deepEqual(store.handover('nothing-seen').story.prSeen, []);
 });
 
@@ -4909,7 +4909,7 @@ test('a conflict return from a pr-review started before rounds kept their keys l
   } finally {
     db.close();
   }
-  assert.doesNotThrow(() => record('return-to-build', { detail: RESOLVE }));
+  assert.doesNotThrow(() => record('return-to-build', { by: 'jarvis', detail: RESOLVE }));
   assert.deepEqual(store.handover('legacy-round').story.prSeen, ['IC_A', 'IC_B']);
 });
 
@@ -4924,11 +4924,42 @@ test('items reported in ci before a return to build or a replan are not part of 
     record('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
     record('pr-review-start', { detail: 'One more comment.' });
     record('pr-observed', mergeObserved('conflicting', { review: review(['IC_A', 'IC_B']) }));
-    record('return-to-build', { detail: RESOLVE });
+    record('return-to-build', { by: 'jarvis', detail: RESOLVE });
     assert.deepEqual(store.handover(id).story.prSeen, ['IC_A'], id);
     rebuildAndReopen(record);
     assert.match(reportedAfterRepublish(store, id, record)?.detail, /New feedback · 1 item\b/, id);
   }
+});
+
+const conflictedReview = (store, id) => {
+  const record = toSendBack(store, id);
+  record('pr-observed', mergeObserved('conflicting', { review: review(['PRRT_1:PRRC_1']) }));
+  return record;
+};
+
+test('after a conflict, the PR review worker still has to send threads with its return to build', t => {
+  const store = fixture(t)();
+  const record = conflictedReview(store, 'worker-return');
+  record('assign-worker', { session: 'reviewer' });
+  const assignment = store.handover('worker-return').story.worker.id;
+  assert.throws(() => record('return-to-build', { assignment, detail: RESOLVE }), error => error.status === 409 &&
+    error.message === 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.');
+  assert.equal(store.handover('worker-return').story.phase, 'pr-review');
+});
+
+test("Jarvis's return to build after a conflict in PR review needs no threads", t => {
+  const store = fixture(t)();
+  const record = conflictedReview(store, 'jarvis-bare');
+  record('return-to-build', { by: 'jarvis', detail: RESOLVE });
+  assert.equal(store.handover('jarvis-bare').story.phase, 'building');
+  assert.deepEqual(owedOf(store, 'jarvis-bare'), []);
+});
+
+test("a to-build thread on Jarvis's conflict return owes its reply", t => {
+  const store = fixture(t)();
+  const record = conflictedReview(store, 'jarvis-owes');
+  record('return-to-build', { by: 'jarvis', detail: RESOLVE, threads: [sentBack('PRRT_1')] });
+  assert.deepEqual(owedOf(store, 'jarvis-owes'), ['PRRT_1']);
 });
 
 test('a conflict observed outside pr-review opens no review record', t => {
