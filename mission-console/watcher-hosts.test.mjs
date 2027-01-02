@@ -76,7 +76,8 @@ const rebaseRead = async flags => {
     const { canBeRebased, ...repository } = flags;
     return { stdout: JSON.stringify({ data: { repository: { ...repository, pullRequest: { ...pullRequest(), canBeRebased } } } }) };
   };
-  const { review, ...found } = await reader('readGitHubPr')(url, undefined, [], { run });
+  const { review, checks = [], moreChecks = 0, ...found } = await reader('readGitHubPr')(url, undefined, [], { run });
+  assert.deepEqual([checks, moreChecks], [[], 0]);
   return { found, calls };
 };
 const stuck = { canBeRebased: false, mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: true };
@@ -676,4 +677,22 @@ test('a blocking policy that fails beside an optional one that passes still fail
   ] }));
   assert.equal(observation.status, 'failed');
   assert.deepEqual(observation.failures, ['Status']);
+});
+
+test('an Azure DevOps read lists each enabled Build and Status policy by its own name, optional ones included', async () => {
+  const build = (status, configuration, context) => ({ status, configuration: { type: { displayName: 'Build' }, ...configuration }, ...(context ? { context } : {}) });
+  const observation = await readAzure(azStub({ policies: [
+    build('approved', { isBlocking: true, settings: { displayName: 'Unit tests' } }),
+    build('approved', { isBlocking: false }, { buildDefinitionName: 'Nightly build' }),
+    { status: 'running', configuration: { type: { displayName: 'Status' }, isBlocking: true, settings: { statusName: 'security/scan' } } },
+    build('rejected', { isBlocking: false, settings: { displayName: 'Style' } }),
+    { status: 'notApplicable', configuration: { type: { displayName: 'Status' }, isBlocking: true } },
+    build('broken', { isEnabled: false, settings: { displayName: 'Switched off' } }),
+    policy('Minimum number of reviewers', 'approved'),
+  ] }));
+  assert.equal(observation.status, 'running');
+  assert.deepEqual(observation.failures, []);
+  assert.deepEqual(observation.checks?.[0], { name: 'Style', result: 'failed' });
+  assert.deepEqual(Object.fromEntries(observation.checks.map(check => [check.name, check.result])),
+    { Style: 'failed', 'Unit tests': 'passed', 'Nightly build': 'passed', 'security/scan': 'running', Status: 'skipped' });
 });

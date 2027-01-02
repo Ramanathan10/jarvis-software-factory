@@ -140,3 +140,19 @@ test('the console accepts the owner\'s Seen on a closed story, and wakes nobody'
   assert.equal(f.service.pending().length, pending);
   assert.equal(f.story().phase, 'closed');
 });
+
+test('the check list on the pull request follows the results read after the merge', async t => {
+  const f = fixture(t);
+  for (const [result, state] of [['running', 'running'], ['failed', 'failed']]) {
+    await watchOnce(f.service.store, {
+      readPr: async () => ({
+        ...merged([check('Tests', state, state === 'running' ? undefined : new Date().toISOString())], f.story().mergedChecks?.mergedAt),
+        checks: [{ name: 'test', result }], moreChecks: 2,
+      }),
+      warn: text => assert.fail(text),
+    });
+    assert.deepEqual(f.story().prObservation.checks, [{ name: 'test', result }]);
+    assert.equal(f.story().prObservation.moreChecks, 2);
+    assert.deepEqual(f.story().mergedChecks.checks.map(item => item.state), [state]);
+  }
+});

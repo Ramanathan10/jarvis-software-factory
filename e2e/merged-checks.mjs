@@ -7,7 +7,7 @@ export const runLink = name => 'https://github.com/example/repo/actions/runs/' +
 
 export const check = (name, state, endedAt) => ({ name, url: runLink(name), state, id: name, ...(endedAt ? { endedAt } : {}) });
 
-export const merged = (checks, mergedAt = ago(5), head = HEAD) => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt, checks });
+export const merged = (followed, mergedAt = ago(5), head = HEAD) => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt, followed });
 
 export function writer(store, story) {
   return (type, input = {}) => {

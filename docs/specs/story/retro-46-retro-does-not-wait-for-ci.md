@@ -24,7 +24,7 @@ When a pull request merges before its CI run finishes, the retro worker can wait
 
 ### mission-console/watcher.mjs
 
-- A merged read also returns `mergedAt` and `checks`: each `{ name, url, state, endedAt, id }`, with `state` one of `running`, `passed`, `failed`.
+- A merged read also returns `mergedAt` and `followed` (`checks` is already the check list every read carries): each `{ name, url, state, endedAt, id }`, with `state` one of `running`, `passed`, `failed`.
 - GitHub: add `mergedAt` to `PR_VIEW_FIELDS`. Take checks from `statusCheckRollup`, named by workflow and check name, linked by `detailsUrl` or `targetUrl`.
 - Azure DevOps: the merge time is `closedDate`. A check with a build (a Build policy's `context.buildId`, or a recorded pipeline run still `running` on the merged head) is read with `az pipelines runs show`, not from its policy. A Status policy is read from `az repos pr policy list`. Only blocking, enabled policies count, as today. `failed`, `canceled` and `partiallySucceeded` are failed.
 - A build that cannot be read never fails the observation. A Build policy that ended by the merge time gives its own status. Any other unread build is `running` until a read succeeds or the limit passes. It does not replace a result already recorded, and a check the Azure DevOps reader built from a build keeps its stored name for the same build id. GitHub checks keep their own names, even when several share a `buildId` in their links.
@@ -37,6 +37,7 @@ When a pull request merges before its CI run finishes, the retro worker can wait
 
 - `story.mergedChecks` is `{ head, mergedAt, read, checks }`. The `merged` event or the first merged observation creates it, for a GitHub or Azure DevOps pull request. It is never removed, since a merge cannot be undone. Stories merged before this change have none and are never read again.
 - The first merged read, by `pr-observed` or `merged-checks`, fills it, with an empty list when nothing is followed. A `merged-checks` also sets `prObservation` to merged on that head.
+- `merged-checks` also refreshes that observation's check list, so the story window does not keep showing a finished check as running.
 - `merged-checks` then updates the states. It writes only when a state, link or the set of checks changes. A new unfinished check on the same head joins while others are still running. Nothing is written after every check has finished.
 - `checks-seen` marks the current failures seen. A later failure is unseen.
 - Both events are accepted on a closed, blocked or merged story, keep the phase, are never pending and never wake.
@@ -61,7 +62,7 @@ When a pull request merges before its CI run finishes, the retro worker can wait
 - `skills/jarvis/BACKGROUND.md` step 3 and the kickoff template in `skills/jarvis/RUNBOOK.md` gain: "A retro kickoff never asks the worker to wait for, watch, poll or report a CI run; the Retro section of `ai-sdlc` says why."
 - `skills/jarvis/RUNBOOK.md`, after "elsewhere only a merge or closure wakes Jarvis": "After the merge it also records the checks that were still running, which wakes nobody."
 - `mission-console/README.md`: rows for `merged-checks` and `checks-seen`, and the `pr-observed` and `merged` rows.
-- `e2e/README.md`: the new scenario. `docs/adr/0070`: why the daemon follows checks and why a failure is a card and not a question.
+- `e2e/README.md`: the new scenario. `docs/adr/0071`: why the daemon follows checks and why a failure is a card and not a question.
 
 ## Acceptance criteria
 

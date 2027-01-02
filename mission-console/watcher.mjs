@@ -9,6 +9,14 @@ import { FOLLOW_MS, followsChecks, InputError, MAX_EVENT_BYTES } from './store.m
 const run = promisify(execFile);
 const completed = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
 const failed = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']);
+const resultOrder = ['failed', 'passed', 'running', 'skipped'];
+
+function checkList(found) {
+  if (!found.length) return {};
+  const sorted = found.map(({ name, result }) => ({ name: name.slice(0, 100), result }))
+    .sort((a, b) => resultOrder.indexOf(a.result) - resultOrder.indexOf(b.result) || a.name.localeCompare(b.name));
+  return { checks: sorted.slice(0, 30), ...(sorted.length > 30 && { moreChecks: sorted.length - 30 }) };
+}
 
 export function githubPr(url) {
   const found = pullRequestUrl(url);
@@ -23,12 +31,14 @@ export function summarizePr(data) {
   }
   const counts = { good: 0, failed: 0, pending: 0 };
   const names = new Set();
+  const found = [];
   for (const check of data.statusCheckRollup) {
     const conclusion = check?.state ?? (check?.status === 'COMPLETED' ? check.conclusion : null);
+    const name = String(check?.name ?? check?.context ?? '').trim();
+    if (name) found.push({ name, result: failed.has(conclusion) ? 'failed' : conclusion === 'SKIPPED' ? 'skipped' : completed.has(conclusion) ? 'passed' : 'running' });
     if (failed.has(conclusion)) {
       counts.failed += 1;
-      const name = check.name ?? check.context;
-      if (typeof name === 'string' && name.trim()) names.add(name.trim().slice(0, 160));
+      if (name) names.add(name.slice(0, 160));
     } else if (completed.has(conclusion)) {
       counts.good += 1;
     } else {
@@ -43,8 +53,8 @@ export function summarizePr(data) {
   const merge = data.state !== 'OPEN' ? null :
     data.mergeable === 'CONFLICTING' || data.mergeStateStatus === 'DIRTY' ? 'conflicting' :
     data.mergeable === 'MERGEABLE' ? (data.mergeStateStatus === 'BEHIND' ? 'behind' : 'clean') : null;
-  return { head: data.headRefOid.toLowerCase(), status, failedCount: counts.failed, failures: [...names].sort().slice(0, 10), ...(merge && { merge }),
-    ...(status === 'merged' && data.mergedAt && { mergedAt: data.mergedAt, checks: data.statusCheckRollup.map(githubCheck) }) };
+  return { head: data.headRefOid.toLowerCase(), status, failedCount: counts.failed, failures: [...names].sort().slice(0, 10), ...checkList(found), ...(merge && { merge }),
+    ...(status === 'merged' && data.mergedAt && { mergedAt: data.mergedAt, followed: data.statusCheckRollup.map(githubCheck) }) };
 }
 
 function githubCheck(check) {
@@ -60,11 +70,11 @@ const buildOf = url => /[?&]buildId=(\d+)/.exec(url)?.[1];
 const fromBuild = new WeakMap();
 const built = (id, check) => (fromBuild.set(check, id), check);
 
-function followedChecks({ checks, mergedAt }, stored) {
+function followedChecks({ followed, mergedAt }, stored) {
   const known = new Map(stored.map(check => [check.name, check.state]));
   const builds = new Map(stored.filter(check => buildOf(check.url)).map(check => [buildOf(check.url), check.name]));
   const named = new Map();
-  for (const check of checks) {
+  for (const check of followed) {
     const name = builds.get(fromBuild.get(check)) ?? (String(check.name ?? '').trim().slice(0, 160).trim() || 'Unnamed check');
     if (check.unread && known.has(name) && known.get(name) !== 'running') continue;
     const ended = Date.parse(check.endedAt);
@@ -247,10 +257,13 @@ export async function runAz(file, args, { platform = process.platform, exec = ru
 export function summarizeAzureChecks(data, policies) {
   const counts = { good: 0, failed: 0, pending: 0 };
   const names = new Set();
+  const found = [];
   for (const policy of policies) {
     const name = policy?.configuration?.type?.displayName;
-    if (!azureChecks.has(name)) continue;
-    if (policy.configuration.isBlocking === false || policy.configuration.isEnabled === false) continue;
+    if (!azureChecks.has(name) || policy.configuration.isEnabled === false) continue;
+    found.push({ name: String(policy.configuration.settings?.displayName || policy.context?.buildDefinitionName || policy.configuration.settings?.statusName || name),
+      result: azureFailed.has(policy.status) ? 'failed' : policy.status === 'approved' ? 'passed' : policy.status === 'notApplicable' ? 'skipped' : 'running' });
+    if (policy.configuration.isBlocking === false) continue;
     if (azureFailed.has(policy.status)) {
       counts.failed += 1;
       names.add(name);
@@ -265,6 +278,7 @@ export function summarizeAzureChecks(data, policies) {
     head: data.lastMergeSourceCommit.commitId.toLowerCase(),
     status: azureEnded[data.status] ?? (counts.failed > 0 ? 'failed' : counts.pending > 0 ? 'running' : counts.good > 0 ? 'passed' : 'no-checks'),
     failedCount: counts.failed, failures: [...names].sort().slice(0, 10),
+    ...checkList(found),
     ...(merge && { merge }),
   };
 }
@@ -343,7 +357,7 @@ async function azureMergedChecks({ data, policies, runs, az, canonical, organiza
       endedAt: build.finishTime ?? undefined,
     }));
   }
-  return { mergedAt: data.closedDate, checks };
+  return { mergedAt: data.closedDate, followed: checks };
 }
 
 export async function readAzurePr(url, signal, posted = [], { run: runner = runAz, runs = [] } = {}) {
@@ -433,8 +447,8 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
         const runs = story.pipelineRuns?.filter(run => run.result === 'running') ?? [];
         let observation = await readPr(target.url, signal, target.posted, { runs });
         if (signal?.aborted) break;
-        if (observation.checks) {
-          observation = { ...observation, checks: followedChecks(observation, story.mergedChecks?.checks ?? []) };
+        if (observation.followed) {
+          observation = { ...observation, followed: followedChecks(observation, story.mergedChecks?.checks ?? []) };
         }
         if (recorded && observation.status !== 'merged') {
           giveUp();
@@ -443,8 +457,8 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
         if (observation.review?.moreThreads || observation.review?.moreOpinions) {
           warn('The review on ' + story.id + ' has unread threads or opinions. Readiness is blocked until a complete poll succeeds.');
         }
-        const { head, status, mergedAt, checks } = observation;
-        const result = recorded ? record('merged-checks', { head, status, mergedAt, checks }) : record('pr-observed', observation);
+        const { head, status, mergedAt, followed, checks, moreChecks } = observation;
+        const result = recorded ? record('merged-checks', { head, status, mergedAt, followed, checks, moreChecks }) : record('pr-observed', observation);
         if (result.wake) changed.push({ story: story.id, seq: result.seq, ...(target.lesson ? { url: target.url } : {}), ...observation, ...(result.feedback ? { feedback: true } : {}), ...(result.conflict ? { conflict: true } : {}) });
       } catch (error) {
         if (signal?.aborted) break;

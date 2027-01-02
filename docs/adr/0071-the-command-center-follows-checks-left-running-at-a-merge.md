@@ -1,4 +1,4 @@
-# 0069. The Command Center follows checks left running at a merge
+# 0071. The Command Center follows checks left running at a merge
 
 Status: Accepted
 Date: 2027-01-01

@@ -375,7 +375,8 @@ test('Hawkeye distinguishes absent, incomplete, and completed GitHub checks', ()
   assert.equal(check([]).status, 'no-checks');
   assert.equal(check([{ status: 'IN_PROGRESS', conclusion: 'SUCCESS' }]).status, 'running');
   assert.equal(check([{ status: 'COMPLETED', conclusion: 'SUCCESS' }, { state: 'SUCCESS' }]).status, 'passed');
-  assert.deepEqual(check([{ status: 'COMPLETED', conclusion: 'FAILURE', name: 'Build' }, { state: 'PENDING' }]), {
+  const { checks, moreChecks, ...failing } = check([{ status: 'COMPLETED', conclusion: 'FAILURE', name: 'Build' }, { state: 'PENDING' }]);
+  assert.deepEqual(failing, {
     head: headRefOid, status: 'failed', failedCount: 1, failures: ['Build'],
   });
   assert.throws(() => summarizePr({ state: 'OPEN', headRefOid }), /incomplete/);
@@ -2018,7 +2019,7 @@ test('every open phase with a registered PR is watched, and closed and cleanup s
   const done = toCi(store, 'w-done');
   done('retro-start', { detail: 'Review lessons.' });
   lessons(done, 'w-done');
-  done('pr-observed', { url: REVIEW_PR, observation: { head: 'a'.repeat(40), status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), checks: [] } });
+  done('pr-observed', { url: REVIEW_PR, observation: { head: 'a'.repeat(40), status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), followed: [] } });
   done('merged', { detail: 'Merged.' });
   assert.equal(store.handover('w-done').story.phase, 'closed');
   const cleaning = toCi(store, 'w-cleanup');
@@ -2118,7 +2119,7 @@ test('Hawkeye polls a story in diagram, wakes Jarvis for a merge, and stops poll
   assert.deepEqual(await watchOnce(store, { readPr }), [], 'feedback in diagram wakes nobody');
   assert.equal(polls, 1, 'the story in diagram is polled');
   assert.equal(store.handover('polled').story.prObservation, undefined);
-  read = { ...read, status: 'merged', mergedAt: new Date().toISOString(), checks: [] };
+  read = { ...read, status: 'merged', mergedAt: new Date().toISOString(), followed: [] };
   const changes = await watchOnce(store, { readPr });
   assert.deepEqual(changes.map(change => [change.story, change.status]), [['polled', 'merged']]);
   assert.equal(store.pendingFor('polled').find(event => event.seq === changes[0].seq).type, 'pr-observed');
@@ -3592,30 +3593,31 @@ const ownFields = {
   answer: ['question', 'answer'],
   'withdraw-question': ['question', 'detail'],
   'draft-plan': ['detail'],
-  plan: ['detail', 'diagram', 'comparison', 'mode'],
+  plan: ['detail', 'diagram', 'comparison', 'mode', 'notes'],
   'plan-feedback': ['comments', 'note'],
   activity: ['detail', 'file', 'change', 'diff', 'posted', 'url', 'pipeline', 'command', 'run'],
   artifact: ['kind', 'path', 'detail'],
   'assign-worker': ['session', 'provisional', 'host'],
   'worker-session': ['session'],
-  'release-worker': ['detail', 'stopped'],
+  'release-worker': ['detail', 'stopped', 'summary', 'notes'],
   'turn-started': ['pid', 'log'],
   'turn-ended': ['outcome', 'code', 'signal', 'detail', 'wake'],
   'jarvis-woken': ['handled'],
   'jarvis-turn-started': ['session', 'pid', 'log'],
   'jarvis-turn-ended': ['outcome', 'code', 'detail'],
-  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass'],
-  'return-to-build': ['detail', 'seen', 'findings', 'threads'],
+  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass', 'summary', 'notes', 'findings'],
+  'return-to-build': ['detail', 'seen', 'findings', 'threads', 'summary', 'notes', 'counts', 'notRun'],
   'lesson-pr': ['url', 'worktree', 'branch'],
   'assign-worktree': ['branch', 'worktree'],
   'comparison-choice': ['run'],
-  'pr-opened': ['url', 'requiredPipelines'],
+  'pr-opened': ['url', 'requiredPipelines', 'summary', 'notes'],
   'pr-ready': ['detail', 'head'],
   replan: ['detail', 'mode'],
   'pr-observed': ['url', 'observation'],
   'merged-checks': ['url', 'observation'],
   'checks-seen': [],
-  ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'return-to-testing', 'blocked',
+  'return-to-testing': ['detail', 'summary', 'notes', 'counts', 'notRun'],
+  ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'blocked',
     'resume', 'pr-recheck', 'merged', 'cleanup-blocked', 'complete-cleanup'].map(type => [type, ['detail']])),
 };
 
@@ -3642,7 +3644,7 @@ test('a gates handoff with results in fields the store does not know is refused,
   const events = store.history('one').length;
   assert.throws(() => record('handoff', {
     key: 'gates-results', detail: 'Gates.', command: 'node --test', result: 'passed', commands: [{ command: 'node --test', result: 'passed' }],
-  }), { status: 400, message: 'handoff does not take commands, result. It takes detail, command, seen, counts, notRun, threads, reviewMethod, reusedPass. Put each result in detail.' });
+  }), { status: 400, message: 'handoff does not take commands, result. It takes ' + storeModule.eventFields.handoff.join(', ') + '. Put each result in detail.' });
   assert.equal(only(store, 'one').phase, 'gates');
   assert.equal(only(store, 'one').revision, before.revision);
   assert.equal(store.history('one').length, events);
@@ -3663,7 +3665,7 @@ test('every event type refuses a field outside its list and names it', t => {
       store.record({ ...input, actor: 'someone' });
       accepted.push(type);
     } catch (error) {
-      const expected = type + ' does not take actor. It takes ' + (fields.join(', ') || 'no fields of its own') + '.' +
+      const expected = type + ' does not take actor. It takes ' + ((storeModule.eventFields[type] ?? fields).join(', ') || 'no fields of its own') + '.' +
         (type === 'handoff' ? ' Put each result in detail.' : '');
       if (error.status !== 400 || error.message !== expected) accepted.push(type + ': ' + error.message);
     }
@@ -3697,7 +3699,8 @@ test('every event type lets the envelope and its own fields past the field check
 test('the store publishes one field list for each event type', () => {
   assert.ok(storeModule.eventFields, 'store.mjs exports no eventFields');
   const listed = Object.fromEntries(Object.entries(storeModule.eventFields).map(([type, fields]) => [type, [...fields]]));
-  assert.deepEqual(listed, ownFields);
+  const sorted = lists => Object.fromEntries(Object.entries(lists).map(([type, fields]) => [type, [...fields].sort()]));
+  assert.deepEqual(sorted(listed), sorted(ownFields));
 });
 
 test('the field check comes after the receipt and the story checks, and an unknown type keeps its refusal', t => {

@@ -163,7 +163,7 @@ function assertKept(f, id, { path, branch, made, logs }) {
 }
 
 const NO_COMMIT = 'e'.repeat(40);
-const mergedRead = head => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), checks: [] });
+const mergedRead = head => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), followed: [] });
 
 async function mergedUnread(f, id, url = 'https://github.com/acme/app/pull/' + id.length) {
   const { path, branch } = f.worktree(id);
@@ -196,7 +196,7 @@ test('a story whose followed checks are unread, running or failed and unseen is 
   };
   const mergedAt = new Date(Date.now() - 60000).toISOString();
   const read = state => watchOnce(f.service.store, {
-    readPr: async () => ({ ...mergedRead(git(path, 'rev-parse', 'HEAD')), mergedAt, checks: [{ name: 'Tests', url: 'https://github.com/acme/app/actions/runs/1', state, id: '1', ...(state === 'failed' ? { endedAt: new Date().toISOString() } : {}) }] }),
+    readPr: async () => ({ ...mergedRead(git(path, 'rev-parse', 'HEAD')), mergedAt, followed: [{ name: 'Tests', url: 'https://github.com/acme/app/actions/runs/1', state, id: '1', ...(state === 'failed' ? { endedAt: new Date().toISOString() } : {}) }] }),
     warn: text => assert.fail(text),
   });
   await refused(/^The merge has not been read yet, so its checks are not known\.$/);
