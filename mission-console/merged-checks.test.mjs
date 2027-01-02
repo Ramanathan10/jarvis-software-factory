@@ -432,7 +432,7 @@ for (const [shape, timedOut] of [['is refused', false], ['times out', true]]) {
       builds: { 77: failedShow(77, { timedOut }), 91: failedShow(91, { timedOut }) },
     }, [deployRun]);
     assert.equal(found.status, 'merged');
-    assert.deepEqual(shown(found.checks), [
+    assert.deepEqual(shown(found.followed), [
       { name: 'Build validation', url: resultsLink(77), state: 'running' },
       { name: 'Deploy check', url: resultsLink(91), state: 'running' },
     ]);
@@ -444,12 +444,12 @@ test('a failed Azure DevOps build read does not hide the other builds', async ()
     policies: [buildPolicy(77, 'running'), buildPolicy(78, 'running', 'Second')],
     builds: { 77: failedShow(77), 78: build(78, 'completed', 'failed') },
   });
-  assert.deepEqual(found.checks.map(item => [item.name, item.state]), [['Build validation', 'running'], ['Second', 'failed']]);
+  assert.deepEqual(found.followed.map(item => [item.name, item.state]), [['Build validation', 'running'], ['Second', 'failed']]);
 });
 
 test('an unread Azure DevOps build with no name anywhere but its id is named Build and the id', async () => {
   const found = await readDirect({ policies: [unnamed(buildPolicy(77, 'queued'))], builds: { 77: failedShow(77) } });
-  assert.deepEqual(shown(found.checks), [{ name: 'Build 77', url: resultsLink(77), state: 'running' }]);
+  assert.deepEqual(shown(found.followed), [{ name: 'Build 77', url: resultsLink(77), state: 'running' }]);
 });
 
 for (const [status, state] of [['approved', 'passed'], ['rejected', 'failed'], ['broken', 'failed']]) {
@@ -458,7 +458,7 @@ for (const [status, state] of [['approved', 'passed'], ['rejected', 'failed'], [
     const options = { policies: [{ ...buildPolicy(77, status), completedDate }], builds: { 77: failedShow(77) } };
     const found = await readDirect(options);
     assert.equal(found.status, 'merged');
-    assert.deepEqual(found.checks.map(item => [item.state, item.endedAt]), [[state, completedDate]]);
+    assert.deepEqual(found.followed.map(item => [item.state, item.endedAt]), [[state, completedDate]]);
     const f = fixture(t, { url: AZURE });
     await azureRead(f, options);
     assert.equal(f.story().prObservation.status, 'merged');
@@ -580,7 +580,7 @@ test('an unread Azure DevOps build whose policy ended at the merge time takes th
   const mergedAt = ago(10);
   const options = { mergedAt, policies: [{ ...buildPolicy(77, 'rejected'), completedDate: mergedAt }], builds: { 77: failedShow(77) } };
   const found = await readDirect(options);
-  assert.deepEqual(found.checks.map(item => [item.state, item.endedAt]), [['failed', mergedAt]]);
+  assert.deepEqual(found.followed.map(item => [item.state, item.endedAt]), [['failed', mergedAt]]);
   const f = fixture(t, { url: AZURE });
   await azureRead(f, options);
   assert.equal(f.story().mergedChecks.read, true);

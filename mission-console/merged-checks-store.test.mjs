@@ -138,7 +138,7 @@ test('invalid merged checks are refused', t => {
     [{ ...good, url: 5 }], [{ ...good, url: 'https://example.com/' + 'x'.repeat(500) }], [{ ...good, url: 'ftp://example.com' }],
     [{ ...good, url: 'see https://example.com' }], [{ ...good, state: 'unknown' }], [good, { ...good, state: 'queued' }],
   ]) {
-    assert.throws(() => f.record('merged-checks', { url: PR, observation: { ...merged([], AT), checks } }),
+    assert.throws(() => f.record('merged-checks', { url: PR, observation: { ...merged([], AT), followed: checks } }),
       { message: 'Supply valid merged checks.' }, JSON.stringify(checks));
   }
 });
@@ -147,7 +147,7 @@ test('thirty checks with empty, http and https links are accepted and stored wit
   const f = fixture(t);
   const links = ['', 'http://ci.example.com/1', 'https://ci.example.com/2'];
   const checks = Array.from({ length: 30 }, (_, n) => ({ name: 'n' + n, url: links[n % 3], state: 'running' }));
-  f.record('merged-checks', { url: PR, observation: { ...merged([], AT), checks: checks.map(item => ({ ...item, id: 'x' })) } });
+  f.record('merged-checks', { url: PR, observation: { ...merged([], AT), followed: checks.map(item => ({ ...item, id: 'x' })) } });
   assert.deepEqual(f.story().mergedChecks.checks, checks);
   assert.deepEqual(f.follow([...checks.slice(0, 29), check('late', 'running')]), { unchanged: true });
 });
@@ -212,14 +212,15 @@ test('a merged-checks write is refused before any pull request is registered', t
   assert.throws(() => f.record('merged-checks', {}), { message: 'The registered PR is no longer being watched.', status: 409 });
 });
 
-test('the first merged read records the merge observation and a later one keeps it', t => {
+test('the first merged read records the merge observation and a later one refreshes its check list', t => {
   const f = fixture(t);
   f.follow([check('a', 'running')]);
   const first = f.story().prObservation;
   assert.deepEqual(first, { head: HEAD, status: 'merged', failedCount: 0, failures: [], at: new Date(START).toISOString() });
   t.mock.timers.setTime(START + 60000);
-  f.follow([check('a', 'passed')]);
-  assert.deepEqual(f.story().prObservation, first);
+  const roster = { checks: [{ name: 'a', result: 'passed' }], moreChecks: 2 };
+  f.record('merged-checks', { url: PR, observation: { ...merged([check('a', 'passed')], AT), ...roster } });
+  assert.deepEqual(f.story().prObservation, { ...first, ...roster, at: new Date(START + 60000).toISOString() });
 });
 
 test('a merged read keeps the review already observed', t => {

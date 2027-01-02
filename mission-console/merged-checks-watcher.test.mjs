@@ -28,7 +28,7 @@ test('only a merged GitHub read with a merge time carries the merge time and the
   for (const extra of [{ state: 'OPEN' }, { state: 'CLOSED' }, { mergedAt: null }]) {
     const found = summary([run('a', 'SUCCESS')], extra);
     assert.equal('mergedAt' in found, false, JSON.stringify(extra));
-    assert.equal('checks' in found, false, JSON.stringify(extra));
+    assert.equal('followed' in found, false, JSON.stringify(extra));
   }
 });
 
@@ -40,7 +40,7 @@ test('a merged GitHub read names, links and times each check run and commit stat
     null,
   ]);
   assert.equal(found.mergedAt, MERGED_AT);
-  assert.deepEqual(found.checks, [
+  assert.deepEqual(found.followed, [
     { name: 'Tests / ubuntu', url: 'https://ci.example.com/1', state: 'passed', endedAt: AFTER },
     { name: 'Tests / windows', url: 'https://ci.example.com/2', state: 'running', endedAt: undefined },
     { name: 'ci/external', url: 'https://ci.example.com/3', state: 'failed', endedAt: AFTER },
@@ -75,9 +75,9 @@ async function watched(story, observation, answer) {
   return { events: store.events, reads, warnings };
 }
 
-const merged = checks => ({ head: HEAD, status: 'merged', failedCount: 0, failures: [], mergedAt: MERGED_AT, checks });
+const merged = checks => ({ head: HEAD, status: 'merged', failedCount: 0, failures: [], mergedAt: MERGED_AT, followed: checks });
 const running = (name, extra = {}) => ({ name, url: 'https://ci.example.com/run', state: 'running', ...extra });
-const sent = async (checks, story = {}) => (await watched(story, merged(checks))).events[0].observation.checks;
+const sent = async (checks, story = {}) => (await watched(story, merged(checks))).events[0].observation.followed;
 const ciWarning = 'Hawkeye could not observe WATCH-1. Check GitHub CLI access to github.com and the next poll.';
 
 test('a followed check name is trimmed, cut to 160 characters and never empty', async () => {
@@ -228,7 +228,7 @@ test('only a completed Azure DevOps pull request with a close time carries the m
   for (const options of [{ status: 'abandoned' }, { status: 'active' }, { closedDate: null }]) {
     const found = await azureRead({ policies: [policy('Status', 'approved')], ...options });
     assert.equal('mergedAt' in found, false, JSON.stringify(options));
-    assert.equal('checks' in found, false, JSON.stringify(options));
+    assert.equal('followed' in found, false, JSON.stringify(options));
   }
 });
 
@@ -245,7 +245,7 @@ test('each Azure DevOps Status policy is named, linked and timed from the policy
     policy('Status', 'approved', { context: { buildId: 5 }, settings: { displayName: 'with build id' } }),
   ] });
   assert.equal(found.mergedAt, MERGED_AT);
-  assert.deepEqual(found.checks, [
+  assert.deepEqual(found.followed, [
     plainCheck('Shown', 'passed', AFTER),
     plainCheck('only-status', 'failed', AFTER),
     plainCheck('Status', 'failed', AFTER),
@@ -260,7 +260,7 @@ test('an Azure DevOps Build policy without a numeric build id is read from the p
     policy('Build', 'approved', { settings: { displayName: 'leading' }, context: { buildId: 'x5' } }),
     policy('Build', 'approved', { settings: { displayName: 'trailing' }, context: { buildId: '5x' } }),
   ] });
-  assert.deepEqual(found.checks, ['none', 'leading', 'trailing'].map(name => plainCheck(name, 'passed', AFTER)));
+  assert.deepEqual(found.followed, ['none', 'leading', 'trailing'].map(name => plainCheck(name, 'passed', AFTER)));
 });
 
 test('an Azure DevOps build is named and linked from its policy, then its run, then its id', async () => {
@@ -280,7 +280,7 @@ test('an Azure DevOps build is named and linked from its policy, then its run, t
       4: { status: 'inProgress', finishTime: null, _links: web(4) },
     },
   });
-  assert.deepEqual(found.checks, [
+  assert.deepEqual(found.followed, [
     { name: 'Validation', url: ORG + '/web/1', state: 'passed', endedAt: AFTER },
     { name: 'nightly', url: BUILD_LINK + '2', state: 'passed', endedAt: AFTER },
     { name: 'Build 3', url: BUILD_LINK + '3', state: 'passed', endedAt: AFTER },
@@ -298,5 +298,5 @@ test('only a recorded pipeline run with a numeric id on the merged head is read'
     ],
     builds: { 91: { status: 'inProgress' } },
   });
-  assert.deepEqual(found.checks, [{ name: 'Deploy check', url: BUILD_LINK + '91', state: 'running', endedAt: undefined }]);
+  assert.deepEqual(found.followed, [{ name: 'Deploy check', url: BUILD_LINK + '91', state: 'running', endedAt: undefined }]);
 });
