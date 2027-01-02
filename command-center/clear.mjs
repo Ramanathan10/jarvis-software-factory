@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync, rmSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { InputError } from '../mission-console/store.mjs';
+import { followsChecks, InputError, unseenFailures } from '../mission-console/store.mjs';
 
 const run = promisify(execFile);
 const git = async (cwd, ...args) => (await run('git', args, { cwd, encoding: 'utf8', windowsHide: true })).stdout.trim();
@@ -202,6 +202,9 @@ export function createClearer({ store, home, attachmentRoot, folderFor, legacyFo
     const story = live().find(item => item.id === id);
     if (!story) return refuse('Story does not exist.');
     if (story.phase !== 'closed') return refuse('Only shipped stories can be cleared.');
+    if (story.mergedChecks?.read === false) return refuse('The merge has not been read yet, so its checks are not known.');
+    if (followsChecks(story.mergedChecks)) return refuse('Checks left running at the merge are still followed.');
+    if (unseenFailures(story.mergedChecks).length) return refuse('A check failed after the merge. Choose Seen on it first.');
     if (story.worker) return refuse('A worker is still assigned.');
     if (story.jarvis?.turn) return refuse('A Jarvis turn is running.');
     if (clearing.has(id)) return refuse('This story is already being cleared.');

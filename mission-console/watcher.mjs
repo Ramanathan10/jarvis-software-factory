@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { pullRequestUrl } from './pull-request-url.mjs';
-import { InputError, MAX_EVENT_BYTES } from './store.mjs';
+import { FOLLOW_MS, followsChecks, InputError, MAX_EVENT_BYTES } from './store.mjs';
 
 const run = promisify(execFile);
 const completed = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
@@ -53,7 +53,37 @@ export function summarizePr(data) {
   const merge = data.state !== 'OPEN' ? null :
     data.mergeable === 'CONFLICTING' || data.mergeStateStatus === 'DIRTY' ? 'conflicting' :
     data.mergeable === 'MERGEABLE' ? (data.mergeStateStatus === 'BEHIND' ? 'behind' : 'clean') : null;
-  return { head: data.headRefOid.toLowerCase(), status, failedCount: counts.failed, failures: [...names].sort().slice(0, 10), ...checkList(found), ...(merge && { merge }) };
+  return { head: data.headRefOid.toLowerCase(), status, failedCount: counts.failed, failures: [...names].sort().slice(0, 10), ...checkList(found), ...(merge && { merge }),
+    ...(status === 'merged' && data.mergedAt && { mergedAt: data.mergedAt, followed: data.statusCheckRollup.map(githubCheck) }) };
+}
+
+function githubCheck(check) {
+  const conclusion = check?.state ?? (check?.status === 'COMPLETED' ? check.conclusion : null);
+  const state = failed.has(conclusion) ? 'failed' : completed.has(conclusion) ? 'passed' : 'running';
+  return { name: [check?.workflowName, check?.name ?? check?.context].filter(Boolean).join(' / '), url: check?.detailsUrl ?? check?.targetUrl,
+    state, endedAt: state === 'running' ? undefined : check?.completedAt ?? check?.startedAt };
+}
+
+const severity = { failed: 0, running: 1, passed: 2 };
+
+const buildOf = url => /[?&]buildId=(\d+)/.exec(url)?.[1];
+const fromBuild = new WeakMap();
+const built = (id, check) => (fromBuild.set(check, id), check);
+
+function followedChecks({ followed, mergedAt }, stored) {
+  const known = new Map(stored.map(check => [check.name, check.state]));
+  const builds = new Map(stored.filter(check => buildOf(check.url)).map(check => [buildOf(check.url), check.name]));
+  const named = new Map();
+  for (const check of followed) {
+    const name = builds.get(fromBuild.get(check)) ?? (String(check.name ?? '').trim().slice(0, 160).trim() || 'Unnamed check');
+    if (check.unread && known.has(name) && known.get(name) !== 'running') continue;
+    const ended = Date.parse(check.endedAt);
+    if (check.state !== 'running' && !(ended > Date.parse(mergedAt)) && !(Number.isNaN(ended) && known.has(name))) continue;
+    if (named.has(name) && severity[named.get(name).state] <= severity[check.state]) continue;
+    const url = /^https?:\/\//.test(check.url) ? check.url.slice(0, 500) : '';
+    named.set(name, { name, url, state: check.state });
+  }
+  return [...named.values()].sort((a, b) => severity[a.state] - severity[b.state]).slice(0, 30);
 }
 
 export function rebaseOf(checks, repository, canBeRebased) {
@@ -178,7 +208,7 @@ async function completeReview(pull, readPage) {
   }
 }
 
-export const PR_VIEW_FIELDS = 'url,state,headRefOid,statusCheckRollup,mergeable,mergeStateStatus';
+export const PR_VIEW_FIELDS = 'url,state,headRefOid,statusCheckRollup,mergeable,mergeStateStatus,mergedAt';
 
 function withheld(env, host) {
   if (host.toLowerCase() === process.env.GH_HOST?.toLowerCase()) return env;
@@ -312,7 +342,46 @@ export function summarizeAzureReview(data, threads, { canonical, posted = [], ow
   };
 }
 
-export async function readAzurePr(url, signal, posted = [], { run: runner = runAz, owed = [] } = {}) {
+const azureState = status => (azureFailed.has(status) ? 'failed' : azureGood.has(status) ? 'passed' : 'running');
+
+async function azureMergedChecks({ data, policies, runs, az, canonical, organization, project }) {
+  const head = data.lastMergeSourceCommit.commitId.toLowerCase();
+  const checks = [];
+  const builds = new Map();
+  const ended = new Map();
+  for (const policy of policies) {
+    const { type, settings, isBlocking, isEnabled } = policy?.configuration ?? {};
+    if (!azureChecks.has(type?.displayName) || isBlocking === false || isEnabled === false) continue;
+    const name = settings?.displayName ?? settings?.statusName;
+    const id = String(policy.context?.buildId ?? '');
+    const state = azureState(policy.status);
+    const endedAt = state === 'running' ? undefined : policy.completedDate;
+    if (type.displayName === 'Build' && /^\d+$/.test(id)) {
+      builds.set(id, name);
+      if (Date.parse(endedAt) <= Date.parse(data.closedDate)) ended.set(id, { state, endedAt });
+    } else checks.push({ name: name ?? type.displayName, url: canonical, state, endedAt });
+  }
+  for (const run of runs) if (run.head === head && /^\d+$/.test(run.id) && !builds.has(run.id)) builds.set(run.id, run.name);
+  for (const [id, name] of builds) {
+    const link = organization + '/' + project + '/_build/results?buildId=' + id;
+    let build;
+    try {
+      build = await az(['pipelines', 'runs', 'show', '--id', id, '--project', project]);
+    } catch {
+      checks.push(built(id, { name: name ?? 'Build ' + id, url: link, ...(ended.get(id) ?? { state: 'running', unread: true }) }));
+      continue;
+    }
+    checks.push(built(id, {
+      name: name ?? build.definition?.name ?? 'Build ' + id,
+      url: build._links?.web?.href ?? link,
+      state: build.status !== 'completed' ? 'running' : build.result === 'succeeded' ? 'passed' : 'failed',
+      endedAt: build.finishTime ?? undefined,
+    }));
+  }
+  return { mergedAt: data.closedDate, followed: checks };
+}
+
+export async function readAzurePr(url, signal, posted = [], { run: runner = runAz, runs = [], owed = [] } = {}) {
   const found = pullRequestUrl(url);
   if (found?.kind !== 'azure-devops') throw new Error('Unsupported PR URL.');
   if (!azOrganization.test(found.org)) throw new Error('Refused an Azure DevOps organization.');
@@ -334,13 +403,15 @@ export async function readAzurePr(url, signal, posted = [], { run: runner = runA
   const threads = await az(['devops', 'invoke', '--area', 'git', '--resource', 'pullRequestThreads', '--route-parameters',
     'project=' + project, 'repositoryId=' + repository, 'pullRequestId=' + found.id, '--api-version', '7.1']);
   if (!Array.isArray(policies) || !Array.isArray(threads?.value)) throw new Error('Azure DevOps returned an incomplete PR observation.');
+  const followed = data.status === 'completed' && data.closedDate
+    ? await azureMergedChecks({ data, policies, runs, az, canonical: found.canonical, organization, project }) : {};
   let account;
   if (owed.length) {
     try {
       account = JSON.parse((await runner('az', ['account', 'show', '-o', 'json'], options)).stdout)?.user?.name;
     } catch {}
   }
-  return { ...summarizeAzureChecks(data, policies), review: summarizeAzureReview(data, threads.value, { canonical: found.canonical, posted, owed, account }) };
+  return { ...summarizeAzureChecks(data, policies), ...followed, review: summarizeAzureReview(data, threads.value, { canonical: found.canonical, posted, owed, account }) };
 }
 
 const readers = { github: readGitHubPr, 'azure-devops': readAzurePr };
@@ -376,30 +447,52 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
   const changed = [];
   for (const story of store.watchTargets()) {
     let revision = story.revision;
-    const targets = story.phase === 'lessons'
-      ? story.retro.lessonPrs.map(item => ({ url: item.url, posted: item.posted ?? [], lesson: true }))
-      : [{ url: story.pr, posted: story.prPosted ?? [], owed: story.prOwed, skip: story.prObservation?.status === 'merged' }];
+    const following = followsChecks(story.mergedChecks);
+    const own = { url: story.pr, posted: story.prPosted ?? [], owed: story.prOwed, follow: following, skip: !following && story.prObservation?.status === 'merged' };
+    const targets = story.phase === 'lessons' ? story.retro.lessonPrs.map(item => ({ url: item.url, posted: item.posted ?? [], lesson: true })) : [];
+    if (following || story.phase !== 'lessons') targets.push(own);
     for (const target of targets) {
       if (signal?.aborted) break;
       const found = pullRequestUrl(target.url);
       if (!(found?.kind in readers) || target.skip) continue;
+      const recorded = !target.lesson && Boolean(story.retro?.mergedAt);
+      const record = (type, observation) => {
+        const event = { key: randomUUID(), type, story: story.id, revision, url: target.url, observation };
+        const fitted = observation ? fitReview(event) : event;
+        const result = store.record(fitted);
+        revision = result.revision ?? revision;
+        return { ...result, observation: fitted.observation };
+      };
+      const giveUp = () => {
+        if (!target.follow || Date.now() - Date.parse(story.mergedChecks.mergedAt) < FOLLOW_MS) return;
+        try {
+          record('merged-checks');
+        } catch (error) {
+          if (!(error instanceof InputError && error.status === 409)) throw error;
+        }
+      };
       try {
-        const event = fitReview({
-          key: randomUUID(), type: 'pr-observed', story: story.id, revision,
-          url: target.url, observation: await readPr(target.url, signal, target.posted, { owed: target.owed ?? [] }),
-        });
-        const { observation } = event;
+        const runs = story.pipelineRuns?.filter(run => run.result === 'running') ?? [];
+        let observation = await readPr(target.url, signal, target.posted, { runs, owed: target.owed ?? [] });
         if (signal?.aborted) break;
+        if (observation.followed) {
+          observation = { ...observation, followed: followedChecks(observation, story.mergedChecks?.checks ?? []) };
+        }
+        if (recorded && observation.status !== 'merged') {
+          giveUp();
+          continue;
+        }
         if (observation.review?.moreThreads || observation.review?.moreOpinions) {
           warn('The review on ' + story.id + ' has unread threads or opinions. Readiness is blocked until a complete poll succeeds.');
         }
-        const result = store.record(event);
-        revision = result.revision ?? revision;
-        if (result.wake) changed.push({ story: story.id, seq: result.seq, ...(target.lesson ? { url: target.url } : {}), ...observation, ...(result.feedback ? { feedback: true } : {}), ...(result.conflict ? { conflict: true } : {}) });
+        const { head, status, mergedAt, followed, checks, moreChecks } = observation;
+        const result = recorded ? record('merged-checks', { head, status, mergedAt, followed, checks, moreChecks }) : record('pr-observed', observation);
+        if (result.wake) changed.push({ story: story.id, seq: result.seq, ...(target.lesson ? { url: target.url } : {}), ...result.observation, ...(result.feedback ? { feedback: true } : {}), ...(result.conflict ? { conflict: true } : {}) });
       } catch (error) {
         if (signal?.aborted) break;
         if (error instanceof InputError && error.status === 409) continue;
         warn(warnings[found.kind](story.id, found));
+        giveUp();
       }
     }
     if (signal?.aborted) break;

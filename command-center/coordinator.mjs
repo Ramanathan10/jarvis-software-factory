@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { uptime } from 'node:os';
 import { row } from '../adapters/harnesses.mjs';
 import { harnessKey, phases } from '../mission-console/roles.mjs';
-import { wakes as wakeTypes, workerPhases } from '../mission-console/store.mjs';
+import { backgroundEvents, wakes as wakeTypes, workerPhases } from '../mission-console/store.mjs';
 import { isAlive, stallOf, waitsOnSomebody } from './supervisor.mjs';
 
 const decisions = new Set(['answer', 'approve', 'plan-feedback', 'comparison-choice', 'request-cleanup']);
@@ -110,7 +110,7 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
     !story.cleanup && !waking.has(story.id) && !story.jarvis?.turn && !story.jarvis?.waking && !busy(story.id) &&
     story.questions.every(question => question.answer || question.withdrawn) && !pending.some(event => event.story === story.id && event.type === 'approve');
 
-  const owns = (story, event) => event.by === 'jarvis' || event.type.startsWith('jarvis-') || answered(story, event);
+  const owns = (story, event) => event.by === 'jarvis' || event.type.startsWith('jarvis-') || backgroundEvents.has(event.type) || answered(story, event);
 
   function stalled(story) {
     if (!commandLine(story) || !story.worker || story.worker.turn || waitsOnSomebody(story) || waking.has(story.id) || story.jarvis?.turn ||

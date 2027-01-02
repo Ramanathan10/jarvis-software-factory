@@ -26,7 +26,7 @@ export function turnVerdict({ code, signal, recorded, story, history = [] }) {
   return { outcome: 'ended', wake: !waitsOnSomebody(story) && !history.some(event => stallOf(event, assignment)) };
 }
 
-const notTheWorker = new Set(['answer', 'approve', 'plan-feedback', 'comparison-choice', 'request-cleanup', 'pr-observed', 'turn-started', 'turn-ended', 'worker-session']);
+const notTheWorker = new Set(['answer', 'approve', 'plan-feedback', 'comparison-choice', 'request-cleanup', 'pr-observed', 'merged-checks', 'checks-seen', 'turn-ended', 'worker-session']);
 
 function recordedSince(story, workerId) {
   let count = 0;

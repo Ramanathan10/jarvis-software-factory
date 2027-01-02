@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { watchOnce } from '../mission-console/watcher.mjs';
 import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -117,7 +118,7 @@ async function fixture(t, { defaultHome = false } = {}) {
     if (mode === 'observed') {
       record(id, 'pr-observed', { url: pr, observation: { head, status: 'passed', failedCount: 0, failures: [] } });
       record(id, 'pr-ready', { head, detail: 'Checks passed for the head.' });
-      record(id, 'pr-observed', { url: pr, observation: { head, status: 'merged', failedCount: 0, failures: [] } });
+      record(id, 'pr-observed', { url: pr, observation: mergedRead(head) });
     } else if (mode === 'ready') {
       record(id, 'pr-observed', { url: pr, observation: { head, status: 'passed', failedCount: 0, failures: [] } });
       record(id, 'pr-ready', { head, detail: 'Checks passed for the head.' });
@@ -126,6 +127,7 @@ async function fixture(t, { defaultHome = false } = {}) {
     }
     record(id, 'retro-start', { detail: 'Review lessons.' });
     record(id, 'handoff', { detail: 'Lessons logged.' });
+    if (mode !== 'observed') record(id, 'pr-observed', { url: pr, observation: mergedRead(mode === 'none' ? 'f'.repeat(40) : head) });
     record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
     record(id, 'jarvis-turn-started', { session: id + '-jarvis', pid: 4343, log: logs.jarvis });
     record(id, 'jarvis-turn-ended', { outcome: 'ended', code: 0, detail: 'Jarvis ended its turn.' });
@@ -159,6 +161,53 @@ function assertKept(f, id, { path, branch, made, logs }) {
   for (const folder of Object.values(made ?? {})) assert.ok(existsSync(folder), folder + ' was deleted');
   for (const log of Object.values(logs ?? {})) assert.ok(existsSync(log), log + ' was deleted');
 }
+
+const NO_COMMIT = 'e'.repeat(40);
+const mergedRead = head => ({ head, status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), followed: [] });
+
+async function mergedUnread(f, id, url = 'https://github.com/acme/app/pull/' + id.length) {
+  const { path, branch } = f.worktree(id);
+  f.story(id, { branch, path, phase: 'building' });
+  for (const [type, input] of [['handoff', { detail: 'Green.', command: 'x' }], ['handoff', { detail: 'Gates.', command: 'x' }], ['handoff', { detail: 'Mutants.', command: 'x' }], ['handoff', { detail: 'Review.' }]]) f.record(id, type, input);
+  f.record(id, 'pr-opened', { url });
+  f.record(id, 'retro-start', { detail: 'Review lessons.' });
+  f.record(id, 'handoff', { detail: 'Lessons logged.' });
+  f.record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
+  assert.equal(f.find(id).phase, 'closed');
+  return path;
+}
+
+test('a shipped story whose pull request is on a host whose checks are not followed is cleared', async t => {
+  const f = await fixture(t);
+  await mergedUnread(f, 'S-1', 'https://gitlab.com/acme/app/-/merge_requests/1');
+  assert.equal(f.find('S-1').mergedChecks, undefined);
+  const result = (await f.clear(['S-1'])).of('S-1');
+  assert.equal(result.result, 'cleared', JSON.stringify(result));
+});
+
+test('a story whose followed checks are unread, running or failed and unseen is not cleared', async t => {
+  const f = await fixture(t);
+  const path = await mergedUnread(f, 'S-1');
+  const refused = async pattern => {
+    const result = (await f.clear(['S-1'])).of('S-1');
+    assert.equal(result.result, 'refused', JSON.stringify(result));
+    assert.match(result.reason, pattern);
+    assert.ok(existsSync(path), 'the worktree was deleted');
+  };
+  const mergedAt = new Date(Date.now() - 60000).toISOString();
+  const read = state => watchOnce(f.service.store, {
+    readPr: async () => ({ ...mergedRead(git(path, 'rev-parse', 'HEAD')), mergedAt, followed: [{ name: 'Tests', url: 'https://github.com/acme/app/actions/runs/1', state, id: '1', ...(state === 'failed' ? { endedAt: new Date().toISOString() } : {}) }] }),
+    warn: text => assert.fail(text),
+  });
+  await refused(/^The merge has not been read yet, so its checks are not known\.$/);
+  await read('running');
+  await refused(/check/i);
+  await read('failed');
+  await refused(/check|Seen/i);
+  f.record('S-1', 'checks-seen');
+  const result = (await f.clear(['S-1'])).of('S-1');
+  assert.equal(result.result, 'cleared', JSON.stringify(result));
+});
 
 test('the fixture builds a closed story on a pushed story branch in its own worktree', async t => {
   const f = await fixture(t);
@@ -718,6 +767,7 @@ function lessonStory(f, id, { path, branch, status }) {
   record(id, 'pr-opened', { url: pr });
   record(id, 'pr-ready', { detail: 'Checks passed.' });
   record(id, 'retro-start', { detail: 'Review lessons.' });
+  record(id, 'pr-observed', { url: pr, observation: mergedRead(NO_COMMIT) });
   record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
   git(f.main, 'push', '-q', 'origin', '--delete', branch);
   git(path, 'fetch', '-q', 'origin');
@@ -805,6 +855,7 @@ function retroStory(f, id, { path, branch, lessons, close = true, repo = 'acme/a
   record(id, 'pr-opened', { url: 'https://github.com/' + repo + '/pull/' + id.length });
   record(id, 'pr-ready', { detail: 'Checks passed.' });
   record(id, 'retro-start', { detail: 'Review lessons.' });
+  record(id, 'pr-observed', { url: 'https://github.com/' + repo + '/pull/' + id.length, observation: mergedRead(NO_COMMIT) });
   record(id, 'merged', { detail: 'GitHub reports the PR merged.' });
   const entries = lessons.map((lesson, index) => ({ status: 'merged', ...lesson, url: 'https://github.com/acme/skills/pull/' + (90 + index) }));
   for (const { url, path: worktree, branch: name } of entries) record(id, 'lesson-pr', { url, worktree, branch: name, by: 'jarvis' });

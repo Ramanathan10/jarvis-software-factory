@@ -1983,3 +1983,134 @@ test('the workflow is visible on the story and approval cards', () => {
   assert.match(ids.get('board').textContent, /FLOW-1 · Strict/);
   inFocus(() => assert.match(ids.get('decisions').textContent, /plan approval · Strict/));
 });
+
+const runOf = (name, run = 1) => 'https://github.com/acme/widgets/actions/runs/' + run + '/' + name;
+const failedCheck = (name, run = 1, extra = {}) => ({ name, url: runOf(name, run), state: 'failed', ...extra });
+const followed = (id, checks, extra = {}) => ({ ...base, id, repo: 'acme/one', phase: 'retro', mergedChecks: { head: 'c'.repeat(40), mergedAt: now(), read: true, checks }, ...extra });
+const scopeAsked = { questions: [{ id: 'scope', prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0 }] };
+const planReady = 'The plan is ready for your approval.';
+const decisionText = (id, needs) => [id + ' is waiting on you', 'A story\n' + needs];
+const failureText = (id, ...names) => decisionText(id, 'Failed after the merge: ' + names.join(', '));
+const raised = (...frames) => {
+  notices.length = 0;
+  for (const frame of frames) show(frame);
+  return notices.map(notice => [notice.title, notice.options.body]);
+};
+const assertFailureTag = (notice, id) => {
+  assert.equal(typeof notice.options.tag, 'string', 'the failed-check notification has no tag');
+  assert.notEqual(notice.options.tag, id, 'the failed-check notification has the decision tag, so one replaces the other');
+};
+
+test('RETRO-46: a check failing on a story with an open question notifies the failure under its own tag and does not re-fire the decision', () => {
+  const id = 'FAILQ-1';
+  show([]);
+  assert.deepEqual(raised([followed(id, [], scopeAsked)]), [decisionText(id, 'Which rows?')]);
+  assert.equal(notices[0].options.tag, id);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows')], scopeAsked)]), [failureText(id, 'windows')]);
+  assertFailureTag(notices[0], id);
+});
+
+test('RETRO-46: a check failing on a story waiting for plan approval notifies the failure under its own tag and does not re-fire the approval', () => {
+  const id = 'FAILP-1';
+  const approval = { phase: 'approval' };
+  show([]);
+  assert.deepEqual(raised([followed(id, [], approval)]), [decisionText(id, planReady)]);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows')], approval)]), [failureText(id, 'windows')]);
+  assertFailureTag(notices[0], id);
+});
+
+test('RETRO-46: a question and a failed check that appear together raise both notifications', () => {
+  const id = 'FAILB-1';
+  show([]);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows')], scopeAsked)]).sort(), [failureText(id, 'windows'), decisionText(id, 'Which rows?')].sort());
+  const [first, second] = notices.map(notice => notice.options.tag);
+  assert.notEqual(first, second);
+});
+
+test('RETRO-46: a phase change does not repeat the notification for an unchanged unseen failure', () => {
+  const id = 'FAILH-1';
+  const checks = [failedCheck('windows')];
+  show([]);
+  assert.deepEqual(raised(...['retro', 'lessons', 'closed'].map(phase => [followed(id, checks, { phase })])), [failureText(id, 'windows')]);
+});
+
+test('RETRO-46: a new run of the same failed check notifies again', () => {
+  const id = 'FAILR-1';
+  show([]);
+  raised([followed(id, [failedCheck('windows', 1)], scopeAsked)]);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows', 2)], scopeAsked)]), [failureText(id, 'windows')]);
+  assertFailureTag(notices[0], id);
+});
+
+test('RETRO-46: a later failure on a story with an unseen one lists both names', () => {
+  const id = 'FAILT-1';
+  show([]);
+  raised([followed(id, [failedCheck('windows')], scopeAsked)]);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows'), failedCheck('ubuntu')], scopeAsked)]), [failureText(id, 'windows', 'ubuntu')]);
+  assertFailureTag(notices[0], id);
+});
+
+test('RETRO-46: a story with only failed checks gets one notification, under a tag of its own', () => {
+  const ids = ['FAILO-1', 'FAILO-2'];
+  show([]);
+  assert.deepEqual(raised(ids.map(id => followed(id, [failedCheck('windows')], { phase: 'closed' }))), ids.map(id => failureText(id, 'windows')));
+  notices.forEach((notice, index) => assertFailureTag(notice, ids[index]));
+  assert.notEqual(notices[0].options.tag, notices[1].options.tag, 'one story replaces the failed-check notification of another');
+});
+
+test('RETRO-46: marking a failure Seen raises no notification, for the checks or for the decision', () => {
+  const windows = failedCheck('windows');
+  const ubuntu = failedCheck('ubuntu');
+  const seen = check => ({ ...check, seen: true });
+  for (const [id, extra] of [['FAILS-1', {}], ['FAILS-2', scopeAsked]]) {
+    show([]);
+    raised([followed(id, [windows, ubuntu], extra)]);
+    assert.deepEqual(raised([followed(id, [seen(windows), ubuntu], extra)]), [], id + ': one of two seen');
+    assert.deepEqual(raised([followed(id, [seen(windows), seen(ubuntu)], extra)]), [], id + ': both seen');
+  }
+});
+
+test('RETRO-46: a decision that appears on a story with an unseen failure notifies only the decision, with its own text', () => {
+  for (const [id, extra, needs] of [
+    ['FAILA-1', scopeAsked, 'Which rows?'],
+    ['FAILA-2', { phase: 'approval' }, planReady],
+    ['FAILA-3', { phase: 'comparison-choice' }, 'A decision is waiting on you.'],
+  ]) {
+    const checks = [failedCheck('windows')];
+    show([]);
+    raised([followed(id, checks, { phase: 'retro' })]);
+    assert.deepEqual(raised([followed(id, checks, extra)]), [decisionText(id, needs)], id);
+    assert.equal(notices[0].options.tag, id);
+  }
+});
+
+test('RETRO-46: a Jarvis notice that appears on a closed story notifies once', () => {
+  const id = 'FAILC-1';
+  const closed = { ...base, id, phase: 'closed' };
+  show([]);
+  show([closed]);
+  assert.deepEqual(raised([{ ...closed, questions: [{ id: 'action-jarvis-5', prompt: 'Jarvis failed.', options: ['Seen'], recommended: 0 }] }]), [decisionText(id, 'Jarvis failed.')]);
+});
+
+const askedWith = (id, ...questions) => followed(id, [], { questions: questions.map(([questionId, prompt]) => ({ id: questionId, prompt, options: ['Yes', 'No'], recommended: 0 })) });
+
+test('RETRO-46: a different question on a story that stays waiting notifies again', () => {
+  const id = 'FAILN-1';
+  show([]);
+  raised([askedWith(id, ['first', 'Keep the rows?'])]);
+  assert.deepEqual(raised([askedWith(id, ['second', 'Drop the rows?'])]), [decisionText(id, 'Drop the rows?')]);
+});
+
+test('RETRO-46: question ids that differ only in where they split notify again', () => {
+  const id = 'FAILN-2';
+  show([]);
+  raised([askedWith(id, ['a', 'Keep the rows?'], ['bc', 'Keep the columns?'])]);
+  assert.deepEqual(raised([askedWith(id, ['ab', 'Drop the rows?'], ['c', 'Drop the columns?'])]), [decisionText(id, 'Drop the rows?')]);
+});
+
+test('RETRO-46: two checks that fail at once on one story raise one notification listing both names', () => {
+  const id = 'FAILD-1';
+  show([]);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows'), failedCheck('ubuntu')], { phase: 'closed' })]), [failureText(id, 'windows', 'ubuntu')]);
+  assertFailureTag(notices[0], id);
+});

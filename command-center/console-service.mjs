@@ -295,7 +295,7 @@ export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.
           } else if (request.method === 'POST' && path === '/api/decision') {
             if (!allowed.has(request.headers.origin)) throw new InputError('Decisions must come from the console.', 403);
             const event = await readJson(request);
-            if (!humanDecisions.has(event?.type)) throw new InputError('Only human decisions are accepted here.', 403);
+            if (event?.type !== 'checks-seen' && !humanDecisions.has(event?.type)) throw new InputError('Only human decisions are accepted here.', 403);
             if (event.type === 'approve' || event.type === 'plan-feedback') {
               const current = store.snapshot().find(item => item.id === event.story);
               if (!Number.isSafeInteger(event.planSeq) || current?.planSeq !== event.planSeq) {
@@ -305,7 +305,7 @@ export function createConsoleService({ dbPath = DEFAULT_DB_PATH, home = process.
               delete event.planSeq;
             }
             const recorded = service.recordEvent(event);
-            notify(event.story, recorded, event.type);
+            if (event.type !== 'checks-seen') notify(event.story, recorded, event.type);
             send(response, 200, recorded);
           } else if (request.method === 'POST' && path === '/api/deliver') {
             if (!allowed.has(request.headers.origin)) throw new InputError('Delivery requests must come from this machine.', 403);

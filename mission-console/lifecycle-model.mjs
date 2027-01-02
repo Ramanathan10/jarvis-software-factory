@@ -15,7 +15,7 @@ const SENT_BACK = [{ author: 'reviewer-a', path: 'src/a.mjs', line: 1, comment: 
 
 export const guarded = ['mode', 'approved', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'prOwed', 'jarvis', 'deleted'];
 export const unguarded = ['id', 'title', 'brief', 'worktree', 'revision', 'createdAt', 'updatedAt', 'activity', 'draftPlan', 'plan', 'planSeq',
-  'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh'];
+  'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh', 'mergedChecks'];
 
 const blocking = review => review.changesRequested.length > 0 || review.unresolved > 0 || Boolean(review.moreThreads || review.moreOpinions);
 

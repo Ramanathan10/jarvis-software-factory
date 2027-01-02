@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_DB_PATH, createConsoleService as createUnseededService } from './console-service.mjs';
 import { createScoutService as createConsoleService } from '../e2e/scout-story.mjs';
+import { check, merged, toPublished, writer } from '../e2e/merged-checks.mjs';
+import { watchOnce } from '../mission-console/watcher.mjs';
 
 function fixture(t, create = createConsoleService) {
   const directory = mkdtempSync(join(tmpdir(), 'ai-sdlc-console-'));
@@ -1438,4 +1440,35 @@ test('acknowledgement without a revision change reveals a quiet worker', async t
   } finally {
     await close();
   }
+});
+
+test('/api/decision refuses a body that is not an event and says only human decisions are accepted', async t => {
+  const service = fixture(t);
+  const { url, close } = await service.startServer(0);
+  t.after(close);
+  const response = await fetch(url + 'api/decision', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: 'null' });
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Only human decisions are accepted here.' });
+});
+
+test('Seen on a failed check is recorded without telling anyone', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'ai-sdlc-console-'));
+  const told = [];
+  const service = createConsoleService({ dbPath: join(directory, 'stories.db'), decisionDelayMs: 0,
+    onDecisionRecorded: recorded => told.push(recorded), onDecision: call => { told.push(call); return 'coordinator'; } });
+  t.after(() => { service.close(); rmSync(directory, { recursive: true, force: true }); });
+  service.createStory(base);
+  service.recordEvent({ story: 'tl-1', type: 'handoff', detail: 'Context pack ready.' });
+  const record = writer(service.store, 'tl-1');
+  toPublished(record);
+  record('retro-start', { detail: 'Review lessons.' });
+  record('merged', { detail: 'Merged.' });
+  await watchOnce(service.store, { readPr: async () => merged([check('Tests', 'failed', new Date().toISOString())]), warn: text => assert.fail(text) });
+  const { url, close } = await service.startServer(0);
+  t.after(close);
+  const response = await fetch(url + 'api/decision', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url.slice(0, -1) }, body: JSON.stringify({ story: 'tl-1', type: 'checks-seen', key: 'seen-1' }),
+  });
+  assert.equal(response.status, 200, await response.text());
+  assert.deepEqual(told, []);
 });

@@ -75,3 +75,4 @@ Each record explains one decision the code cannot show by itself. Code in this r
 | [0069](0069-a-profile-can-replace-a-phase-skill.md) | A profile can replace a phase skill |
 | [0070](0070-a-stage-summary-is-recorded-on-the-event-that-ends-it.md) | A stage summary is recorded on the event that ends it |
 | [0071](0071-a-sent-back-thread-owes-a-reply.md) | A sent-back thread owes a reply |
+| [0072](0072-the-command-center-follows-checks-left-running-at-a-merge.md) | The Command Center follows checks left running at a merge |

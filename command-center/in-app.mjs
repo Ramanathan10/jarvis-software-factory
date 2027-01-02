@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { row } from '../adapters/harnesses.mjs';
-import { workerPhases } from '../mission-console/store.mjs';
+import { backgroundEvents, workerPhases } from '../mission-console/store.mjs';
 import { watchOnce } from '../mission-console/watcher.mjs';
 import { waitsOnSomebody } from './supervisor.mjs';
 
@@ -96,8 +96,13 @@ export function createInAppWatch({ service, wake, notifyDecision, observe = watc
   function held(story) {
     const history = service.store.history(story.id).sort((a, b) => a.seq - b.seq);
     const at = history.findLastIndex(event => holdAnswer(story, event));
-    return at >= 0 && history.slice(at + 1).every(event => event.by === 'jarvis');
+    return at >= 0 && history.slice(at + 1).every(event => event.by === 'jarvis' || backgroundEvents.has(event.type));
   }
+
+  const unmoved = (story, entry) => Boolean(entry) && (entry.revision === story.revision ||
+    service.store.history(story.id).filter(event => event.revision > entry.revision && backgroundEvents.has(event.type)).length === story.revision - entry.revision);
+
+  const activeAt = story => Date.parse(story.events.find(event => !backgroundEvents.has(event.type))?.at ?? story.updatedAt);
 
   const unstaffed = (story, pending) => workerPhases.has(story.phase) && !['ci', 'lessons'].includes(story.phase) && !story.worker &&
     !story.blocked && !story.cleanup && story.questions.every(question => question.answer || question.withdrawn) &&
@@ -110,7 +115,7 @@ export function createInAppWatch({ service, wake, notifyDecision, observe = watc
     save();
     const settle = mark();
     try {
-      await wake({ story: story.id, text: text + raised(story) + ' If the handover shows a later revision, this message is stale: ignore it.' });
+      await wake({ story: story.id, text: text + raised(story) + ' If the handover shows a later revision, this message is stale: ignore it, unless only merged-checks or checks-seen moved it.' });
       settle(true);
     } catch (error) {
       settle(false);
@@ -216,7 +221,7 @@ export function createInAppWatch({ service, wake, notifyDecision, observe = watc
     },
     waiting(story) {
       const prior = told.get(story.id);
-      return prior && prior.revision === story.revision ? { since: new Date(prior.at).toISOString(), why: prior.why } : undefined;
+      return unmoved(story, prior) ? { since: new Date(prior.at).toISOString(), why: prior.why } : undefined;
     },
     async check(reconnecting = false) {
       const pending = service.pending();
@@ -245,9 +250,9 @@ export function createInAppWatch({ service, wake, notifyDecision, observe = watc
           forget(story.id);
           continue;
         }
-        const prior = told.get(story.id)?.revision === story.revision ? told.get(story.id) : undefined;
+        const prior = unmoved(story, told.get(story.id)) ? told.get(story.id) : undefined;
         if (!prior) forget(story.id);
-        const quiet = now() - Date.parse(story.updatedAt);
+        const quiet = now() - activeAt(story);
         if (unstaffed(story, pending)) {
           if (prior) {
             if (!prior.asked && now() - prior.at >= askMs) ask(story, prior);

@@ -1405,6 +1405,23 @@ test('oversized review evidence keeps blockers and subsequent check and merge up
   assert.equal(saved().status, 'merged');
 });
 
+test('the wake of an oversized review carries the trimmed review the store holds', async t => {
+  const store = fixture(t)();
+  toCi(store, 'wake');
+  const keys = Array.from({ length: 1000 }, (_, i) => 'PRRT_abcdefghijklmnop:PRRC_abcdefghijklmnop' + i);
+  const evidence = review(keys, { moreThreads: false, moreOpinions: false });
+  for (const item of evidence.items) item.excerpt = '\u6771'.repeat(200);
+  const [wake] = await watchOnce(store, {
+    readPr: async () => ({ head: REVIEW_HEAD, status: 'passed', failedCount: 0, failures: [], review: evidence }),
+    warn: message => assert.fail(message),
+  });
+  const saved = store.handover('wake').story.prObservation.review;
+  assert.equal(saved.more, true);
+  assert.ok(saved.keys.length < keys.length);
+  assert.equal(wake.review.keys.length, saved.keys.length, 'the wake lists only the keys the store kept');
+  assert.deepEqual(wake.review, saved);
+});
+
 test('unread threads or opinions block readiness while older conversation pages do not', t => {
   const store = fixture(t)();
   const record = toCi(store, 'pages');
@@ -2021,6 +2038,7 @@ test('every open phase with a registered PR is watched, and closed and cleanup s
   const done = toCi(store, 'w-done');
   done('retro-start', { detail: 'Review lessons.' });
   lessons(done, 'w-done');
+  done('pr-observed', { url: REVIEW_PR, observation: { head: 'a'.repeat(40), status: 'merged', failedCount: 0, failures: [], mergedAt: new Date().toISOString(), followed: [] } });
   done('merged', { detail: 'Merged.' });
   assert.equal(store.handover('w-done').story.phase, 'closed');
   const cleaning = toCi(store, 'w-cleanup');
@@ -2120,7 +2138,7 @@ test('Hawkeye polls a story in diagram, wakes Jarvis for a merge, and stops poll
   assert.deepEqual(await watchOnce(store, { readPr }), [], 'feedback in diagram wakes nobody');
   assert.equal(polls, 1, 'the story in diagram is polled');
   assert.equal(store.handover('polled').story.prObservation, undefined);
-  read = { ...read, status: 'merged' };
+  read = { ...read, status: 'merged', mergedAt: new Date().toISOString(), followed: [] };
   const changes = await watchOnce(store, { readPr });
   assert.deepEqual(changes.map(change => [change.story, change.status]), [['polled', 'merged']]);
   assert.equal(store.pendingFor('polled').find(event => event.seq === changes[0].seq).type, 'pr-observed');
@@ -3615,6 +3633,8 @@ const ownFields = {
   'pr-ready': ['detail', 'head'],
   replan: ['detail', 'mode'],
   'pr-observed': ['url', 'observation'],
+  'merged-checks': ['url', 'observation'],
+  'checks-seen': [],
   'return-to-testing': ['detail', 'summary', 'notes', 'counts', 'notRun'],
   ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'blocked',
     'resume', 'pr-recheck', 'merged', 'cleanup-blocked', 'complete-cleanup'].map(type => [type, ['detail']])),
