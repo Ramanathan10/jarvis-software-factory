@@ -374,6 +374,13 @@ test('REPLY-33: a review read with nothing owed reports nothing answered', () =>
   assert.equal('answered' in read, false);
 });
 
+test('REPLY-33: a resolved or outdated thread without its comments is reported as incomplete thread comments', () => {
+  for (const state of [{ resolved: true }, { outdated: true }]) {
+    const { comments, ...unread } = thread('PRRT_a', [], state);
+    assert.throws(() => summarize(pullRequest({ threads: [unread] })), { message: 'GitHub returned incomplete thread comments.' }, JSON.stringify(state));
+  }
+});
+
 test('REPLY-33: a thread list without page information is read as complete', () => {
   const data = pullRequest();
   delete data.reviewThreads.pageInfo;

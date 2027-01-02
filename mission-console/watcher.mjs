@@ -74,7 +74,7 @@ const nodes = (connection, field) => {
 };
 
 const answeredSince = (comments, since, at, mine) => comments.some((comment, index) => (since === undefined || Date.parse(at(comment)) > Date.parse(since)) && mine(comment, index));
-const latest = times => times.filter(time => typeof time === 'string' && !Number.isNaN(Date.parse(time))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+const latest = times => times.filter(time => !Number.isNaN(Date.parse(time))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
 
 export function summarizeReview(data, { head, posted = [], owed = [] }) {
   if (!data || typeof data !== 'object' || typeof data.createdAt !== 'string') throw new Error('GitHub returned an incomplete review.');

@@ -4685,6 +4685,17 @@ test('REPLY-33: a to-build thread on a file needs its id, and only a to-build th
   assert.deepEqual(owedOf(store, 'needs-id'), ['PRRT_kwDOAbc-1_2=']);
 });
 
+test('REPLY-33: one to-build thread missing its id refuses the whole list, whatever else in it is valid', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'mixed');
+  const { thread, ...unnamed } = sentBack('PRRT_b', 'docs/guide.md', 3);
+  for (const threads of [[sentBack('PRRT_a'), unnamed], [unnamed, sentBack('PRRT_a')]]) {
+    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads }), threadRefusal);
+  }
+  assert.equal(store.handover('mixed').story.phase, 'pr-review');
+  assert.deepEqual(owedOf(store, 'mixed'), []);
+});
+
 test('REPLY-33: a GitHub thread id of the wrong shape is refused, so it is not read as a deleted thread', t => {
   const store = fixture(t)();
   const record = toSendBack(store, 'shape');
