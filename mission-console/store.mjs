@@ -269,8 +269,11 @@ function lessonEntry(story, url, recorded = false) {
 }
 
 function trackConflict(story, head, merge) {
-  if (merge === 'conflicting') story.conflictHead = head;
-  else if (merge && story.conflictHead === head) delete story.conflictHead;
+  if (merge === 'conflicting') {
+    story.conflictHead = head;
+    delete story.conflictCleared;
+  } else if (merge && story.conflictHead === head) delete story.conflictHead;
+  else if (merge && story.conflictHead) story.conflictCleared = true;
 }
 
 function observePublishing(story, observation) {
@@ -279,7 +282,7 @@ function observePublishing(story, observation) {
   const { head, status, merge } = observation;
   const known = story.conflictHead === head;
   const conflict = merge === 'conflicting';
-  if (conflict ? known : !known || !merge) return null;
+  if (conflict ? known : !merge || !story.conflictHead || (!known && story.conflictCleared)) return null;
   trackConflict(story, head, merge);
   const detail = 'Hawkeye · ' + head.slice(0, 12) + (conflict ? ' · Merge conflict with main' : ' · Merge conflict cleared');
   return { detail, feedback: false, conflict, wake: conflict, observation: { head, status, merge } };
@@ -829,7 +832,7 @@ function apply(story, input, now, reviewRoundLimit, owesReplies) {
       }
       if (story.phase === 'pr-review') {
         string(input.detail, 'review finding');
-        requireThat(!owesReplies || input.threads !== undefined, 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.', 409);
+        requireThat(!owesReplies || story.prReview.conflicted || input.threads !== undefined, 'A return-to-build from pr-review takes threads, one entry for each thread the pass read.', 409);
         oweReplies(story, input.threads ?? []);
         if (story.prObservation?.merge === 'conflicting') delete story.prObservation;
       }

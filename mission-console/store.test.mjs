@@ -4794,7 +4794,7 @@ test('a handoff from pr-review keeps the round seen after a conflict, and a retu
   const afterHandoff = handed('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
   assert.equal(pendingOf(store, 'kept-handoff', afterHandoff)?.feedback, undefined);
   const returned = secondRound(store, 'kept-return');
-  returned('return-to-build', { detail: 'A larger change.' });
+  returned('return-to-build', { threads: BACK, detail: 'A larger change.' });
   rebuildAndReopen(returned);
   assert.equal(reportedAfterRepublish(store, 'kept-return', returned)?.feedback, undefined);
 });
@@ -4812,6 +4812,26 @@ test('a clean or behind reading of another head keeps conflictHead, and so does 
   record('pr-observed', mergeObserved('conflicting'));
   assert.ok(record('pr-observed', mergeObserved(undefined, { review: review(['IC_1']) })).seq);
   assert.equal(conflictHeadOf(store, 'unknown-recorded'), REVIEW_HEAD);
+});
+
+test('in publishing a clean or behind newer head is recorded without waking, and the old head still does not count again', t => {
+  const store = fixture(t)();
+  for (const merge of ['clean', 'behind']) {
+    const id = 'publishing-newer-' + merge;
+    const record = toCi(store, id);
+    record('pr-observed', mergeObserved('conflicting'));
+    republishable(record);
+    assert.ok(record('pr-observed', onHead(mergeObserved(undefined), OTHER_HEAD)).unchanged, 'an unknown answer records nothing');
+    const before = store.handover(id).story;
+    const newer = record('pr-observed', onHead(mergeObserved(merge), OTHER_HEAD));
+    assert.ok(newer.seq && !newer.unchanged, merge + ' on a newer head is recorded');
+    assert.equal(newer.wake, false, merge);
+    assert.equal(newer.conflict, undefined, merge);
+    assert.equal(conflictHeadOf(store, id), REVIEW_HEAD, merge);
+    assert.deepEqual(store.handover(id).story.prObservation, before.prObservation, merge);
+    assert.ok(record('pr-observed', mergeObserved('conflicting')).unchanged, 'the old head does not count again after ' + merge);
+    assert.equal(record('pr-observed', onHead(mergeObserved('conflicting'), OTHER_HEAD)).conflict, true, merge);
+  }
 });
 
 test('a publishing observation without a head or with an unknown merge answer is refused', t => {
@@ -4863,7 +4883,7 @@ test('a return from a pr-review that saw no conflict keeps the round seen', t =>
   const store = fixture(t)();
   const record = secondRound(store, 'unconflicted');
   assert.ok(record('pr-observed', mergeObserved('behind', { review: review(['IC_A', 'IC_B']) })).seq);
-  record('return-to-build', { detail: 'A larger change.' });
+  record('return-to-build', { threads: BACK, detail: 'A larger change.' });
   assert.deepEqual(store.handover('unconflicted').story.prSeen, ['IC_A', 'IC_B']);
 });
 

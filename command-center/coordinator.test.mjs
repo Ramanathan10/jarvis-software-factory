@@ -2608,6 +2608,32 @@ test('a conflict already returned does not stop the later publisher, and a new c
   await until('the publisher to be stopped', () => crew.turns[0].stops.length);
 });
 
+const HEAD_B = 'b'.repeat(40);
+
+for (const phase of ['ci', 'publishing']) {
+  for (const merge of ['clean', 'behind']) {
+    test('in ' + phase + ' a ' + merge + ' newer head stops nothing for the old conflict, and that head conflicting later does', async t => {
+      const { rig, write, crew, started } = await running(t, phase);
+      await started;
+      write('pr-observed', merged('conflicting'));
+      write('pr-observed', merged(merge, HEAD_B));
+      await settle();
+      assert.equal(crew.turns[0].stops.length, 0);
+      assert.equal(releases(rig).length, 0);
+      write('pr-observed', merged('conflicting', HEAD_B));
+      await until('the worker to be stopped', () => crew.turns[0].stops.length);
+    });
+  }
+
+  test('in ' + phase + ' an unknown merge answer on a newer head still stops the worker for the conflict', async t => {
+    const { write, crew, started } = await running(t, phase);
+    await started;
+    write('pr-observed', merged('conflicting'));
+    write('pr-observed', merged(undefined, HEAD_B));
+    await until('the worker to be stopped', () => crew.turns[0].stops.length);
+  });
+}
+
 test('a lesson PR conflict does not stop the running lesson worker', async t => {
   const rig = coordinated(t);
   const write = toLessons(rig);

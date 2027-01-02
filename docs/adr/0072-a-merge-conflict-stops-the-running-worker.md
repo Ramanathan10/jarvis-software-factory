@@ -9,7 +9,7 @@ Jarvis is not woken while a worker turn runs, so a pull request that started con
 ## Decision
 A merge conflict stops the running worker. In `ci`, `merge`, `publishing` and `pr-review` the Command Center records `release-worker` as Jarvis, stops the process tree through the handle it owns, and wakes Jarvis, which returns the story to build and staffs it as before. The released turn ends as `ended`, so it wakes nobody, and a new start queues until the process is gone.
 
-The store keeps `conflictHead`, the head last seen conflicting, so a publisher is not stopped again for the old pushed head.
+The store keeps `conflictHead`, the head last seen conflicting, so a publisher is not stopped again for the old pushed head. A newer head that reads clean or behind sets `conflictCleared`, so the earlier conflict stops nothing. A conflict return from PR review needs no `threads` (ADR 0071): the round's items are reported again after republishing.
 
 ## Consequences
 - A turn that outlived a Command Center restart has no handle and is left running. Process ids get reused.
