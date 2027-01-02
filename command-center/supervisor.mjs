@@ -56,6 +56,8 @@ function describe(outcome, code, signal, recorded, file, stalled) {
 
 export function createSupervisor({ service, verdict = turnVerdict, alive = isAlive, bootedAt = Date.now() - uptime() * 1000, log = console.error }) {
   const owned = new Set();
+  const handles = new Map();
+  const halted = new Set();
   const find = id => service.snapshot().find(story => story.id === id);
 
   function record(event) {
@@ -92,7 +94,16 @@ export function createSupervisor({ service, verdict = turnVerdict, alive = isAli
     let story = find(id);
     const turn = story?.worker?.turn;
     const released = story?.releasedWorker;
+    const stoppedHere = halted.delete(id + ':' + pid);
     if (released?.turn.pid === pid && turn?.pid !== pid) {
+      if (stoppedHere) {
+        try {
+          record({ story: id, type: 'turn-ended', assignment: released.id, outcome: 'ended', detail: 'Worker turn was stopped by the Command Center.\nSee ' + released.turn.log + '.' });
+        } catch (error) {
+          log('The end of a stopped worker turn on ' + id + ' could not be recorded (' + error.message + ').');
+        }
+        return;
+      }
       const recorded = recordedSince(story, released.id);
       const { outcome } = verdict({ code, signal, recorded });
       try {
@@ -159,7 +170,16 @@ export function createSupervisor({ service, verdict = turnVerdict, alive = isAli
   const supervisor = {
     record,
     waitingOn,
-    track({ story, pid, log: file, ended }, { hold = false } = {}) {
+    async stop(story, reason) {
+      const worker = find(story).worker;
+      const key = story + ':' + worker?.turn?.pid;
+      const halt = handles.get(key);
+      if (!halt) return;
+      record({ story, type: 'release-worker', assignment: worker.id, by: 'jarvis', detail: reason });
+      halted.add(key);
+      await halt();
+    },
+    track({ story, pid, log: file, ended, stop }, { hold = false } = {}) {
       const assignment = find(story)?.worker?.id;
       try {
         if (!assignment) throw new Error('no worker is assigned');
@@ -170,7 +190,11 @@ export function createSupervisor({ service, verdict = turnVerdict, alive = isAli
       }
       const key = story + ':' + pid;
       owned.add(key);
-      const retire = () => owned.delete(key);
+      handles.set(key, stop);
+      const retire = () => {
+        handles.delete(key);
+        owned.delete(key);
+      };
       const follow = () => ended.then(code => {
         retire();
         finish(story, pid, code);

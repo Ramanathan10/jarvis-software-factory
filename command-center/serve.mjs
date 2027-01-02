@@ -141,7 +141,7 @@ export async function startStoryWorker({ story: id, prompt, expectedPhase, carri
     started = await launch({ harness: story.harness, worktree: story.worktree, prompt, phase: story.phase, ...(chosen ? { session: chosen } : {}) }, {
       onSpawn: child => {
         spawned = child;
-        if (child.pid) hold = supervisor.track({ story: id, pid: child.pid, log: child.log, ended: child.ended }, { hold: true });
+        if (child.pid) hold = supervisor.track({ story: id, pid: child.pid, log: child.log, ended: child.ended, stop: child.stop }, { hold: true });
       },
       onTurn: running => { turn = running; carriedBy?.(running.ended); },
     });
@@ -413,7 +413,7 @@ export async function start({ port = DEFAULT_PORT, dbPath = DEFAULT_DB_PATH, ada
     supervisor = createSupervisor({ service });
     const server = await service.startServer(port);
     const stopSupervisor = supervisor.start(turnPollMs);
-    coordinator = createCoordinator({ service, launch, adapters, quietMs, busy: id => starts.has(id),
+    coordinator = createCoordinator({ service, launch, adapters, quietMs, busy: id => starts.has(id), stop: supervisor.stop,
       kickoff: (story, news, { resumed = false } = {}) => {
         const skills = skillsFingerprint(join(checkout, 'skills'));
         const before = lastSkills.get(story.id);

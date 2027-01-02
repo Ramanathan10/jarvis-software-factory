@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join, resolve } from 'node:path';
 import { openStore, workerPhases } from '../mission-console/store.mjs';
 import { readStdin } from '../mission-console/read-stdin.mjs';
+import { isAlive } from '../command-center/supervisor.mjs';
 
 const decisions = new Set(['answer', 'approve', 'plan-feedback', 'comparison-choice', 'request-cleanup']);
 const [command, ...args] = process.argv.slice(2);
@@ -86,7 +87,7 @@ function turnsRunning() {
     }
   }
   const started = store.history(id).filter(event => event.type === 'turn-started').map(event => event.worker.turn.pid);
-  return started.some(pid => pid !== process.pid && latest.get(pid) === 'spawned');
+  return started.some(pid => pid !== process.pid && latest.get(pid) === 'spawned' && isAlive(pid));
 }
 
 async function coordinate() {

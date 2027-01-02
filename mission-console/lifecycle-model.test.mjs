@@ -20,7 +20,7 @@ const story = node => node.path.join(' → ') || 'create';
 const open = question => !question.answer && !question.withdrawn;
 const edgeTo = (id, type) => states.get(id).edges.find(edge => edge.type === type)?.to;
 
-test('the explorer covers every field a store guard reads', () => {
+run('the explorer covers every field a store guard reads, checked even when exploring is skipped because it only reads the source', () => {
   const read = new Set([...readFileSync(new URL('./store.mjs', import.meta.url), 'utf8').matchAll(/\bstory\.(\w+)/g)].map(match => match[1]));
   const unknown = [...read].filter(field => !guarded.includes(field) && !unguarded.includes(field));
   assert.deepEqual(unknown, [], 'store.mjs reads story.' + unknown.join(', story.') + '. Add it to `guarded` in lifecycle-model.mjs ' +

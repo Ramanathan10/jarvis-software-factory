@@ -2294,3 +2294,50 @@ test('the logged line names the story, the session and the reason, whether ran t
   assert.deepEqual(lines('on wr-s ('), ['The model the worker on wr-s (session wr-session-s) ran on could not be read (plain-text).']);
   assert.deepEqual(lines('on wr-n ('), ['The model the worker on wr-n (session wr-session-n) ran on could not be read (null).']);
 });
+
+test('a spawned program that has no process id is not tracked as a turn', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'factory-nopid-'));
+  const service = createConsoleService({ dbPath: join(directory, 'stories.sqlite') });
+  t.after(() => {
+    service.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  service.createStory({ story: 'tl-1', title: 'Add export', detail: 'Export selected rows.', branch: 'tl-1', harness: 'Claude Code', worktree: directory });
+  const logged = [];
+  const supervisor = createSupervisor({ service, log: line => logged.push(line) });
+  const pids = [];
+  const launch = (input, options) => startWorker(input, { ...options, settings, spawnProcess: missingProgram, settleMs: 50, env: { ...process.env, AI_SDLC_HOME: directory },
+    onSpawn: child => {
+      pids.push(child.pid);
+      options.onSpawn(child);
+    } });
+  await assert.rejects(startStoryWorker({ story: 'tl-1', prompt: 'Scout the repository.' }, { service, supervisor, launch }), cannotStart);
+  assert.deepEqual(pids, [undefined], 'the harness handed over a program without a process id');
+  assert.deepEqual(logged, [], 'no turn was tracked, so nothing failed to record');
+  assert.ok(!service.store.history('tl-1').some(event => event.type === 'turn-started'));
+  assert.equal(service.snapshot()[0].worker, undefined);
+});
+
+test('Jarvis is not woken for a story as unstaffed while its worker start is still queued behind a running turn', async t => {
+  const rig = startFixture(t);
+  const workers = [];
+  const woken = [];
+  const quietMs = 60;
+  const { port } = await rig.open({ quietMs, turnPollMs: 50, launch: async (input, options) => {
+    if (input.phase === 'coordinator') {
+      woken.push(input);
+      return { session: 'jarvis-1' };
+    }
+    return quietLaunch(rig, workers)(input, options);
+  } });
+  const child = runningTurn(t, rig.recorder, { ms: 30000 });
+  const reply = await queuedWithin(requestStart('tl-1', queuedKickoff, port));
+  assert.deepEqual(reply, { story: 'tl-1', queued: true, behind: { pid: child.pid } });
+  await sleep(quietMs * 12 + 1000);
+  assert.equal(child.exitCode, null, 'the earlier turn is still running, so the start is still in flight');
+  assert.equal(rig.story().worker, undefined, 'nobody is assigned while the start waits');
+  assert.deepEqual(woken, []);
+  assert.ok(!rig.history().some(event => event.type === 'jarvis-woken'));
+  child.kill();
+  await patiently('the queued worker to start', () => workers.length === 1 && rig.story().worker);
+});
