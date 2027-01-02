@@ -34,8 +34,8 @@ test('the background Jarvis instructions say the Command Center starts routine r
   assert.match(read('skills/jarvis/BACKGROUND.md').split('\n1. ')[0], /Command Center starts/);
 });
 
-test('ADR 0071 records the rule and is indexed', () => {
-  const name = '0071-the-command-center-handles-routine-handoffs.md';
+test('ADR 0072 records the rule and is indexed', () => {
+  const name = '0072-the-command-center-handles-routine-handoffs.md';
   assert.ok(existsSync(new URL('../docs/adr/' + name, import.meta.url)));
   assert.ok(read('docs/adr/README.md').includes(name));
 });
