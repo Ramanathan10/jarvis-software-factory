@@ -292,6 +292,13 @@ function rosterOf({ checks, moreChecks }) {
   return { ...(checks?.length ? { checks: checks.map(({ name, result }) => ({ name, result })) } : {}), ...(moreChecks ? { moreChecks } : {}) };
 }
 
+function listAfterMerge(story, seen) {
+  if (!story.mergedChecks || followsChecks(story.mergedChecks) || !seen.checks) return seen;
+  const { checks, ...rest } = seen;
+  const ended = checks.filter(check => check.result !== 'running');
+  return { ...rest, ...(ended.length ? { checks: ended } : {}) };
+}
+
 function followMerge(story, observation, now) {
   const merged = story.mergedChecks;
   if (merged && !followsChecks(merged)) return false;
@@ -326,9 +333,10 @@ function observeMerged(story, input, now) {
   if (!followMerge(story, observation, now)) return null;
   const { head, checks, unreadable } = story.mergedChecks;
   const previous = story.prObservation;
-  if (observation) {
-    story.prObservation = { head: observation.head, status: 'merged', failedCount: 0, failures: [], ...rosterOf(observation), ...(previous?.review ? { review: previous.review } : {}), at: now };
-  }
+  const seen = observation
+    ? { head: observation.head, status: 'merged', failedCount: 0, failures: [], ...rosterOf(observation), ...(previous?.review ? { review: previous.review } : {}), at: now }
+    : previous;
+  if (seen) story.prObservation = listAfterMerge(story, seen);
   const named = state => checks.filter(check => check.state === state).map(check => check.name);
   const said = [runningChecks(story.mergedChecks),
     ...['failed', 'unknown'].map(state => named(state).length && 'Checks ' + state + ': ' + named(state).join(', '))].filter(Boolean);
@@ -371,13 +379,14 @@ function observePr(story, input, now) {
   const unanswered = observation.merge === undefined && observation.rebase === undefined && previous?.head === head;
   const { rebase, safe } = ['merged', 'closed'].includes(status) ? {} : (unanswered ? previous : observation);
   const checksSame = previous && Object.keys(current).every(key => JSON.stringify(current[key]) === JSON.stringify(previous[key]));
-  const listSame = JSON.stringify(roster) === JSON.stringify({ ...(previous?.checks ? { checks: previous.checks } : {}), ...(previous?.moreChecks ? { moreChecks: previous.moreChecks } : {}) });
   const reviewing = story.phase === 'pr-review';
   const seen = new Set(target[seenKey] ?? []);
   const earlier = new Set(reviewing ? previous?.review?.keys : []);
   const fresh = review ? review.keys.filter(key => !seen.has(key) && !earlier.has(key)) : [];
   const newlyBlocked = !reviewing && !['merged', 'closed'].includes(status) && reviewBlocks(review) && (story.phase === 'merge' || !reviewBlocks(previous?.review));
   const followed = !lesson && status === 'merged' && followMerge(story, observation, now);
+  const listedRoster = lesson ? roster : listAfterMerge(story, roster);
+  const listSame = JSON.stringify(listedRoster) === JSON.stringify({ ...(previous?.checks ? { checks: previous.checks } : {}), ...(previous?.moreChecks ? { moreChecks: previous.moreChecks } : {}) });
   if (!followed && !newlyBlocked && checksSame && listSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
   const priorHead = previous?.head ?? (lesson ? undefined : story.readyHead);
   const newHead = Boolean(priorHead && priorHead !== current.head);
@@ -395,7 +404,7 @@ function observePr(story, input, now) {
     ? ' · Rebase and merge would conflict: use ' + (safe === 'squash' ? 'Squash and merge' : 'a merge commit') : '';
   const detail = 'Hawkeye · ' + (newHead ? 'New head · ' : '') + labels[status] + ' · ' + head.slice(0, 12) + listed + shown + stuck + said +
     (followed && runningChecks(story.mergedChecks) ? ' · ' + runningChecks(story.mergedChecks) : '');
-  const stored = { ...current, ...roster, ...(merge ? { merge } : {}), ...(rebase ? { rebase } : {}), ...(safe ? { safe } : {}), ...(kept ? { review: kept } : {}), at: now };
+  const stored = { ...current, ...listedRoster, ...(merge ? { merge } : {}), ...(rebase ? { rebase } : {}), ...(safe ? { safe } : {}), ...(kept ? { review: kept } : {}), at: now };
   if (lesson) lesson.observation = stored;
   else story.prObservation = stored;
   if (review && !reviewing) {

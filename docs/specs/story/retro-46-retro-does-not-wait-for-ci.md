@@ -37,7 +37,7 @@ When a pull request merges before its CI run finishes, the retro worker can wait
 
 - `story.mergedChecks` is `{ head, mergedAt, read, checks }`. The `merged` event or the first merged observation creates it, for a GitHub or Azure DevOps pull request. It is never removed, since a merge cannot be undone. Stories merged before this change have none and are never read again.
 - The first merged read, by `pr-observed` or `merged-checks`, fills it, with an empty list when nothing is followed. A `merged-checks` also sets `prObservation` to merged on that head.
-- `merged-checks` also refreshes that observation's check list, so the story window does not keep showing a finished check as running.
+- `merged-checks` also refreshes that observation's check list, so the story window does not keep showing a finished check as running. Once the merge is read and no followed check is running, that list keeps no running entry, whichever read wrote it and also when the limit passes.
 - `merged-checks` then updates the states. It writes only when a state, link or the set of checks changes. A new unfinished check on the same head joins while others are still running. Nothing is written after every check has finished.
 - `checks-seen` marks the current failures seen. A later failure is unseen.
 - Both events are accepted on a closed, blocked or merged story, keep the phase, are never pending and never wake.
