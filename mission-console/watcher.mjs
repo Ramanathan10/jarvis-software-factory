@@ -458,9 +458,10 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
       const recorded = !target.lesson && Boolean(story.retro?.mergedAt);
       const record = (type, observation) => {
         const event = { key: randomUUID(), type, story: story.id, revision, url: target.url, observation };
-        const result = store.record(observation ? fitReview(event) : event);
+        const fitted = observation ? fitReview(event) : event;
+        const result = store.record(fitted);
         revision = result.revision ?? revision;
-        return result;
+        return { ...result, observation: fitted.observation };
       };
       const giveUp = () => {
         if (!target.follow || Date.now() - Date.parse(story.mergedChecks.mergedAt) < FOLLOW_MS) return;
@@ -486,7 +487,7 @@ export async function watchOnce(store, { readPr = readPullRequest, signal, warn 
         }
         const { head, status, mergedAt, followed, checks, moreChecks } = observation;
         const result = recorded ? record('merged-checks', { head, status, mergedAt, followed, checks, moreChecks }) : record('pr-observed', observation);
-        if (result.wake) changed.push({ story: story.id, seq: result.seq, ...(target.lesson ? { url: target.url } : {}), ...observation, ...(result.feedback ? { feedback: true } : {}), ...(result.conflict ? { conflict: true } : {}) });
+        if (result.wake) changed.push({ story: story.id, seq: result.seq, ...(target.lesson ? { url: target.url } : {}), ...result.observation, ...(result.feedback ? { feedback: true } : {}), ...(result.conflict ? { conflict: true } : {}) });
       } catch (error) {
         if (signal?.aborted) break;
         if (error instanceof InputError && error.status === 409) continue;
