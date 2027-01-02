@@ -61,7 +61,7 @@ A recorded PR review return without `threads` or `thread`, accepted when capture
 
 ### Docs
 
-- `docs/adr/0070-a-sent-back-thread-owes-a-reply.md`: new.
+- `docs/adr/0071-a-sent-back-thread-owes-a-reply.md`: new.
 - `docs/adr/0020-pr-review-is-a-detour-run-by-hawkeye.md`: line 16 replaces the going-back reply with the reply after the push; line 19 adds that an owed reply blocks, outdated or not.
 - `mission-console/README.md`: the `return-to-build`, `pr-review-start` and `pr-ready` rows say the same.
 

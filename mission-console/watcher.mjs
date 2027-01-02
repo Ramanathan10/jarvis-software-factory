@@ -9,6 +9,14 @@ import { InputError, MAX_EVENT_BYTES } from './store.mjs';
 const run = promisify(execFile);
 const completed = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
 const failed = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'STALE']);
+const resultOrder = ['failed', 'passed', 'running', 'skipped'];
+
+function checkList(found) {
+  if (!found.length) return {};
+  const sorted = found.map(({ name, result }) => ({ name: name.slice(0, 100), result }))
+    .sort((a, b) => resultOrder.indexOf(a.result) - resultOrder.indexOf(b.result) || a.name.localeCompare(b.name));
+  return { checks: sorted.slice(0, 30), ...(sorted.length > 30 && { moreChecks: sorted.length - 30 }) };
+}
 
 export function githubPr(url) {
   const found = pullRequestUrl(url);
@@ -23,12 +31,14 @@ export function summarizePr(data) {
   }
   const counts = { good: 0, failed: 0, pending: 0 };
   const names = new Set();
+  const found = [];
   for (const check of data.statusCheckRollup) {
     const conclusion = check?.state ?? (check?.status === 'COMPLETED' ? check.conclusion : null);
+    const name = String(check?.name ?? check?.context ?? '').trim();
+    if (name) found.push({ name, result: failed.has(conclusion) ? 'failed' : conclusion === 'SKIPPED' ? 'skipped' : completed.has(conclusion) ? 'passed' : 'running' });
     if (failed.has(conclusion)) {
       counts.failed += 1;
-      const name = check.name ?? check.context;
-      if (typeof name === 'string' && name.trim()) names.add(name.trim().slice(0, 160));
+      if (name) names.add(name.slice(0, 160));
     } else if (completed.has(conclusion)) {
       counts.good += 1;
     } else {
@@ -43,7 +53,7 @@ export function summarizePr(data) {
   const merge = data.state !== 'OPEN' ? null :
     data.mergeable === 'CONFLICTING' || data.mergeStateStatus === 'DIRTY' ? 'conflicting' :
     data.mergeable === 'MERGEABLE' ? (data.mergeStateStatus === 'BEHIND' ? 'behind' : 'clean') : null;
-  return { head: data.headRefOid.toLowerCase(), status, failedCount: counts.failed, failures: [...names].sort().slice(0, 10), ...(merge && { merge }) };
+  return { head: data.headRefOid.toLowerCase(), status, failedCount: counts.failed, failures: [...names].sort().slice(0, 10), ...checkList(found), ...(merge && { merge }) };
 }
 
 export function rebaseOf(checks, repository, canBeRebased) {
@@ -229,10 +239,13 @@ export async function runAz(file, args, { platform = process.platform, exec = ru
 export function summarizeAzureChecks(data, policies) {
   const counts = { good: 0, failed: 0, pending: 0 };
   const names = new Set();
+  const found = [];
   for (const policy of policies) {
     const name = policy?.configuration?.type?.displayName;
-    if (!azureChecks.has(name)) continue;
-    if (policy.configuration.isBlocking === false || policy.configuration.isEnabled === false) continue;
+    if (!azureChecks.has(name) || policy.configuration.isEnabled === false) continue;
+    found.push({ name: String(policy.configuration.settings?.displayName || policy.context?.buildDefinitionName || policy.configuration.settings?.statusName || name),
+      result: azureFailed.has(policy.status) ? 'failed' : policy.status === 'approved' ? 'passed' : policy.status === 'notApplicable' ? 'skipped' : 'running' });
+    if (policy.configuration.isBlocking === false) continue;
     if (azureFailed.has(policy.status)) {
       counts.failed += 1;
       names.add(name);
@@ -247,6 +260,7 @@ export function summarizeAzureChecks(data, policies) {
     head: data.lastMergeSourceCommit.commitId.toLowerCase(),
     status: azureEnded[data.status] ?? (counts.failed > 0 ? 'failed' : counts.pending > 0 ? 'running' : counts.good > 0 ? 'passed' : 'no-checks'),
     failedCount: counts.failed, failures: [...names].sort().slice(0, 10),
+    ...checkList(found),
     ...(merge && { merge }),
   };
 }

@@ -56,30 +56,30 @@ export const eventFields = {
   answer: ['question', 'answer'],
   'withdraw-question': ['question', 'detail'],
   'draft-plan': ['detail'],
-  plan: ['detail', 'diagram', 'comparison', 'mode'],
+  plan: ['detail', 'diagram', 'comparison', 'mode', 'notes'],
   'plan-feedback': ['comments', 'note'],
   activity: ['detail', 'file', 'change', 'diff', 'posted', 'url', 'pipeline', 'command', 'run'],
   artifact: ['kind', 'path', 'detail'],
   'assign-worker': ['session', 'provisional', 'host'],
   'worker-session': ['session'],
-  'release-worker': ['detail', 'stopped'],
+  'release-worker': ['detail', 'stopped', 'summary', 'notes'],
   'turn-started': ['pid', 'log'],
   'turn-ended': ['outcome', 'code', 'signal', 'detail', 'wake'],
   'jarvis-woken': ['handled'],
   'jarvis-turn-started': ['session', 'pid', 'log'],
   'jarvis-turn-ended': ['outcome', 'code', 'detail'],
-  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass'],
-  'return-to-build': ['detail', 'seen', 'findings', 'threads'],
+  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass', 'summary', 'notes', 'findings'],
+  'return-to-build': ['detail', 'seen', 'findings', 'threads', 'summary', 'notes', 'counts', 'notRun'],
   'lesson-pr': ['url', 'worktree', 'branch'],
   'assign-worktree': ['branch', 'worktree'],
   'comparison-choice': ['run'],
-  'pr-opened': ['url', 'requiredPipelines'],
+  'pr-opened': ['url', 'requiredPipelines', 'summary', 'notes'],
   'pr-ready': ['detail', 'head'],
   'pr-observed': ['url', 'observation'],
   'diagram-start': ['detail'],
   'retro-start': ['detail'],
   'pr-review-start': ['detail'],
-  'return-to-testing': ['detail'],
+  'return-to-testing': ['detail', 'summary', 'notes', 'counts', 'notRun'],
   replan: ['detail', 'mode'],
   blocked: ['detail'],
   resume: ['detail'],
@@ -238,6 +238,7 @@ const labels = {
 };
 
 const runResults = ['passed', 'failed', 'running'];
+const checkResults = [...runResults, 'skipped'];
 
 function pipelineName(name) {
   return typeof name === 'string' && name.length >= 1 && name.length <= 160 && name === name.trim();
@@ -282,6 +283,10 @@ function observePr(story, input, now) {
     Number.isSafeInteger(failedCount) && failedCount >= 0 && Array.isArray(failures) &&
     failures.length <= Math.min(10, failedCount) && failures.every(name => typeof name === 'string' && name.length <= 160),
   'Supply valid check evidence.');
+  const { checks: listedChecks, moreChecks } = observation;
+  requireThat(listedChecks === undefined || (Array.isArray(listedChecks) && listedChecks.length <= 30 &&
+    listedChecks.every(item => item && short(item.name, 100) && checkResults.includes(item.result))), 'Supply a valid check list.');
+  requireThat(moreChecks === undefined || count(moreChecks), 'Supply a valid count of further checks.');
   requireThat(observation.merge === undefined || ['conflicting', 'behind', 'clean'].includes(observation.merge), 'Supply a valid merge answer.');
   requireThat([undefined, 'conflicting', 'clean'].includes(observation.rebase) && (observation.rebase === 'conflicting'
     ? ['squash', 'merge'].includes(observation.safe) : observation.safe === undefined), 'Supply a valid rebase answer.');
@@ -294,12 +299,14 @@ function observePr(story, input, now) {
   const unanswered = observation.merge === undefined && observation.rebase === undefined && previous?.head === head;
   const { rebase, safe } = ['merged', 'closed'].includes(status) ? {} : (unanswered ? previous : observation);
   const checksSame = previous && Object.keys(current).every(key => JSON.stringify(current[key]) === JSON.stringify(previous[key]));
+  const roster = { ...(listedChecks?.length ? { checks: listedChecks.map(({ name, result }) => ({ name, result })) } : {}), ...(moreChecks ? { moreChecks } : {}) };
+  const listSame = JSON.stringify(roster) === JSON.stringify({ ...(previous?.checks ? { checks: previous.checks } : {}), ...(previous?.moreChecks ? { moreChecks: previous.moreChecks } : {}) });
   const reviewing = story.phase === 'pr-review';
   const seen = new Set(target[seenKey] ?? []);
   const earlier = new Set(reviewing ? previous?.review?.keys : []);
   const fresh = seenReview ? review.keys.filter(key => !seen.has(key) && !earlier.has(key)) : [];
   const newlyBlocked = !reviewing && !['merged', 'closed'].includes(status) && reviewBlocks(seenReview) && (story.phase === 'merge' || !reviewBlocks(previous?.review));
-  if (!newlyBlocked && !answered && checksSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
+  if (!newlyBlocked && !answered && checksSame && listSame && previous.merge === merge && previous.rebase === rebase && previous.safe === safe && JSON.stringify(kept) === JSON.stringify(previous.review) && !fresh.length) return null;
   const priorHead = previous?.head ?? (lesson ? undefined : story.readyHead);
   const newHead = Boolean(priorHead && priorHead !== current.head);
   const reconcileReady = story.phase === 'merge' && !previous && !story.readyHead;
@@ -315,7 +322,7 @@ function observePr(story, input, now) {
   const stuck = rebase === 'conflicting' && merge !== 'conflicting'
     ? ' · Rebase and merge would conflict: use ' + (safe === 'squash' ? 'Squash and merge' : 'a merge commit') : '';
   const detail = 'Hawkeye · ' + (newHead ? 'New head · ' : '') + labels[status] + ' · ' + head.slice(0, 12) + listed + shown + stuck + said;
-  const stored = { ...current, ...(merge ? { merge } : {}), ...(rebase ? { rebase } : {}), ...(safe ? { safe } : {}), ...(kept ? { review: kept } : {}), at: now };
+  const stored = { ...current, ...roster, ...(merge ? { merge } : {}), ...(rebase ? { rebase } : {}), ...(safe ? { safe } : {}), ...(kept ? { review: kept } : {}), at: now };
   if (lesson) lesson.observation = stored;
   else story.prObservation = stored;
   if (!lesson && answered && story.prOwed) story.prOwed = story.prOwed.filter(item => !answered.includes(item.thread));
@@ -359,6 +366,7 @@ const lineOf = item => item.line === undefined || (Number.isSafeInteger(item.lin
 const kept = item => Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined).map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value]));
 
 export const findingKinds = ['bug', 'test-gap', 'security', 'instruction', 'docs', 'other'];
+const severities = ['critical', 'high', 'medium', 'low'];
 export const threadOutcomes = ['fixed', 'replied', 'needs-owner', 'to-build'];
 
 function countsOf(story, input) {
@@ -384,10 +392,10 @@ function notRunOf(story, input) {
 function findingsOf(story, input) {
   if (input.findings === undefined) return undefined;
   requireThat(story.phase === 'review', 'Only a return-to-build from review takes findings.');
-  requireThat(listOf(input.findings, item => only(item, ['kind', 'path', 'line', 'summary']) && findingKinds.includes(item.kind) &&
+  requireThat(listOf(input.findings, item => only(item, ['kind', 'path', 'line', 'summary', 'severity']) && findingKinds.includes(item.kind) && (item.severity === undefined || severities.includes(item.severity)) &&
     text(item.path, 500) && lineOf(item) && text(item.summary, 300)),
   'Send findings as a list of 1 to 50, each with kind (' + findingKinds.slice(0, -1).join(', ') + ' or other), path, an optional line and a one-sentence summary of at most 300 characters.');
-  return input.findings.map(({ kind, path, line, summary }) => kept({ kind, path, line, summary }));
+  return input.findings.map(({ kind, path, line, summary, severity }) => kept({ kind, path, line, summary, severity }));
 }
 
 const threadIds = { github: /^PRRT_[A-Za-z0-9_=-]+$/, 'azure-devops': /^\d+$/ };
@@ -408,14 +416,87 @@ function threadsOf(story, input, owesReplies) {
   return input.threads.map(({ author, path, line, comment, outcome, commit, thread }) => kept({ author, path, line, comment, outcome, commit, thread }));
 }
 
+const LINE = 300;
+const line = value => text(value, LINE);
+const lines = (min, max) => value => Array.isArray(value) && value.length >= min && value.length <= max && value.every(line);
+const record = (value, shape) => Boolean(value) && typeof value === 'object' && !Array.isArray(value) && only(value, Object.keys(shape)) &&
+  Object.entries(shape).every(([key, valid]) => valid(value[key]));
+const optional = valid => value => value === undefined || valid(value);
+const oneOf = (...values) => value => values.includes(value);
+const flag = value => typeof value === 'boolean';
+const testTypes = { unit: count, integration: count, e2e: count, docs: count };
+const checkRow = value => record(value, { name: line, result: oneOf('passed', 'failed', 'not-run'), note: optional(line) }) &&
+  (value.result === 'passed' || value.note !== undefined);
+const lessonLists = { lessons: lines(0, 5), followups: lines(0, 5) };
+
+const summaryShapes = {
+  scout: { shape: { touches: line, finding: line, risks: line }, words: 'touches, finding and risks' },
+  testing: {
+    shape: { new: count, updated: count, types: value => record(value, testTypes), covers: line, notCovered: optional(line) },
+    words: 'new and updated (whole numbers), types {unit, integration, e2e, docs} adding up to new + updated, covers and an optional notCovered',
+    also: value => Object.values(value.types).reduce((sum, each) => sum + each, 0) === value.new + value.updated,
+  },
+  red: { shape: { asExpected: flag, reason: line }, words: 'asExpected (true or false) and reason' },
+  building: { shape: { changed: lines(1, 3) }, words: 'changed, 1 to 3 strings' },
+  gates: {
+    shape: { checks: value => Array.isArray(value) && value.length <= 8 && value.every(checkRow) },
+    words: 'checks, 0 to 8 of {name, result (passed, failed or not-run), note}, with note required unless passed',
+  },
+  mutation: { shape: {}, words: 'no fields: send {}' },
+  review: { shape: { verdict: oneOf('CLEAN', 'APPROVE', 'ACCEPTED') }, words: 'verdict: CLEAN, APPROVE or ACCEPTED' },
+  returned: { shape: { verdict: oneOf('CONCERNS', 'BLOCK') }, words: 'verdict: CONCERNS or BLOCK' },
+  comparison: { shape: { differs: line }, words: 'differs' },
+  diagram: { shape: { shows: line }, words: 'shows' },
+  publishing: { shape: { draft: flag }, words: 'draft (true or false)' },
+  'pr-review': { shape: { feedback: line }, words: 'feedback' },
+  retro: { shape: lessonLists, words: 'lessons and followups, 0 to 5 strings each' },
+};
+
+function summaryPhase(story, type) {
+  const { phase } = story;
+  if (type === 'pr-opened') return phase === 'publishing' ? phase : undefined;
+  if (type === 'release-worker') return phase === 'retro' && story.retro.mergedAt ? phase : undefined;
+  if (type === 'handoff') return Object.hasOwn(summaryShapes, phase) && phase !== 'publishing' ? phase : undefined;
+  if (type === 'return-to-build') return { gates: 'gates', review: 'returned', 'pr-review': 'pr-review' }[phase];
+  return ['gates', 'mutation'].includes(phase) ? phase : undefined;
+}
+
+const TRACE = /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,64}\b|\b(?:event|seq)\s*#?\d+/i;
+const stringsIn = value => typeof value === 'string' ? [value] : typeof value === 'object' ? Object.values(value).flatMap(stringsIn) : [];
+
+function summaryOf(story, input) {
+  const { type, summary, notes } = input;
+  if (summary === undefined && notes === undefined) return {};
+  const phase = summaryPhase(story, type);
+  requireThat(type === 'plan' || phase !== undefined,
+    'No summary or notes are taken by ' + type + ' in ' + story.phase + '.');
+  if (summary !== undefined) {
+    const { shape, words, also } = summaryShapes[phase];
+    requireThat(record(summary, shape) && (!also || also(summary)),
+      'Send the ' + story.phase + ' summary with ' + words + '. Every text field is at most ' + LINE + ' characters.');
+    requireThat(summary.verdict !== 'ACCEPTED' || input.findings, 'An ACCEPTED verdict lists the findings left open in findings.');
+  }
+  if (notes !== undefined) {
+    requireThat(summary !== undefined || type === 'plan', 'Send notes only with a summary.');
+    requireThat(lines(0, 3)(notes), 'Send notes as 0 to 3 strings of at most ' + LINE + ' characters each.');
+  }
+  const sent = [summary, notes, input.notRun, input.findings?.map(item => item.summary)];
+  requireThat(!stringsIn(sent).some(value => TRACE.test(value)),
+    'Leave commit hashes and event numbers out of summary and notes text, and out of the notRun and findings sent with them. Put them in detail.');
+  return { summary, notes };
+}
+
 function stageData(story, input, owesReplies) {
-  if (!['handoff', 'return-to-build'].includes(input.type)) return {};
   if (input.reusedPass !== undefined) {
-    requireThat(input.type === 'handoff' && story.phase === 'mutation', 'Only a mutation handoff takes reusedPass.');
+    requireThat(story.phase === 'mutation', 'Only a mutation handoff takes reusedPass.');
     requireThat(validHead(input.reusedPass), 'Send the full commit SHA of the previous passing mutation check.');
     requireThat(input.counts === undefined && input.notRun === undefined, 'Report reusedPass alone without counts or notRun.');
   }
-  const data = { reusedPass: input.reusedPass, counts: countsOf(story, input), notRun: notRunOf(story, input), findings: findingsOf(story, input), threads: threadsOf(story, input, owesReplies) };
+  const data = {
+    reusedPass: input.reusedPass, findings: findingsOf(story, input), threads: threadsOf(story, input, owesReplies),
+    counts: countsOf(story, input), notRun: notRunOf(story, input),
+    ...summaryOf(story, input),
+  };
   return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
 }
 

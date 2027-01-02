@@ -1,4 +1,4 @@
-# 0070. A sent-back thread owes a reply
+# 0071. A sent-back thread owes a reply
 
 Status: Accepted
 
