@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import * as storeModule from './store.mjs';
 import * as watcherModule from './watcher.mjs';
 
-// Read as namespaces so this file also loads on the base commit, where some names do not exist.
 const { FOLLOW_MS, InputError } = storeModule;
 const { readAzurePr, summarizePr, watchOnce } = watcherModule;
 

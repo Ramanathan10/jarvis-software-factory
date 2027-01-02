@@ -8,7 +8,6 @@ import * as storeModule from './store.mjs';
 import { HEAD, PR, ago, check, closeMerged, merged, runLink, toPublished, writer } from '../e2e/merged-checks.mjs';
 import * as watcherModule from './watcher.mjs';
 
-// Read as namespaces so this file also loads on the base commit, where some names do not exist.
 const { followsChecks, unseenFailures } = storeModule;
 const { readAzurePr, readGitHubPr, watchOnce } = watcherModule;
 
