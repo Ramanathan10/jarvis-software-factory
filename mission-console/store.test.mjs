@@ -4829,6 +4829,9 @@ test('in publishing a clean or behind newer head is recorded without waking, and
     assert.equal(newer.conflict, undefined, merge);
     assert.equal(conflictHeadOf(store, id), REVIEW_HEAD, merge);
     assert.deepEqual(store.handover(id).story.prObservation, before.prObservation, merge);
+    for (const again of ['clean', 'behind']) {
+      assert.ok(record('pr-observed', onHead(mergeObserved(again), OTHER_HEAD)).unchanged, again + ' after ' + merge + ' records nothing more');
+    }
     assert.ok(record('pr-observed', mergeObserved('conflicting')).unchanged, 'the old head does not count again after ' + merge);
     assert.equal(record('pr-observed', onHead(mergeObserved('conflicting'), OTHER_HEAD)).conflict, true, merge);
   }
