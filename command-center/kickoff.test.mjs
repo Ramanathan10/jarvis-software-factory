@@ -115,10 +115,13 @@ test('the gates and publishing kickoffs quote every testing handoff that entered
   assert.ok(!rig.build().includes(quote), 'building');
   rig.handoff('Built.');
   assert.equal(rig.story().phase, 'gates');
+  const quotes = () => rig.build().split('The testing handoff (event seq ').length - 1;
   assert.ok(rig.build().includes(quote), 'gates');
+  assert.equal(quotes(), 2, 'gates');
   for (const detail of ['Gates passed.', 'Mutants killed.', 'Reviewed.']) rig.handoff(detail);
   assert.equal(rig.story().phase, 'publishing');
   assert.ok(rig.build().includes(quote), 'publishing');
+  assert.equal(quotes(), 2, 'publishing');
 });
 
 test('a publishing kickoff points at the pull-request skill, and a retro kickoff says the PR merged', t => {
