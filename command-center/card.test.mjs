@@ -2107,3 +2107,10 @@ test('RETRO-46: question ids that differ only in where they split notify again',
   raised([askedWith(id, ['a', 'Keep the rows?'], ['bc', 'Keep the columns?'])]);
   assert.deepEqual(raised([askedWith(id, ['ab', 'Drop the rows?'], ['c', 'Drop the columns?'])]), [decisionText(id, 'Drop the rows?')]);
 });
+
+test('RETRO-46: two checks that fail at once on one story raise one notification listing both names', () => {
+  const id = 'FAILD-1';
+  show([]);
+  assert.deepEqual(raised([followed(id, [failedCheck('windows'), failedCheck('ubuntu')], { phase: 'closed' })]), [failureText(id, 'windows', 'ubuntu')]);
+  assertFailureTag(notices[0], id);
+});
