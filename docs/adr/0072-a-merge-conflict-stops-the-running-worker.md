@@ -1,4 +1,4 @@
-# 0070. A merge conflict stops the running worker
+# 0072. A merge conflict stops the running worker
 
 Status: Accepted
 Date: 2027-01-01

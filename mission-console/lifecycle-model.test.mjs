@@ -298,7 +298,7 @@ test('return-to-testing leads from building, gates or mutation to testing with n
 });
 
 test('readiness is refused while the observed head conflicts with main, and allowed otherwise', () => {
-  const ci = live.filter(([, { state }]) => state.phase === 'ci' && !state.worker && !state.blocked && !state.cleanup && state.prObservation?.status === 'passed' && state.prObservation.blocking !== true);
+  const ci = live.filter(([, { state }]) => state.phase === 'ci' && !state.worker && !state.blocked && !state.cleanup && !state.prOwed && state.prObservation?.status === 'passed' && state.prObservation.blocking !== true);
   const conflicting = ci.filter(([, { state }]) => state.prObservation.conflicting);
   const clean = ci.filter(([, { state }]) => !state.prObservation.conflicting && state.prObservation.blocking === false);
   assert.ok(conflicting.length && clean.length, 'the explorer reaches ci with a passed, clear observation that conflicts and one that does not');
@@ -306,6 +306,27 @@ test('readiness is refused while the observed head conflicts with main, and allo
   assert.deepEqual(conflicting.filter(ready).map(([, node]) => story(node)), [], 'pr-ready was accepted on a head that conflicts with main');
   assert.deepEqual(clean.filter(node => !ready(node)).map(([, node]) => story(node)), [], 'pr-ready was refused on a passed, clear head that does not conflict');
   assert.ok(live.some(([, { state }]) => state.phase === 'merge' && state.readyHead && state.prObservation?.conflicting), 'the explorer never reaches a ready merge story whose PR conflicts');
+});
+
+test('readiness is refused while a sent-back thread owes a reply, and allowed once the reply is observed', () => {
+  const ci = live.filter(([, { state }]) => state.phase === 'ci' && !state.worker && !state.blocked && !state.cleanup);
+  const owed = ci.filter(([, { state }]) => state.prOwed);
+  assert.ok(owed.length, 'the explorer never reaches ci with a sent-back thread owing a reply');
+  const ready = node => node.edges.some(edge => edge.type === 'pr-ready' && states.get(edge.to).state.phase === 'merge');
+  assert.deepEqual(owed.filter(([, node]) => ready(node)).slice(0, 5).map(([, node]) => story(node)), [], 'pr-ready was accepted while a sent-back thread owes a reply');
+  const wrong = [];
+  let allowed = 0;
+  for (const [, node] of owed) {
+    const reply = node.edges.find(edge => edge.type === 'pr-observed' && edge.input.observation.review?.answered);
+    const next = reply && states.get(reply.to);
+    if (!next || next.state.prOwed) wrong.push('the observed reply did not clear the debt after ' + story(node));
+    else if (next.state.phase === 'ci' && !next.state.prObservation.conflicting) {
+      if (ready(next)) allowed++;
+      else wrong.push('pr-ready was refused once the reply was observed after ' + story(node));
+    }
+  }
+  assert.deepEqual(wrong.slice(0, 5), []);
+  assert.ok(allowed, 'pr-ready is never accepted once the owed reply is observed');
 });
 
 test('pr-opened is refused while a publisher is assigned and accepted once it is released', () => {

@@ -46,7 +46,8 @@ test('PR review releases with release-worker and no handoff, never with an lpr- 
 test('PR review sends an answer that asks for more than a small fix to a follow-up story', () => {
   const text = flat(pr);
   const paragraph = text.slice(text.indexOf('**A lesson PR.**'));
-  assert.equal(paragraph.split('becomes a follow-up story').length - 1, 2, 'the lesson PR paragraph says twice that the answer becomes a follow-up story');
+  assert.match(paragraph, /becomes a follow-up story/);
+  assert.match(paragraph, /handled separately/);
   assert.match(text, /names the follow-up story in its `release-worker`/);
 });
 

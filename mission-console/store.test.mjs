@@ -12,6 +12,8 @@ import * as storeModule from './store.mjs';
 import { openScoutStore as openStore } from '../e2e/scout-story.mjs';
 import { githubPr, readGitHubPr, summarizePr, waitForAny, waitForWake, watchOnce } from './watcher.mjs';
 
+const BACK = [{ author: 'reviewer-a', comment: 'Please change this.', outcome: 'to-build' }];
+
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), 'jarvis-console-'));
   const path = join(directory, 'stories.db');
@@ -375,7 +377,8 @@ test('Hawkeye distinguishes absent, incomplete, and completed GitHub checks', ()
   assert.equal(check([]).status, 'no-checks');
   assert.equal(check([{ status: 'IN_PROGRESS', conclusion: 'SUCCESS' }]).status, 'running');
   assert.equal(check([{ status: 'COMPLETED', conclusion: 'SUCCESS' }, { state: 'SUCCESS' }]).status, 'passed');
-  assert.deepEqual(check([{ status: 'COMPLETED', conclusion: 'FAILURE', name: 'Build' }, { state: 'PENDING' }]), {
+  const { checks, moreChecks, ...failing } = check([{ status: 'COMPLETED', conclusion: 'FAILURE', name: 'Build' }, { state: 'PENDING' }]);
+  assert.deepEqual(failing, {
     head: headRefOid, status: 'failed', failedCount: 1, failures: ['Build'],
   });
   assert.throws(() => summarizePr({ state: 'OPEN', headRefOid }), /incomplete/);
@@ -1481,7 +1484,7 @@ test('PR review starts only while a PR is open, and can go back to build or clos
   assert.throws(() => early('pr-review-start', { detail: 'No PR yet.' }), error => error.status === 409);
   const record = toCi(store, 'back');
   record('pr-review-start', { detail: 'reviewer-a asks for a redesign.' });
-  record('return-to-build', { detail: 'The owner asked for a larger change.' });
+  record('return-to-build', { threads: BACK, detail: 'The owner asked for a larger change.' });
   assert.equal(store.handover('back').story.phase, 'building');
   const merged = toCi(store, 'merged');
   merged('pr-review-start', { detail: 'One comment.' });
@@ -1611,7 +1614,7 @@ test('feedback first seen in a PR review that went back to build wakes on the fi
   record('pr-observed', observed(['PRRT_1:PRRC_1']));
   record('pr-review-start', { detail: 'One new thread.' });
   record('pr-observed', observed(['PRRT_1:PRRC_1', 'IC_2']));
-  record('return-to-build', { detail: 'The owner asked for a larger change.' });
+  record('return-to-build', { threads: BACK, detail: 'The owner asked for a larger change.' });
   record('handoff', { detail: 'Verified green.', command: 'npm test' });
   record('handoff', { detail: 'Gates pass.', command: 'node --test' });
   record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
@@ -1629,9 +1632,9 @@ test('feedback a PR review handled before going back to build stays quiet once t
   record('pr-observed', observed(['PRRT_1:PRRC_1']));
   record('pr-review-start', { detail: 'One new thread.' });
   record('pr-observed', observed(['PRRT_1:PRRC_1', 'IC_2', 'IC_3']));
-  assert.throws(() => record('return-to-build', { detail: 'Larger change.', seen: 'IC_2' }), error => error.status === 400, 'seen is a list of review keys');
-  assert.throws(() => record('return-to-build', { detail: 'Larger change.', seen: [''] }), error => error.status === 400, 'a blank review key is refused');
-  record('return-to-build', { detail: 'The owner asked for a larger change.', seen: ['PRRT_1:PRRC_1', 'IC_2'] });
+  assert.throws(() => record('return-to-build', { threads: BACK, detail: 'Larger change.', seen: 'IC_2' }), error => error.status === 400, 'seen is a list of review keys');
+  assert.throws(() => record('return-to-build', { threads: BACK, detail: 'Larger change.', seen: [''] }), error => error.status === 400, 'a blank review key is refused');
+  record('return-to-build', { threads: BACK, detail: 'The owner asked for a larger change.', seen: ['PRRT_1:PRRC_1', 'IC_2'] });
   record('handoff', { detail: 'Verified green.', command: 'npm test' });
   record('handoff', { detail: 'Gates pass.', command: 'node --test' });
   record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
@@ -1824,7 +1827,7 @@ test('a second pass through publishing accepts the same pull request URL and ref
   const store = fixture(t)();
   const record = toCi(store, 'pub-twice');
   record('pr-review-start', { detail: 'One comment asks for a larger change.' });
-  record('return-to-build', { detail: 'The owner asked for a larger change.' });
+  record('return-to-build', { threads: BACK, detail: 'The owner asked for a larger change.' });
   record('handoff', { detail: 'Verified green.', command: 'npm test' });
   record('handoff', { detail: 'Gates pass.', command: 'node --test' });
   record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
@@ -1873,7 +1876,7 @@ function toReviewRetro(store, story) {
 function toBuilding(store, story) {
   const record = toCi(store, story);
   record('pr-review-start', { detail: 'One comment.' });
-  record('return-to-build', { detail: 'A larger change.' });
+  record('return-to-build', { threads: BACK, detail: 'A larger change.' });
   return record;
 }
 
@@ -1963,7 +1966,7 @@ test('a merge after the retro has finished closes the story directly', t => {
   later('retro-start', { detail: 'Review lessons.' });
   lessons(later, 'finished-later');
   later('pr-review-start', { detail: 'One comment.' });
-  later('return-to-build', { detail: 'A larger change.' });
+  later('return-to-build', { threads: BACK, detail: 'A larger change.' });
   assert.equal(store.handover('finished-later').story.phase, 'building');
   later('merged', { detail: 'Merged after a return to build.' });
   assert.equal(store.handover('finished-later').story.phase, 'closed', 'a finished retro is not run twice');
@@ -2139,7 +2142,7 @@ test('a repeated closed or merged observation outside the watched phases records
       if (make === toDiagram) record('diagram-start', { detail: 'Show the flow.' });
       else {
         record('pr-review-start', { detail: 'One comment.' });
-        record('return-to-build', { detail: 'A larger change.' });
+        record('return-to-build', { threads: BACK, detail: 'A larger change.' });
       }
       record('pr-observed', seenPr(status));
       assert.deepEqual(store.handover(id).story.prObservation.review, stored, 'the first ' + status + ' observation keeps the review in ' + make.name);
@@ -2531,7 +2534,7 @@ test('a conflict stored in pr-review does not survive return-to-build, so pr-rea
   record('pr-review-start', { detail: 'One new thread.' });
   record('pr-observed', mergeObserved('conflicting'));
   assert.equal(store.handover('review-return').story.prObservation.merge, 'conflicting');
-  record('return-to-build', { detail: RESOLVE });
+  record('return-to-build', { threads: BACK, detail: RESOLVE });
   assert.equal(store.handover('review-return').story.prObservation, undefined);
   rebuildAndReopen(record);
   assert.equal(store.handover('review-return').story.phase, 'ci');
@@ -2560,7 +2563,7 @@ test('a clean observation survives return-to-build from pr-review and replan', t
   const kept = toCi(store, 'keep-return');
   kept('pr-observed', mergeObserved('clean'));
   kept('pr-review-start', { detail: 'One new thread.' });
-  kept('return-to-build', { detail: 'A larger change.' });
+  kept('return-to-build', { threads: BACK, detail: 'A larger change.' });
   assert.equal(store.handover('keep-return').story.prObservation.merge, 'clean');
   const planned = toCi(store, 'keep-replan');
   planned('pr-observed', mergeObserved('clean'));
@@ -3392,7 +3395,7 @@ for (const from of ['merge', 'pr-review']) {
     if (from === 'merge') record('pr-ready', { detail: 'Ready.', head });
     else record('pr-review-start', { detail: 'One comment.' });
     assert.equal(look(store, 'shipped').phase, from);
-    record('return-to-build', { detail: 'A test is stale.' });
+    record('return-to-build', { ...(from === 'pr-review' ? { threads: BACK } : {}), detail: 'A test is stale.' });
     const before = look(store, 'shipped');
     assert.equal(Boolean(before.prObservation), from === 'pr-review');
     invalidTest(record);
@@ -3533,7 +3536,7 @@ test('return-to-build from pr-review keeps the stored rebase answer when merge i
   for (const merge of ['clean', 'behind']) {
     const id = 'rebase-review-return-' + merge;
     const record = stuckIn(store, id, 'pr-review', { ...stuckSquash, merge });
-    record('return-to-build', { detail: 'A larger change.' });
+    record('return-to-build', { threads: BACK, detail: 'A larger change.' });
     assert.deepEqual(rebaseOfStored(store, id), ['conflicting', 'squash'], merge);
   }
 });
@@ -3592,28 +3595,29 @@ const ownFields = {
   answer: ['question', 'answer'],
   'withdraw-question': ['question', 'detail'],
   'draft-plan': ['detail'],
-  plan: ['detail', 'diagram', 'comparison', 'mode'],
+  plan: ['detail', 'diagram', 'comparison', 'mode', 'notes'],
   'plan-feedback': ['comments', 'note'],
   activity: ['detail', 'file', 'change', 'diff', 'posted', 'url', 'pipeline', 'command', 'run'],
   artifact: ['kind', 'path', 'detail'],
   'assign-worker': ['session', 'provisional', 'host'],
   'worker-session': ['session'],
-  'release-worker': ['detail', 'stopped'],
+  'release-worker': ['detail', 'stopped', 'summary', 'notes'],
   'turn-started': ['pid', 'log'],
   'turn-ended': ['outcome', 'code', 'signal', 'detail', 'wake'],
   'jarvis-woken': ['handled'],
   'jarvis-turn-started': ['session', 'pid', 'log'],
   'jarvis-turn-ended': ['outcome', 'code', 'detail'],
-  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass'],
-  'return-to-build': ['detail', 'seen', 'findings', 'threads'],
+  handoff: ['detail', 'command', 'seen', 'counts', 'notRun', 'threads', 'reviewMethod', 'reusedPass', 'summary', 'notes', 'findings'],
+  'return-to-build': ['detail', 'seen', 'findings', 'threads', 'summary', 'notes', 'counts', 'notRun'],
   'lesson-pr': ['url', 'worktree', 'branch'],
   'assign-worktree': ['branch', 'worktree'],
   'comparison-choice': ['run'],
-  'pr-opened': ['url', 'requiredPipelines'],
+  'pr-opened': ['url', 'requiredPipelines', 'summary', 'notes'],
   'pr-ready': ['detail', 'head'],
   replan: ['detail', 'mode'],
   'pr-observed': ['url', 'observation'],
-  ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'return-to-testing', 'blocked',
+  'return-to-testing': ['detail', 'summary', 'notes', 'counts', 'notRun'],
+  ...Object.fromEntries(['diagram-start', 'retro-start', 'pr-review-start', 'blocked',
     'resume', 'pr-recheck', 'merged', 'cleanup-blocked', 'complete-cleanup'].map(type => [type, ['detail']])),
 };
 
@@ -3640,7 +3644,7 @@ test('a gates handoff with results in fields the store does not know is refused,
   const events = store.history('one').length;
   assert.throws(() => record('handoff', {
     key: 'gates-results', detail: 'Gates.', command: 'node --test', result: 'passed', commands: [{ command: 'node --test', result: 'passed' }],
-  }), { status: 400, message: 'handoff does not take commands, result. It takes detail, command, seen, counts, notRun, threads, reviewMethod, reusedPass. Put each result in detail.' });
+  }), { status: 400, message: 'handoff does not take commands, result. It takes ' + storeModule.eventFields.handoff.join(', ') + '. Put each result in detail.' });
   assert.equal(only(store, 'one').phase, 'gates');
   assert.equal(only(store, 'one').revision, before.revision);
   assert.equal(store.history('one').length, events);
@@ -3661,7 +3665,7 @@ test('every event type refuses a field outside its list and names it', t => {
       store.record({ ...input, actor: 'someone' });
       accepted.push(type);
     } catch (error) {
-      const expected = type + ' does not take actor. It takes ' + (fields.join(', ') || 'no fields of its own') + '.' +
+      const expected = type + ' does not take actor. It takes ' + ((storeModule.eventFields[type] ?? fields).join(', ') || 'no fields of its own') + '.' +
         (type === 'handoff' ? ' Put each result in detail.' : '');
       if (error.status !== 400 || error.message !== expected) accepted.push(type + ': ' + error.message);
     }
@@ -3695,7 +3699,8 @@ test('every event type lets the envelope and its own fields past the field check
 test('the store publishes one field list for each event type', () => {
   assert.ok(storeModule.eventFields, 'store.mjs exports no eventFields');
   const listed = Object.fromEntries(Object.entries(storeModule.eventFields).map(([type, fields]) => [type, [...fields]]));
-  assert.deepEqual(listed, ownFields);
+  const sorted = lists => Object.fromEntries(Object.entries(lists).map(([type, fields]) => [type, [...fields].sort()]));
+  assert.deepEqual(sorted(listed), sorted(ownFields));
 });
 
 test('the field check comes after the receipt and the story checks, and an unknown type keeps its refusal', t => {
@@ -4160,7 +4165,7 @@ test('the stored choice survives publishing, the pull request, review of it, the
     assert.equal(choiceOf(store, id), value);
     record('pr-review-start', { detail: 'One comment.' });
     assert.equal(choiceOf(store, id), value);
-    record('return-to-build', { detail: 'A larger change.' });
+    record('return-to-build', { threads: BACK, detail: 'A larger change.' });
     assert.equal(choiceOf(store, id), value);
     record('handoff', { detail: 'Green.', command: 'npm test' });
     throughReview(record);
@@ -4464,7 +4469,7 @@ test('the review round count carries on after a replan and after a return from P
   story.record('handoff', { detail: 'Clean.' });
   story.record('pr-opened', { url: REVIEW_PR });
   story.record('pr-review-start', { detail: 'One comment.' });
-  story.record('return-to-build', { detail: 'Fix the comment.' });
+  story.record('return-to-build', { threads: BACK, detail: 'Fix the comment.' });
   story.review();
   assert.equal(rounds(story.store), 1);
   story.sendBack();
@@ -4505,7 +4510,7 @@ for (const [phase, arrange] of Object.entries(uncounted)) {
     const story = atReview(t, 1, () => 1);
     arrange(story);
     assert.equal(limitStory(story.store).phase, phase);
-    story.record('return-to-build', { detail: 'Not a review finding.' });
+    story.record('return-to-build', { ...(phase === 'pr-review' ? { threads: BACK } : {}), detail: 'Not a review finding.' });
     assert.equal(limitStory(story.store).phase, 'building');
     assert.equal(rounds(story.store), 1);
   });
@@ -4514,7 +4519,7 @@ for (const [phase, arrange] of Object.entries(uncounted)) {
     const story = atReview(t, 1, () => 1);
     arrange(story);
     story.allow('kept');
-    story.record('return-to-build', { detail: 'Not a review finding.' });
+    story.record('return-to-build', { ...(phase === 'pr-review' ? { threads: BACK } : {}), detail: 'Not a review finding.' });
     story.review();
     story.sendBack();
     assert.equal(rounds(story.store), 2);
@@ -4931,4 +4936,293 @@ test('a conflicting lesson PR sets no conflictHead on the story', t => {
     observation: { head: 'a'.repeat(40), status: 'running', failedCount: 0, failures: [], merge: 'conflicting' } });
   assert.equal(seen.conflict, true);
   assert.equal(conflictHeadOf(store, 'lesson-conflict'), undefined);
+});
+
+const sentBack = (thread, path = 'src/export.mjs', line = 7, extra = {}) => ({ author: 'reviewer-a', path, line, comment: 'Rename this helper.', outcome: 'to-build', thread, ...extra });
+const owedOf = (store, id) => (store.handover(id).story.prOwed ?? []).map(item => item.thread);
+const SENT_AT = '2026-01-01T12:00:00.000Z';
+const passedReview = extra => observedStatus('passed', { review: review([], extra) });
+const readyNow = record => record('pr-ready', { head: REVIEW_HEAD, detail: 'Checks passed.' });
+const refusedNaming = (...names) => error => error.status === 409 && names.every(name => error.message.includes(name));
+const badInput = error => error.status === 400;
+const threadRefusal = error => error.status === 400 && !error.message.includes('Send threads as a list of 1 to 50') &&
+  [/\bthread\b/, /PRRT_/, /number[^.]*Azure DevOps|Azure DevOps[^.]*number/].every(part => part.test(error.message));
+
+function toSendBack(store, id) {
+  const record = toCi(store, id);
+  record('pr-observed', observed(['PRRT_1:PRRC_1']));
+  record('pr-review-start', { detail: 'Review threads.' });
+  return record;
+}
+
+function rebuiltWith(store, id, threads) {
+  const record = toSendBack(store, id);
+  record('return-to-build', { detail: 'Fix them.', threads });
+  backInCi(record);
+  return record;
+}
+
+test('REPLY-33: a return from PR review records each sent-back thread as owing a reply', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'owes');
+  record('return-to-build', { detail: 'Fix them.', threads: [sentBack('PRRT_a'), sentBack('PRRT_b', 'docs/guide.md', 3, { author: 'reviewer-b' }),
+    { author: 'reviewer-c', comment: 'A conversation comment.', outcome: 'to-build' },
+    { author: 'reviewer-d', path: 'src/x.mjs', line: 1, comment: 'Why?', outcome: 'replied' }] });
+  assert.deepEqual(store.handover('owes').story.prOwed, [
+    { thread: 'PRRT_a', author: 'reviewer-a', path: 'src/export.mjs', line: 7, since: SENT_AT },
+    { thread: 'PRRT_b', author: 'reviewer-b', path: 'docs/guide.md', line: 3, since: SENT_AT },
+  ]);
+});
+
+test('REPLY-33: a return from PR review without threads is refused', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'bare');
+  assert.throws(() => record('return-to-build', { detail: 'Fix them.' }), error => [400, 409].includes(error.status) && /threads/.test(error.message));
+  assert.equal(store.handover('bare').story.phase, 'pr-review');
+});
+
+test('REPLY-33: a to-build thread on a file needs its id, and only a to-build thread takes one', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'needs-id');
+  const { thread, ...unnamed } = sentBack('PRRT_a');
+  assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [unnamed] }), threadRefusal);
+  assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_a', 'src/a.mjs', 1, { outcome: 'replied' })] }), threadRefusal);
+  assert.throws(() => record('handoff', { detail: 'Settled.', threads: [sentBack('PRRT_a', 'src/a.mjs', 1, { outcome: 'replied' })] }), threadRefusal);
+  assert.equal(store.handover('needs-id').story.phase, 'pr-review');
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_kwDOAbc-1_2=')] });
+  assert.deepEqual(owedOf(store, 'needs-id'), ['PRRT_kwDOAbc-1_2=']);
+});
+
+test('REPLY-33: one to-build thread missing its id refuses the whole list, whatever else in it is valid', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'mixed');
+  const { thread, ...unnamed } = sentBack('PRRT_b', 'docs/guide.md', 3);
+  for (const threads of [[sentBack('PRRT_a'), unnamed], [unnamed, sentBack('PRRT_a')]]) {
+    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads }), threadRefusal);
+  }
+  assert.equal(store.handover('mixed').story.phase, 'pr-review');
+  assert.deepEqual(owedOf(store, 'mixed'), []);
+});
+
+test('REPLY-33: a GitHub thread id of the wrong shape is refused, so it is not read as a deleted thread', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'shape');
+  for (const id of ['PRRC_1', 'xPRRT_1', 'PRRT_1:PRRC_1', '12', REVIEW_PR + '#discussion_r1', 'IC_1', '', 7]) {
+    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), threadRefusal, String(id));
+  }
+  assert.equal(store.handover('shape').story.phase, 'pr-review');
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_1')] });
+  assert.equal(store.handover('shape').story.phase, 'building');
+});
+
+const toSendBackOn = (store, id, url) => {
+  start(store, id);
+  const record = writer(store, id);
+  toGreen(record, false);
+  record('handoff', { detail: 'Gates passed.', command: 'node --test' });
+  record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
+  record('handoff', { detail: 'Reviewed.' });
+  record('pr-opened', { url });
+  record('pr-review-start', { detail: 'Review threads.' });
+  return record;
+};
+
+test('REPLY-33: an Azure DevOps thread id is its number', t => {
+  const store = fixture(t)();
+  const url = 'https://dev.azure.com/org/Proj/_git/repo/pullrequest/12';
+  const record = toSendBackOn(store, 'azure', url);
+  for (const id of ['PRRT_1', '12/3', url + '?discussionId=12', 'abc']) {
+    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), threadRefusal, id);
+  }
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('12')] });
+  assert.deepEqual(owedOf(store, 'azure'), ['12']);
+});
+
+test('REPLY-33: a pull request host Hawkeye does not read owes nothing', t => {
+  const store = fixture(t)();
+  const record = toSendBackOn(store, 'unwatched', 'https://gitlab.example.com/o/r/-/merge_requests/1');
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_9')] });
+  assert.deepEqual(owedOf(store, 'unwatched'), []);
+});
+
+for (const [name, extra] of [['outdated by the fix', { earlier: 1 }], ['still on the current lines', { earlier: 0 }], ['resolved without a reply', {}]]) {
+  test('REPLY-33: pr-ready is refused while a sent-back thread ' + name + ' has no reply', t => {
+    const store = fixture(t)();
+    const record = rebuiltWith(store, 'blocked', [sentBack('PRRT_a')]);
+    record('pr-observed', passedReview(extra));
+    assert.throws(() => readyNow(record), refusedNaming('src/export.mjs:7', 'reviewer-a', 'PRRT_a'));
+    assert.equal(store.handover('blocked').story.phase, 'ci');
+    record('pr-observed', passedReview({ ...extra, answered: ['PRRT_a'] }));
+    readyNow(record);
+    assert.equal(store.handover('blocked').story.phase, 'merge');
+    assert.deepEqual(owedOf(store, 'blocked'), []);
+  });
+}
+
+test('REPLY-33: with several sent-back threads the refusal names each one still without a reply', t => {
+  const store = fixture(t)();
+  const record = rebuiltWith(store, 'several', [sentBack('PRRT_a'), sentBack('PRRT_b', 'docs/guide.md', 3, { author: 'reviewer-b' }),
+    sentBack('PRRT_c', 'src/c.mjs', 9, { author: 'reviewer-c' })]);
+  record('pr-observed', passedReview({ answered: ['PRRT_b'] }));
+  assert.throws(() => readyNow(record), error => refusedNaming('src/export.mjs:7', 'reviewer-a', 'PRRT_a', 'src/c.mjs:9', 'reviewer-c', 'PRRT_c')(error) &&
+    !error.message.includes('PRRT_b') && !error.message.includes('docs/guide.md'));
+  assert.deepEqual(owedOf(store, 'several'), ['PRRT_a', 'PRRT_c']);
+});
+
+test('REPLY-33: a thread sent back a second time owes a new reply', t => {
+  const store = fixture(t)();
+  const record = rebuiltWith(store, 'twice', [sentBack('PRRT_a')]);
+  record('pr-observed', passedReview({ answered: ['PRRT_a'] }));
+  assert.deepEqual(owedOf(store, 'twice'), []);
+  record('pr-observed', passedReview({ lastActivityAt: '2026-01-02T00:00:00.000Z' }));
+  record('pr-review-start', { detail: 'The reviewer came back.' });
+  record('return-to-build', { detail: 'Fix again.', threads: [sentBack('PRRT_a')] });
+  assert.deepEqual(store.handover('twice').story.prOwed.map(({ thread, since }) => [thread, since]), [['PRRT_a', '2026-01-02T00:00:00.000Z']]);
+  backInCi(record);
+  record('pr-observed', passedReview({ lastActivityAt: '2026-01-03T00:00:00.000Z' }));
+  assert.throws(() => readyNow(record), refusedNaming('PRRT_a'));
+});
+
+test('REPLY-33: sending an owed thread back again replaces its entry', t => {
+  const store = fixture(t)();
+  const record = rebuiltWith(store, 'again', [sentBack('PRRT_a')]);
+  record('pr-observed', passedReview({ lastActivityAt: '2026-01-02T00:00:00.000Z' }));
+  record('pr-review-start', { detail: 'Still open.' });
+  record('return-to-build', { detail: 'Fix again.', threads: [sentBack('PRRT_a', 'src/export.mjs', 11)] });
+  assert.deepEqual(store.handover('again').story.prOwed, [{ thread: 'PRRT_a', author: 'reviewer-a', path: 'src/export.mjs', line: 11, since: '2026-01-02T00:00:00.000Z' }]);
+});
+
+test('REPLY-33: the send-back time is read before a conflicting observation is dropped', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'conflict');
+  record('pr-observed', observedStatus('passed', { merge: 'conflicting', review: review([], { lastActivityAt: '2026-01-05T00:00:00.000Z' }) }));
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_a')] });
+  assert.equal(store.handover('conflict').story.prOwed[0].since, '2026-01-05T00:00:00.000Z');
+});
+
+test('REPLY-33: owed replies survive returns to testing, a replan and a PR review handoff', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'kept');
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_a')] });
+  record('return-to-testing', { detail: 'A test is invalid.' });
+  assert.deepEqual(owedOf(store, 'kept'), ['PRRT_a']);
+  record('replan', { detail: 'A decision is open.' });
+  assert.deepEqual(owedOf(store, 'kept'), ['PRRT_a']);
+  const other = rebuiltWith(store, 'handed', [sentBack('PRRT_b')]);
+  other('pr-review-start', { detail: 'One comment.' });
+  other('handoff', { detail: 'Answered.' });
+  assert.deepEqual(owedOf(store, 'handed'), ['PRRT_b']);
+});
+
+test('REPLY-33: an observation reporting an owed reply is recorded even when it repeats the last one', t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'repeat');
+  const seen = passedReview({ answered: ['PRRT_a'] });
+  record('pr-observed', seen);
+  record('pr-review-start', { detail: 'One thread.' });
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_a')] });
+  backInCi(record);
+  assert.deepEqual(owedOf(store, 'repeat'), ['PRRT_a']);
+  record('pr-observed', seen);
+  assert.deepEqual(owedOf(store, 'repeat'), []);
+});
+
+test('REPLY-33: Hawkeye is told which threads are owed and its answer clears them', async t => {
+  const store = fixture(t)();
+  rebuiltWith(store, 'polled', [sentBack('PRRT_a')]);
+  const told = [];
+  await watchOnce(store, {
+    readPr: async (url, signal, posted, options) => {
+      told.push(options?.owed?.map(item => [item.thread, item.since]));
+      return passedReview({ answered: ['PRRT_a'] }).observation;
+    },
+    warn: message => assert.fail(message),
+  });
+  assert.deepEqual(told, [[['PRRT_a', SENT_AT]]]);
+  assert.deepEqual(owedOf(store, 'polled'), []);
+});
+
+const polled = async store => {
+  const told = [];
+  await watchOnce(store, {
+    readPr: async (url, signal, posted, options) => {
+      told.push({ posted, owed: options.owed });
+      return passedReview().observation;
+    },
+    warn: message => assert.fail(message),
+  });
+  return told;
+};
+
+test('REPLY-33: Hawkeye is handed empty lists before anything is posted or owed', async t => {
+  const store = fixture(t)();
+  toCi(store, 'fresh-lists');
+  assert.deepEqual(await polled(store), [{ posted: [], owed: [] }]);
+});
+
+test('REPLY-33: Hawkeye no longer reads a pull request it saw merged', async t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'merged-skip');
+  record('pr-review-start', { detail: 'One comment.' });
+  record('pr-observed', observedStatus('merged'));
+  assert.equal(store.watchTargets().length, 1, 'the story is still watched');
+  assert.deepEqual(await polled(store), []);
+});
+
+test('REPLY-33: a merged or closed observation with blocking feedback keeps the phase, and a repeat records nothing', t => {
+  for (const status of ['merged', 'closed']) {
+    const store = fixture(t)();
+    const id = 'blocked-' + status;
+    const record = toCi(store, id);
+    record('pr-observed', passedReview());
+    readyNow(record);
+    const blocking = observedStatus(status, { review: review([], { changesRequested: ['reviewer-a'] }) });
+    record('pr-observed', blocking);
+    assert.equal(store.handover(id).story.phase, 'merge', status);
+    const before = store.handover(id).story.revision;
+    record('pr-observed', blocking);
+    assert.equal(store.handover(id).story.revision, before, status);
+  }
+});
+
+test('REPLY-33: a reported list of answered threads is checked before it is stored', t => {
+  const store = fixture(t)();
+  const record = toCi(store, 'answered-shape');
+  const ids = count => Array.from({ length: count }, (_, n) => 'PRRT_' + n);
+  for (const answered of ['PRRT_1', { length: 0 }, ['PRRT_1', 7], [7], ['x'.repeat(201)], ids(1001)]) {
+    assert.throws(() => record('pr-observed', passedReview({ answered })), badInput, JSON.stringify(answered).slice(0, 60));
+  }
+  record('pr-observed', passedReview({ answered: ids(1000) }));
+});
+
+test('REPLY-33: a return from PR review without its finding names the missing field', t => {
+  const store = fixture(t)();
+  const record = toSendBack(store, 'no-finding');
+  assert.throws(() => record('return-to-build', { threads: BACK }), { message: 'review finding is required and must fit within 4000 characters.' });
+});
+
+test('REPLY-33: the unresolved refusal counts the threads', t => {
+  for (const [unresolved, message] of [[1, '1 unresolved review thread remains on the observed head.'], [2, '2 unresolved review threads remain on the observed head.']]) {
+    const store = fixture(t)();
+    const record = toCi(store, 'unresolved-' + unresolved);
+    record('pr-observed', passedReview({ unresolved }));
+    assert.throws(() => readyNow(record), { message });
+  }
+});
+
+test('REPLY-33: the missing reply refusal lists each thread with its place, author and id', t => {
+  const store = fixture(t)();
+  const url = 'https://dev.azure.com/org/Proj/_git/repo/pullrequest/12';
+  const record = toSendBackOn(store, 'listed', url);
+  const { line, ...noLine } = sentBack('2', 'src/b.mjs', 1, { author: 'reviewer-b' });
+  record('return-to-build', { detail: 'Fix.', threads: [sentBack('1'), noLine,
+    { author: 'reviewer-c', comment: 'A conversation comment.', outcome: 'to-build', thread: '3' }] });
+  record('handoff', { detail: 'Verified green.', command: 'npm test' });
+  record('handoff', { detail: 'Gates pass.', command: 'node --test' });
+  record('handoff', { detail: 'No survivors.', command: 'npx stryker run' });
+  record('handoff', { detail: 'Reviewed.' });
+  record('pr-opened', { url });
+  record('pr-observed', { url, observation: passedReview().observation });
+  assert.throws(() => readyNow(record), { message: 'A missing reply blocks readiness. Sent back for a fix and not answered: ' +
+    'src/export.mjs:7 by reviewer-a (1), src/b.mjs by reviewer-b (2), conversation by reviewer-c (3).' });
 });

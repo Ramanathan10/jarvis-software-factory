@@ -186,7 +186,8 @@ test('Hawkeye reports no merge answer for a merged or closed PR', () => {
 
 test('the merge answer does not change the check status, failures or head Hawkeye reports', () => {
   const summary = watcher.summarizePr({ state: 'OPEN', headRefOid: HEAD.toUpperCase(), statusCheckRollup: green, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
-  assert.deepEqual(summary, { head: HEAD, status: 'passed', failedCount: 0, failures: [], merge: 'conflicting' });
+  const { moreChecks, ...rest } = summary;
+  assert.deepEqual(rest, { head: HEAD, status: 'passed', failedCount: 0, failures: [], checks: [{ name: 'Tests', result: 'passed' }], merge: 'conflicting' });
 });
 
 test('the production gh pr view asks for mergeable and mergeStateStatus', () => {
@@ -308,3 +309,165 @@ for (const [field, flag, last, read] of [
     assert.equal(review[flag === 'moreThreads' ? 'moreOpinions' : 'moreThreads'], false);
   });
 }
+
+const SINCE = at(20);
+const viewer = (id, minutes) => ({ ...comment(id, user('publisher'), minutes), viewerDidAuthor: true });
+const other = (id, minutes) => ({ ...comment(id, user('reviewer'), minutes), viewerDidAuthor: false });
+const owed = (id, since = SINCE) => ({ thread: id, author: 'reviewer', path: 'src/widget.mjs', line: 12, since });
+const answered = (threads, entries, options = {}, more = false) =>
+  summarize(pullRequest({ threads, more }), { owed: entries, ...options }).answered ?? [];
+
+for (const [name, state] of [['outdated', { outdated: true }], ['current', {}], ['resolved', { resolved: true }]]) {
+  test('REPLY-33: a posted reply newer than the send-back answers an owed ' + name + ' thread', () => {
+    const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 30)], state)];
+    assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), ['PRRT_a']);
+  });
+}
+
+test('REPLY-33: a posted reply from before the send-back does not answer the thread', () => {
+  const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])];
+  assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), []);
+  assert.deepEqual(answered(threads, [owed('PRRT_a', at(15))], { posted: ['C2'] }), []);
+});
+
+test('REPLY-33: with no send-back time any posted reply counts', () => {
+  const threads = [thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])];
+  assert.deepEqual(answered(threads, [{ thread: 'PRRT_a' }], { posted: ['C2'] }), ['PRRT_a']);
+});
+
+test('REPLY-33: several owed threads are answered one by one', () => {
+  const threads = [
+    thread('PRRT_a', [other('A1', 10), viewer('A2', 30)], { outdated: true }),
+    thread('PRRT_b', [other('B1', 10)], { outdated: true }),
+    thread('PRRT_c', [other('C1', 10), other('C2', 30)]),
+    thread('PRRT_d', [other('D1', 10), viewer('D2', 30)]),
+  ];
+  assert.deepEqual(answered(threads, ['PRRT_a', 'PRRT_b', 'PRRT_c', 'PRRT_d'].map(id => owed(id)), { posted: ['A2', 'D2'] }), ['PRRT_a', 'PRRT_d']);
+});
+
+test('REPLY-33: the owner answering on the pull request settles a thread someone else opened, and not one the owner opened', () => {
+  assert.deepEqual(answered([thread('PRRT_a', [other('C1', 10), viewer('C2', 30)])], [owed('PRRT_a')]), ['PRRT_a']);
+  assert.deepEqual(answered([thread('PRRT_a', [other('C1', 10), viewer('C2', 15)])], [owed('PRRT_a')]), []);
+  assert.deepEqual(answered([thread('PRRT_a', [viewer('C1', 10), viewer('C2', 30)])], [owed('PRRT_a')]), []);
+});
+
+test('REPLY-33: a deleted thread owes nothing, but only once every page of threads was read', () => {
+  assert.deepEqual(answered([], [owed('PRRT_gone')]), ['PRRT_gone']);
+  assert.deepEqual(answered([], [owed('PRRT_gone')], {}, true), []);
+});
+
+test('REPLY-33: a GitHub read asks who wrote each comment and reports the owed threads answered', async () => {
+  const data = pullRequest({ threads: [thread('PRRT_a', [other('C1', 10), viewer('C2', 30)], { outdated: true })] });
+  const queries = [];
+  const run = async (file, args) => {
+    if (args[0] === 'pr') return { stdout: JSON.stringify({ url: PR, state: 'OPEN', headRefOid: HEAD, statusCheckRollup: [] }) };
+    queries.push(args.find(arg => arg.startsWith('query=')));
+    return { stdout: JSON.stringify({ data: { repository: { pullRequest: { headRefOid: HEAD, ...data } } } }) };
+  };
+  const { review } = await watcher.readGitHubPr(PR, undefined, [], { run, owed: [owed('PRRT_a')] });
+  assert.deepEqual(review.answered, ['PRRT_a']);
+  assert.match(queries[0], /viewerDidAuthor/);
+});
+
+test('REPLY-33: a review read with nothing owed reports nothing answered', () => {
+  const read = watcher.summarizeReview(pullRequest({ threads: [] }), { head: HEAD });
+  assert.equal('answered' in read, false);
+});
+
+test('REPLY-33: a resolved or outdated thread without its comments is reported as incomplete thread comments', () => {
+  for (const state of [{ resolved: true }, { outdated: true }]) {
+    const { comments, ...unread } = thread('PRRT_a', [], state);
+    assert.throws(() => summarize(pullRequest({ threads: [unread] })), { message: 'GitHub returned incomplete thread comments.' }, JSON.stringify(state));
+  }
+});
+
+test('REPLY-33: a thread list without page information is read as complete', () => {
+  const data = pullRequest();
+  delete data.reviewThreads.pageInfo;
+  assert.deepEqual(summarize(data, { owed: [owed('PRRT_gone')] }).answered, ['PRRT_gone']);
+});
+
+const stamped = (entry, createdAt) => ({ ...entry, createdAt });
+
+test('REPLY-33: a reply is newer than the send-back by its time, not by how the time is written', () => {
+  for (const [since, replied, expected] of [
+    ['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z', ['PRRT_a']],
+    ['2027-01-01T12:00:00.500Z', '2027-01-01T12:00:00Z', []],
+    ['2027-01-01T12:00:00Z', '2027-01-01T13:00:00+02:00', []],
+  ]) {
+    const threads = [thread('PRRT_a', [other('C1', 10), stamped(viewer('C2', 30), replied)])];
+    assert.deepEqual(answered(threads, [owed('PRRT_a', since)], { posted: ['C2'] }), expected, replied + ' after ' + since);
+  }
+});
+
+test('REPLY-33: with a send-back time a GitHub reply without a readable date does not count', () => {
+  for (const replied of [undefined, null, '', 'soon']) {
+    const threads = [thread('PRRT_a', [other('C1', 10), stamped(viewer('C2', 30), replied)])];
+    assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), [], String(replied));
+    assert.deepEqual(answered(threads, [{ thread: 'PRRT_a' }], { posted: ['C2'] }), ['PRRT_a'], 'no send-back time: ' + replied);
+  }
+});
+
+test('REPLY-33: the last GitHub activity is the latest time, kept as the host wrote it', () => {
+  for (const [times, latest] of [
+    [['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z'], '2027-01-01T12:00:00.123Z'],
+    [['2027-01-01T13:30:00+01:00', '2027-01-01T12:45:00Z'], '2027-01-01T12:45:00Z'],
+    [['2027-01-01T12:00:00Z', 'soon'], '2027-01-01T12:00:00Z'],
+  ]) {
+    const comments = times.map((time, index) => stamped(comment('IC_' + index, user('reviewer'), 1), time));
+    assert.equal(summarize(pullRequest({ comments })).lastActivityAt, latest, times.join(' then '));
+  }
+});
+
+const run = (name, conclusion, status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion });
+const checksOf = statusCheckRollup => watcher.summarizePr({ state: 'OPEN', headRefOid: HEAD, statusCheckRollup });
+
+test('Hawkeye records every GitHub check by name with its result, failed first', () => {
+  const rollup = [run('Tests (windows)', 'SUCCESS'), run('Tests (linux)', 'SUCCESS'), run('Docs', 'SKIPPED'), run('Deploy', null, 'IN_PROGRESS'),
+    { context: 'license/cla', state: 'SUCCESS' }, run('Lint', 'FAILURE')];
+  const found = checksOf(rollup).checks;
+  assert.deepEqual(found?.[0], { name: 'Lint', result: 'failed' });
+  assert.deepEqual(Object.fromEntries(found.map(check => [check.name, check.result])),
+    { Lint: 'failed', 'Tests (windows)': 'passed', 'Tests (linux)': 'passed', Docs: 'skipped', Deploy: 'running', 'license/cla': 'passed' });
+  assert.deepEqual(found.filter(check => check.result === 'passed').map(check => check.name), ['license/cla', 'Tests (linux)', 'Tests (windows)'].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(checksOf([...rollup].reverse()).checks, found);
+});
+
+test('a long check list keeps 30 checks, never dropping a failure, and counts the rest', () => {
+  const rollup = [...Array.from({ length: 35 }, (_, n) => run('a' + String(n).padStart(2, '0'), 'SUCCESS')), run('z failed', 'FAILURE'), run('n'.repeat(160), 'FAILURE')];
+  const summary = checksOf(rollup);
+  assert.equal(summary.checks?.length, 30);
+  assert.equal(summary.moreChecks, 7);
+  assert.deepEqual(summary.checks.slice(0, 2).map(check => check.result), ['failed', 'failed']);
+  assert.ok(summary.checks.every(check => check.name.length <= 100));
+  assert.equal(summary.failedCount, 2);
+});
+
+test('skipped checks sort last, and a full list of 30 counts no extra checks', () => {
+  const summary = checksOf([run('a skipped', 'SKIPPED'), run('b running', null, 'IN_PROGRESS'), run('c passed', 'SUCCESS'), run('d failed', 'FAILURE')]);
+  assert.deepEqual(summary.checks.map(check => check.result), ['failed', 'passed', 'running', 'skipped']);
+  const full = checksOf(Array.from({ length: 30 }, (_, n) => run('check ' + n, 'SUCCESS')));
+  assert.equal(full.checks.length, 30);
+  assert.ok(!('moreChecks' in full));
+});
+
+test('a check with no name is not listed, and names are trimmed', () => {
+  assert.ok(!('checks' in checksOf([])));
+  const nameless = checksOf([null, run(undefined, 'FAILURE'), run('   ', 'FAILURE')]);
+  assert.ok(!('checks' in nameless));
+  assert.deepEqual(nameless.failures, []);
+  assert.equal(nameless.failedCount, 2);
+  assert.deepEqual(checksOf([run('  Lint  ', 'FAILURE')]).checks, [{ name: 'Lint', result: 'failed' }]);
+});
+
+test('the failure list holds the first ten failed names in order, each at most 160 characters', () => {
+  const names = Array.from({ length: 12 }, (_, n) => 'failed ' + String(n).padStart(2, '0'));
+  assert.deepEqual(checksOf([...names].reverse().map(name => run(name, 'FAILURE'))).failures, names.slice(0, 10));
+  assert.deepEqual(checksOf([run('n'.repeat(200), 'FAILURE')]).failures, ['n'.repeat(160)]);
+});
+
+test('Azure DevOps lists its failed policy types in name order', () => {
+  const policy = type => ({ status: 'rejected', configuration: { type: { displayName: type } } });
+  const data = { status: 'active', lastMergeSourceCommit: { commitId: HEAD } };
+  assert.deepEqual(watcher.summarizeAzureChecks(data, [policy('Status'), policy('Build')]).failures, ['Build', 'Status']);
+});

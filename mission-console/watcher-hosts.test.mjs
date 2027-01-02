@@ -76,7 +76,8 @@ const rebaseRead = async flags => {
     const { canBeRebased, ...repository } = flags;
     return { stdout: JSON.stringify({ data: { repository: { ...repository, pullRequest: { ...pullRequest(), canBeRebased } } } }) };
   };
-  const { review, ...found } = await reader('readGitHubPr')(url, undefined, [], { run });
+  const { review, checks = [], moreChecks = 0, ...found } = await reader('readGitHubPr')(url, undefined, [], { run });
+  assert.deepEqual([checks, moreChecks], [[], 0]);
   return { found, calls };
 };
 const stuck = { canBeRebased: false, mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: true };
@@ -676,4 +677,179 @@ test('a blocking policy that fails beside an optional one that passes still fail
   ] }));
   assert.equal(observation.status, 'failed');
   assert.deepEqual(observation.failures, ['Status']);
+});
+
+const owedThread = id => ({ thread: id, author: 'dev@example.com', path: '/src/a.mjs', line: 1, since: at(20) });
+const replyAt = (id, who, minutes) => note(id, author(who), 'Reply', { publishedDate: at(minutes), lastUpdatedDate: at(minutes) });
+const fileThread = (id, comments, status = 'active') => discussion(id, status, comments, onFile('/src/a.mjs', 1));
+
+async function owedRead({ threads, owed, posted = [], account = { user: { name: 'Owner@Example.com' } } }) {
+  const stub = azStub({ threads });
+  const run = async (file, args) => {
+    if (args[0] !== 'account') return stub.run(file, args);
+    stub.calls.push([file, args]);
+    if (account instanceof Error) throw account;
+    return { stdout: JSON.stringify(account) };
+  };
+  const { review } = await reader('readAzurePr')(ORG_URL, undefined, posted, { run, owed });
+  return { answered: review.answered ?? [], accounts: stub.calls.filter(([, args]) => args[0] === 'account').length };
+}
+
+test('REPLY-33: on Azure DevOps a posted reply after the send-back answers an owed thread, whatever its status', async () => {
+  const threads = [
+    fileThread(1, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'owner@example.com', 30)], 'fixed'),
+    fileThread(2, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'owner@example.com', 15)]),
+    fileThread(3, [replyAt(1, 'dev@example.com', 10)]),
+  ];
+  const { answered } = await owedRead({ threads, owed: ['1', '2', '3'].map(owedThread), posted: ['1/2', '2/2'], account: new Error('not signed in') });
+  assert.deepEqual(answered, ['1']);
+});
+
+test('REPLY-33: on Azure DevOps the owner, matched ignoring case, settles a thread someone else opened', async () => {
+  const threads = [
+    fileThread(1, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'owner@example.com', 30)]),
+    fileThread(2, [replyAt(1, 'owner@example.com', 10), replyAt(2, 'owner@example.com', 30)]),
+    fileThread(3, [replyAt(1, 'dev@example.com', 10), replyAt(2, 'dev@example.com', 30)]),
+  ];
+  const owed = ['1', '2', '3'].map(owedThread);
+  assert.deepEqual((await owedRead({ threads, owed })).answered, ['1']);
+  assert.deepEqual((await owedRead({ threads, owed, account: new Error('not signed in') })).answered, []);
+});
+
+test('REPLY-33: on Azure DevOps a deleted thread owes nothing, and the account is read only when something is owed', async () => {
+  assert.deepEqual((await owedRead({ threads: [], owed: [owedThread('9')] })).answered, ['9']);
+  assert.equal((await owedRead({ threads: [], owed: [] })).accounts, 0);
+});
+
+test('REPLY-33: an Azure DevOps review read with nothing owed reports nothing answered', () => {
+  const read = reader('summarizeAzureReview')(shown(), [], { canonical: ORG_URL });
+  assert.equal('answered' in read, false);
+});
+
+test('REPLY-33: on Azure DevOps a thread marked deleted owes nothing', async () => {
+  const threads = [{ ...fileThread(1, [replyAt(1, 'dev@example.com', 10)]), isDeleted: true }, { ...fileThread(2, [replyAt(1, 'dev@example.com', 10)]), isDeleted: false }];
+  assert.deepEqual((await owedRead({ threads, owed: ['1', '2'].map(owedThread) })).answered, ['1']);
+});
+
+test('REPLY-33: on Azure DevOps a comment without an author and an empty thread entry do not answer or break the read', async () => {
+  const threads = [null, fileThread(1, [replyAt(1, 'dev@example.com', 10), { ...replyAt(2, 'owner@example.com', 30), author: undefined }])];
+  assert.deepEqual((await owedRead({ threads, owed: [owedThread('1')] })).answered, []);
+});
+
+test('REPLY-33: the Azure DevOps owner is read with az account show', async () => {
+  const stub = azStub({ threads: [] });
+  const asked = [];
+  const run = async (file, args) => {
+    if (args[0] !== 'account') return stub.run(file, args);
+    asked.push([file, args]);
+    return { stdout: JSON.stringify({ user: { name: 'owner@example.com' } }) };
+  };
+  await reader('readAzurePr')(ORG_URL, undefined, [], { run, owed: [owedThread('9')] });
+  assert.deepEqual(asked, [['az', ['account', 'show', '-o', 'json']]]);
+});
+
+test('REPLY-33: a poll hands the reader the replies the story owes, so a reply it finds clears the debt', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'owed-poll-'));
+  const store = openStore(join(directory, 'stories.db'));
+  t.after(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const record = toCi(store, 'owedpoll', ORG_URL);
+  const asked = replyAt(1, 'dev@example.com', 10);
+  let comments = [asked];
+  const readPr = (url, signal, posted, options) => {
+    const stub = azStub({ threads: [fileThread(5, comments)] });
+    const run = async (file, args) => args[0] === 'account' ? { stdout: JSON.stringify({ user: { name: 'owner@example.com' } }) } : stub.run(file, args);
+    return reader('readAzurePr')(url, signal, posted, { ...options, run });
+  };
+  const poll = () => watcher.watchOnce(store, { readPr, warn: message => assert.fail(message) });
+  const owedNow = () => (store.handover('owedpoll').story.prOwed ?? []).map(item => item.thread);
+  await poll();
+  record('pr-review-start', { detail: 'One thread.' });
+  record('return-to-build', { detail: 'Rename it.', threads: [{ author: 'dev@example.com', path: '/src/a.mjs', line: 1, comment: 'Reply', outcome: 'to-build', thread: '5' }] });
+  for (const detail of ['Green.', 'Gates.', 'Mutation.']) record('handoff', { detail, command: 'node --test' });
+  record('handoff', { detail: 'Reviewed.' });
+  record('pr-opened', { url: ORG_URL });
+  await poll();
+  assert.deepEqual(owedNow(), ['5']);
+  comments = [asked, replyAt(2, 'owner@example.com', 30)];
+  await poll();
+  assert.deepEqual(owedNow(), []);
+});
+
+test('a pull request observed as merged is not read again, while one with any other status is', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'merged-skip-'));
+  const store = openStore(join(directory, 'stories.db'));
+  t.after(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  toCi(store, 'mergedskip', ORG_URL);
+  let status = 'passed';
+  let reads = 0;
+  const readPr = async () => {
+    reads += 1;
+    return { head: HEAD, status, failedCount: 0, failures: [] };
+  };
+  const poll = () => watcher.watchOnce(store, { readPr, warn: message => assert.fail(message) });
+  await poll();
+  status = 'merged';
+  await poll();
+  assert.equal(reads, 2);
+  assert.equal(store.handover('mergedskip').story.prObservation.status, 'merged');
+  await poll();
+  assert.equal(reads, 2);
+});
+
+const dated = (id, who, publishedDate) => note(id, author(who), 'Reply', { publishedDate, lastUpdatedDate: publishedDate });
+
+test('REPLY-33: on Azure DevOps a reply is newer than the send-back by its time, not by how the time is written', async () => {
+  for (const [since, replied, expected] of [
+    ['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z', ['1']],
+    ['2027-01-01T12:00:00.500Z', '2027-01-01T12:00:00Z', []],
+    ['2027-01-01T12:00:00Z', '2027-01-01T13:00:00+02:00', []],
+  ]) {
+    const threads = [fileThread(1, [replyAt(1, 'dev@example.com', 10), dated(2, 'owner@example.com', replied)])];
+    const { answered } = await owedRead({ threads, owed: [{ ...owedThread('1'), since }], posted: ['1/2'] });
+    assert.deepEqual(answered, expected, replied + ' after ' + since);
+  }
+});
+
+test('REPLY-33: with a send-back time an Azure DevOps reply without a readable date does not count', async () => {
+  for (const replied of [undefined, null, '', 'soon']) {
+    const threads = [fileThread(1, [replyAt(1, 'dev@example.com', 10), dated(2, 'owner@example.com', replied)])];
+    assert.deepEqual((await owedRead({ threads, owed: [owedThread('1')], posted: ['1/2'] })).answered, [], String(replied));
+    const { since, ...untimed } = owedThread('1');
+    assert.deepEqual((await owedRead({ threads, owed: [untimed], posted: ['1/2'] })).answered, ['1'], 'no send-back time: ' + replied);
+  }
+});
+
+test('REPLY-33: the last Azure DevOps activity is the latest time, kept as the host wrote it', () => {
+  for (const [times, latest] of [
+    [['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z'], '2027-01-01T12:00:00.123Z'],
+    [['2027-01-01T13:30:00+01:00', '2027-01-01T12:45:00Z'], '2027-01-01T12:45:00Z'],
+    [['2027-01-01T12:00:00Z', 'soon'], '2027-01-01T12:00:00Z'],
+  ]) {
+    const threads = [fileThread(1, times.map((time, index) => dated(index + 1, 'dev@example.com', time)))];
+    assert.equal(reader('summarizeAzureReview')(shown(), threads, { canonical: ORG_URL }).lastActivityAt, latest, times.join(' then '));
+  }
+});
+
+test('an Azure DevOps read lists each enabled Build and Status policy by its own name, optional ones included', async () => {
+  const build = (status, configuration, context) => ({ status, configuration: { type: { displayName: 'Build' }, ...configuration }, ...(context ? { context } : {}) });
+  const observation = await readAzure(azStub({ policies: [
+    build('approved', { isBlocking: true, settings: { displayName: 'Unit tests' } }),
+    build('approved', { isBlocking: false }, { buildDefinitionName: 'Nightly build' }),
+    { status: 'running', configuration: { type: { displayName: 'Status' }, isBlocking: true, settings: { statusName: 'security/scan' } } },
+    build('rejected', { isBlocking: false, settings: { displayName: 'Style' } }),
+    { status: 'notApplicable', configuration: { type: { displayName: 'Status' }, isBlocking: true } },
+    build('broken', { isEnabled: false, settings: { displayName: 'Switched off' } }),
+    policy('Minimum number of reviewers', 'approved'),
+  ] }));
+  assert.equal(observation.status, 'running');
+  assert.deepEqual(observation.failures, []);
+  assert.deepEqual(observation.checks?.[0], { name: 'Style', result: 'failed' });
+  assert.deepEqual(Object.fromEntries(observation.checks.map(check => [check.name, check.result])),
+    { Style: 'failed', 'Unit tests': 'passed', 'Nightly build': 'passed', 'security/scan': 'running', Status: 'skipped' });
 });

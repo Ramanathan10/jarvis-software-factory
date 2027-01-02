@@ -104,7 +104,10 @@
           "record": {
             "type": "plan",
             "comparison": true,
-            "detail": "# Export notes to PDF\n\n## Problem\n\nPeople can read a note in the app but cannot hand it to someone else. They screenshot it or paste it elsewhere, and a long note loses its layout.\n\n## Settled decisions\n\n1. Attachments: {{answer:attachments}}.\n2. File name: {{answer:file-name}}.\n3. The export runs on the device. No server and no account.\n4. One note per export. A whole notebook is a later story.\n\n## Design\n\n- **Menu item.** \"Export to PDF\" in the note menu, below \"Duplicate\", opens the system save dialog.\n- **PDF writer.** A small export module turns the note into pages with the existing print styles.\n- **Page breaks.** The writer measures each line and starts a new page before a line that would cross the page edge.\n- **File name.** Built from the file name decision above; characters a file system rejects become a dash.\n- **Attachments.** Handled as the attachments decision above says.\n\n## Acceptance criteria\n\n1. The note menu offers \"Export to PDF\" for the open note.\n2. The saved file is named as decided above.\n3. The PDF holds the note's text, headings and images in reading order.\n4. A long note breaks between lines, never through one.\n5. Attachments appear as decided above.\n\n## Test level\n\nComponent tests for the menu item, the file name and the attachments list. The local final check is the export end-to-end run, `npm run test:export`, run once in publishing.\n\n## Run decisions\n\n- Before and after of the note menu, shown for your approval before the pull request opens.\n- Mutation testing on the export module."
+            "detail": "# Export notes to PDF\n\n## Problem\n\nPeople can read a note in the app but cannot hand it to someone else. They screenshot it or paste it elsewhere, and a long note loses its layout.\n\n## Settled decisions\n\n1. Attachments: {{answer:attachments}}.\n2. File name: {{answer:file-name}}.\n3. The export runs on the device. No server and no account.\n4. One note per export. A whole notebook is a later story.\n\n## Design\n\n- **Menu item.** \"Export to PDF\" in the note menu, below \"Duplicate\", opens the system save dialog.\n- **PDF writer.** A small export module turns the note into pages with the existing print styles.\n- **Page breaks.** The writer measures each line and starts a new page before a line that would cross the page edge.\n- **File name.** Built from the file name decision above; characters a file system rejects become a dash.\n- **Attachments.** Handled as the attachments decision above says.\n\n## Acceptance criteria\n\n1. The note menu offers \"Export to PDF\" for the open note.\n2. The saved file is named as decided above.\n3. The PDF holds the note's text, headings and images in reading order.\n4. A long note breaks between lines, never through one.\n5. Attachments appear as decided above.\n\n## Test level\n\nComponent tests for the menu item, the file name and the attachments list. The local final check is the export end-to-end run, `npm run test:export`, run once in publishing.\n\n## Run decisions\n\n- Before and after of the note menu, shown for your approval before the pull request opens.\n- Mutation testing on the export module.",
+            "notes": [
+              "A whole notebook export is left for a later story."
+            ]
           }
         }
       ]
@@ -191,7 +194,18 @@
         {
           "record": {
             "type": "handoff",
-            "detail": "Tests written for the export menu item."
+            "detail": "Tests written for the export menu item.",
+            "summary": {
+              "new": 4,
+              "updated": 0,
+              "types": {
+                "unit": 3,
+                "integration": 0,
+                "e2e": 1,
+                "docs": 0
+              },
+              "covers": "The menu item, the file name and the attachments list."
+            }
           }
         }
       ]
@@ -215,7 +229,11 @@
           "record": {
             "type": "handoff",
             "detail": "Red: the export menu item does not exist yet.",
-            "command": "npm test"
+            "command": "npm test",
+            "summary": {
+              "asExpected": true,
+              "reason": "The export menu item does not exist yet."
+            }
           }
         }
       ]
@@ -257,7 +275,13 @@
           "record": {
             "type": "handoff",
             "detail": "Green: the export tests pass.",
-            "command": "npm test"
+            "command": "npm test",
+            "summary": {
+              "changed": [
+                "The note menu offers Export to PDF.",
+                "A note saves as a PDF on the device."
+              ]
+            }
           }
         }
       ]
@@ -287,7 +311,19 @@
           "record": {
             "type": "handoff",
             "detail": "Quick gate passed on 3f9c2ab: lint, type check and tests.",
-            "command": "npm run check"
+            "command": "npm run check",
+            "summary": {
+              "checks": [
+                {
+                  "name": "Lint",
+                  "result": "passed"
+                },
+                {
+                  "name": "Type check",
+                  "result": "passed"
+                }
+              ]
+            }
           }
         }
       ]
@@ -317,7 +353,8 @@
           "record": {
             "type": "handoff",
             "detail": "Mutation: no survivors on the changed lines.",
-            "command": "npm run mutate"
+            "command": "npm run mutate",
+            "summary": {}
           }
         }
       ]
@@ -346,7 +383,18 @@
         {
           "record": {
             "type": "return-to-build",
-            "detail": "The page-break criterion has no test: a long line splits across two pages. Add the test and the fix."
+            "detail": "The page-break criterion has no test: a long line splits across two pages. Add the test and the fix.",
+            "summary": {
+              "verdict": "BLOCK"
+            },
+            "findings": [
+              {
+                "kind": "test-gap",
+                "path": "test/export.test.mjs",
+                "severity": "medium",
+                "summary": "No test covers a page break, and a long line splits across two pages."
+              }
+            ]
           }
         }
       ]
@@ -385,7 +433,12 @@
           "record": {
             "type": "handoff",
             "detail": "Green: the page-break test passes.",
-            "command": "npm test"
+            "command": "npm test",
+            "summary": {
+              "changed": [
+                "A long note now breaks between lines, never through one."
+              ]
+            }
           }
         }
       ]
@@ -415,7 +468,19 @@
           "record": {
             "type": "handoff",
             "detail": "Quick gate passed on 7d41e08: lint, type check and tests.",
-            "command": "npm run check"
+            "command": "npm run check",
+            "summary": {
+              "checks": [
+                {
+                  "name": "Lint",
+                  "result": "passed"
+                },
+                {
+                  "name": "Type check",
+                  "result": "passed"
+                }
+              ]
+            }
           }
         }
       ]
@@ -445,7 +510,8 @@
           "record": {
             "type": "handoff",
             "detail": "Mutation: no survivors on the changed lines.",
-            "command": "npm run mutate"
+            "command": "npm run mutate",
+            "summary": {}
           }
         }
       ]
@@ -474,7 +540,10 @@
         {
           "record": {
             "type": "handoff",
-            "detail": "Review passed: the page-break finding is fixed."
+            "detail": "Review passed: the page-break finding is fixed.",
+            "summary": {
+              "verdict": "CLEAN"
+            }
           }
         }
       ]
@@ -548,7 +617,10 @@
         {
           "record": {
             "type": "handoff",
-            "detail": "Comparison accepted."
+            "detail": "Comparison accepted.",
+            "summary": {
+              "differs": "The note menu now offers Export to PDF."
+            }
           }
         }
       ]
@@ -578,7 +650,10 @@
           "record": {
             "type": "pr-opened",
             "detail": "Draft pull request opened; the final gate's pipelines run on it.",
-            "url": "https://lumen-notes.example/pull/12"
+            "url": "https://lumen-notes.example/pull/12",
+            "summary": {
+              "draft": true
+            }
           }
         }
       ]
@@ -651,7 +726,15 @@
         {
           "record": {
             "type": "handoff",
-            "detail": "Lesson: When a plan states a layout rule, its acceptance criteria name the test that proves it. Lesson PR #31 opened against the planning skill."
+            "detail": "Lesson: When a plan states a layout rule, its acceptance criteria name the test that proves it. Lesson PR #31 opened against the planning skill.",
+            "summary": {
+              "lessons": [
+                "A layout rule names the test that proves it."
+              ],
+              "followups": [
+                "Export a whole notebook."
+              ]
+            }
           }
         }
       ]

@@ -28,8 +28,8 @@ test('the console README says a conflict in ci, merge, pr-review and publishing 
   assert.match(row, /review items again in `ci`/);
 });
 
-test('ADR 0070 records that a merge conflict stops the running worker', () => {
-  const name = readdirSync(new URL('../docs/adr/', import.meta.url)).find(file => file.startsWith('0070-'));
-  assert.ok(name, 'docs/adr has no 0070');
+test('ADR 0072 records that a merge conflict stops the running worker', () => {
+  const name = readdirSync(new URL('../docs/adr/', import.meta.url)).find(file => file.startsWith('0072-'));
+  assert.ok(name, 'docs/adr has no 0072');
   assert.match(read('docs/adr/' + name), /A merge conflict stops the running worker/);
 });
