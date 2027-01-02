@@ -2480,7 +2480,6 @@ async function running(t, phase, options) {
   const { port } = await rig.open({ launch: crew.launch });
   const started = requestStart('tl-1', 'You are the watcher for tl-1.', port);
   await until('the worker turn', () => rig.story().worker?.turn);
-  // A slow start leaves publishing and pr-review unstaffed long enough to wake Jarvis with no news, and that open turn holds back the next wake.
   for (const entry of rig.jarvis) entry.end(0);
   await until('no Jarvis turn', () => !rig.story().jarvis?.turn);
   return { rig, write, crew, port, started };
@@ -2497,7 +2496,6 @@ for (const phase of ['ci', 'publishing', 'pr-review']) {
     assert.equal(first.stops[0].worker, undefined, 'released before the stop');
     assert.equal(releases(rig).length, 1);
     assert.equal(releases(rig)[0].detail, 'The pull request conflicts with main, so the Command Center stopped this worker turn.');
-    // After a no-news turn, Jarvis is resumed by message instead of launched.
     const woken = await until('Jarvis to be woken', () => [...rig.jarvis, ...rig.jarvisMessages()][earlier]);
     assert.ok(woken.input.prompt.includes(String(seen.seq)), 'the kickoff carries the conflict');
     write('return-to-build', { detail: 'Merge conflict with main: merge origin/main and resolve the conflict.' });
@@ -2724,7 +2722,6 @@ test('a later observation without a conflict on the same head does not stop the 
   assert.deepEqual(stops, []);
 });
 
-// The store refuses a phase change while a worker is assigned, so only a stand-in snapshot can show merge with a running turn.
 test('a conflict in merge stops the running worker turn', t => {
   const { rig, write } = openedStory(t);
   assignedTurn(rig, write);
