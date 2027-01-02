@@ -186,7 +186,8 @@ test('Hawkeye reports no merge answer for a merged or closed PR', () => {
 
 test('the merge answer does not change the check status, failures or head Hawkeye reports', () => {
   const summary = watcher.summarizePr({ state: 'OPEN', headRefOid: HEAD.toUpperCase(), statusCheckRollup: green, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' });
-  assert.deepEqual(summary, { head: HEAD, status: 'passed', failedCount: 0, failures: [], merge: 'conflicting' });
+  const { moreChecks, ...rest } = summary;
+  assert.deepEqual(rest, { head: HEAD, status: 'passed', failedCount: 0, failures: [], checks: [{ name: 'Tests', result: 'passed' }], merge: 'conflicting' });
 });
 
 test('the production gh pr view asks for mergeable and mergeStateStatus', () => {
@@ -308,3 +309,56 @@ for (const [field, flag, last, read] of [
     assert.equal(review[flag === 'moreThreads' ? 'moreOpinions' : 'moreThreads'], false);
   });
 }
+
+const run = (name, conclusion, status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion });
+const checksOf = statusCheckRollup => watcher.summarizePr({ state: 'OPEN', headRefOid: HEAD, statusCheckRollup });
+
+test('Hawkeye records every GitHub check by name with its result, failed first', () => {
+  const rollup = [run('Tests (windows)', 'SUCCESS'), run('Tests (linux)', 'SUCCESS'), run('Docs', 'SKIPPED'), run('Deploy', null, 'IN_PROGRESS'),
+    { context: 'license/cla', state: 'SUCCESS' }, run('Lint', 'FAILURE')];
+  const found = checksOf(rollup).checks;
+  assert.deepEqual(found?.[0], { name: 'Lint', result: 'failed' });
+  assert.deepEqual(Object.fromEntries(found.map(check => [check.name, check.result])),
+    { Lint: 'failed', 'Tests (windows)': 'passed', 'Tests (linux)': 'passed', Docs: 'skipped', Deploy: 'running', 'license/cla': 'passed' });
+  assert.deepEqual(found.filter(check => check.result === 'passed').map(check => check.name), ['license/cla', 'Tests (linux)', 'Tests (windows)'].sort((a, b) => a.localeCompare(b)));
+  assert.deepEqual(checksOf([...rollup].reverse()).checks, found);
+});
+
+test('a long check list keeps 30 checks, never dropping a failure, and counts the rest', () => {
+  const rollup = [...Array.from({ length: 35 }, (_, n) => run('a' + String(n).padStart(2, '0'), 'SUCCESS')), run('z failed', 'FAILURE'), run('n'.repeat(160), 'FAILURE')];
+  const summary = checksOf(rollup);
+  assert.equal(summary.checks?.length, 30);
+  assert.equal(summary.moreChecks, 7);
+  assert.deepEqual(summary.checks.slice(0, 2).map(check => check.result), ['failed', 'failed']);
+  assert.ok(summary.checks.every(check => check.name.length <= 100));
+  assert.equal(summary.failedCount, 2);
+});
+
+test('skipped checks sort last, and a full list of 30 counts no extra checks', () => {
+  const summary = checksOf([run('a skipped', 'SKIPPED'), run('b running', null, 'IN_PROGRESS'), run('c passed', 'SUCCESS'), run('d failed', 'FAILURE')]);
+  assert.deepEqual(summary.checks.map(check => check.result), ['failed', 'passed', 'running', 'skipped']);
+  const full = checksOf(Array.from({ length: 30 }, (_, n) => run('check ' + n, 'SUCCESS')));
+  assert.equal(full.checks.length, 30);
+  assert.ok(!('moreChecks' in full));
+});
+
+test('a check with no name is not listed, and names are trimmed', () => {
+  assert.ok(!('checks' in checksOf([])));
+  const nameless = checksOf([null, run(undefined, 'FAILURE'), run('   ', 'FAILURE')]);
+  assert.ok(!('checks' in nameless));
+  assert.deepEqual(nameless.failures, []);
+  assert.equal(nameless.failedCount, 2);
+  assert.deepEqual(checksOf([run('  Lint  ', 'FAILURE')]).checks, [{ name: 'Lint', result: 'failed' }]);
+});
+
+test('the failure list holds the first ten failed names in order, each at most 160 characters', () => {
+  const names = Array.from({ length: 12 }, (_, n) => 'failed ' + String(n).padStart(2, '0'));
+  assert.deepEqual(checksOf([...names].reverse().map(name => run(name, 'FAILURE'))).failures, names.slice(0, 10));
+  assert.deepEqual(checksOf([run('n'.repeat(200), 'FAILURE')]).failures, ['n'.repeat(160)]);
+});
+
+test('Azure DevOps lists its failed policy types in name order', () => {
+  const policy = type => ({ status: 'rejected', configuration: { type: { displayName: type } } });
+  const data = { status: 'active', lastMergeSourceCommit: { commitId: HEAD } };
+  assert.deepEqual(watcher.summarizeAzureChecks(data, [policy('Status'), policy('Build')]).failures, ['Build', 'Status']);
+});

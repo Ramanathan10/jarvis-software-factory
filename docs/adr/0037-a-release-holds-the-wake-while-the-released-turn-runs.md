@@ -16,7 +16,7 @@ A worker ends a phase by recording `release-worker`, then its handoff, then endi
 ## Consequences
 - ADR 0024's "does not wait for a released worker's process" now holds only up to the ceiling. ADR 0019's wake rule gains the hold.
 - `delivery-model.mjs` carries the `holdsReleasedWake` flag and the `NoWakeWhileReleasedTurnRuns` invariant; the `release-waits-for-handoff` e2e scenario covers the late handoff.
-- See also ADR 0070: a routine handoff starts the next role instead of waking Jarvis.
+- See also ADR 0071: a routine handoff starts the next role instead of waking Jarvis.
 
 ## Where
 - `command-center/coordinator.mjs`: `released`, `holds`, `routed`, `check`, `waiting`

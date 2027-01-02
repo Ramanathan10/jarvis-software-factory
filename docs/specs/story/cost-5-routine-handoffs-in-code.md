@@ -74,8 +74,8 @@ The approved plan is not pasted in. The worker reads it from the spec or the han
 - `skills/jarvis/BACKGROUND.md`: the opening says the Command Center starts routine roles, and Jarvis is woken for the rest. Step 2 keeps recording a follow-on handoff only when a worker left it out.
 - `skills/jarvis/SKILL.md`: the phase table rows for phases 2, 4, 7 and 8, and steps 4 and 5, say the same. The runbook's event chain and kickoff rules say who is woken when a worker's turn ends.
 - `skills/pull-request/SKILL.md`: the Publishing lines that say Jarvis starts publishing or staffs Rocket.
-- `mission-console/README.md` and `e2e/README.md`: update each statement that Jarvis staffs a routine handoff. The two maintainer skills under `.agents/skills/` that also did were removed on main (#51), so ADR 0070 holds what they said.
-- A new ADR, `docs/adr/0070-the-command-center-handles-routine-handoffs.md`, with its index row.
+- `mission-console/README.md` and `e2e/README.md`: update each statement that Jarvis staffs a routine handoff. The two maintainer skills under `.agents/skills/` that also did were removed on main (#51), so ADR 0071 holds what they said.
+- A new ADR, `docs/adr/0071-the-command-center-handles-routine-handoffs.md`, with its index row.
 
 ## Acceptance criteria
 
