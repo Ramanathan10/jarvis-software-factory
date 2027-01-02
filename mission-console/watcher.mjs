@@ -63,7 +63,8 @@ const nodes = (connection, field) => {
   return connection.nodes.filter(Boolean);
 };
 
-const answeredSince = (comments, since, at, mine) => comments.some((comment, index) => (since === undefined || at(comment) > since) && mine(comment, index));
+const answeredSince = (comments, since, at, mine) => comments.some((comment, index) => (since === undefined || Date.parse(at(comment)) > Date.parse(since)) && mine(comment, index));
+const latest = times => times.filter(time => typeof time === 'string' && !Number.isNaN(Date.parse(time))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
 
 export function summarizeReview(data, { head, posted = [], owed = [] }) {
   if (!data || typeof data !== 'object' || typeof data.createdAt !== 'string') throw new Error('GitHub returned an incomplete review.');
@@ -95,7 +96,7 @@ export function summarizeReview(data, { head, posted = [], owed = [] }) {
   }
   items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const times = [data.createdAt, ...reviews.map(review => review.submittedAt), ...comments.map(comment => comment.createdAt),
-    ...threads.flatMap(thread => nodes(thread.comments, 'thread comments').map(comment => comment.createdAt))].filter(time => typeof time === 'string');
+    ...threads.flatMap(thread => nodes(thread.comments, 'thread comments').map(comment => comment.createdAt))];
   const allThreads = data.reviewThreads.pageInfo?.hasNextPage !== true;
   const answered = owed.filter(({ thread: id, since }) => {
     const thread = threads.find(item => item.id === id);
@@ -115,7 +116,7 @@ export function summarizeReview(data, { head, posted = [], owed = [] }) {
     moreThreads: data.reviewThreads.pageInfo?.hasNextPage === true,
     moreOpinions: data.latestOpinionatedReviews.pageInfo?.hasNextPage === true,
     more: items.length > 1000 || [data.reviews, data.reviewThreads, data.latestOpinionatedReviews, data.comments].some(connection => connection.pageInfo?.hasNextPage === true),
-    lastActivityAt: times.sort().at(-1),
+    lastActivityAt: latest(times),
   };
 }
 
@@ -274,15 +275,14 @@ export function summarizeAzureReview(data, threads, { canonical, posted = [], ow
     });
   }
   items.sort((a, b) => b.at.localeCompare(a.at));
-  const times = [data.creationDate, ...threads.flatMap(thread => spoken(thread).flatMap(comment => [comment.publishedDate, comment.lastUpdatedDate]))]
-    .filter(time => typeof time === 'string');
+  const times = [data.creationDate, ...threads.flatMap(thread => spoken(thread).flatMap(comment => [comment.publishedDate, comment.lastUpdatedDate]))];
   const owner = account?.toLowerCase();
   const byOwner = comment => String(comment.author?.uniqueName ?? '').toLowerCase() === owner;
   const answered = owed.filter(({ thread: id, since }) => {
     const thread = threads.find(item => String(item?.id) === id);
     if (!thread || thread.isDeleted === true) return true;
     const said = spoken(thread);
-    return answeredSince(said, since, comment => String(comment.publishedDate),
+    return answeredSince(said, since, comment => comment.publishedDate,
       comment => ours.has(thread.id + '/' + comment.id) || (byOwner(comment) && !byOwner(said[0])));
   }).map(item => item.thread);
   return {
@@ -294,7 +294,7 @@ export function summarizeAzureReview(data, threads, { canonical, posted = [], ow
     items: items.slice(0, 10).map(({ at, ...item }) => JSON.parse(JSON.stringify(item))),
     keys: items.map(item => item.key).slice(0, 1000),
     moreThreads: false, moreOpinions: false, more: items.length > 1000,
-    lastActivityAt: times.sort().at(-1),
+    lastActivityAt: latest(times),
   };
 }
 

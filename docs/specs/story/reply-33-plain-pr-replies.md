@@ -32,11 +32,11 @@ New `### Replies` section, the one statement of the rule:
 
 Other places point to it:
 
-- Publishing step 5: after the push, read each thread in `story.prOwed`. Skip one the owner has answered or that already has our reply since `since`. In the rest, reply as Replies says, record each id in `posted`, resolve. Then reply to each sent-back `to-build` entry with no `thread`, which `prOwed` does not hold: read the `return-to-build` events that carry `threads` from the console database, read-only, and skip entries already answered.
-- PR review step 2: a sent-back thread still without a reply after its push gets one as Replies says.
+- Publishing step 5: after the push, read each thread in `story.prOwed`. Skip one the owner has answered. Post no second reply where ours is already there since `since`. In the rest, reply as Replies says, record each id in `posted`, resolve. Then reply to each sent-back `to-build` entry with no `thread`, which `prOwed` does not hold: read the `return-to-build` events that carry `threads` from the console database, read-only, and skip entries already answered. A sent-back thread that already has our reply since its send-back, is still unresolved and has no later comment is resolved without replying again, also when it has left `prOwed`.
+- PR review step 2: a sent-back thread still without a reply after its push gets one as Replies says. One that has it, is still unresolved and has no later comment is resolved without replying again.
 - Step 6: replies follow Replies. It keeps the API calls.
 - Step 8: post nothing; leave the threads unresolved; send `threads` with the `to-build` entries first, so the cap of 50 cannot drop one, each review thread carrying `thread` (GitHub's thread node id, `PRRT_...`; Azure DevOps's numeric thread id). A finding with no review thread (GitHub conversation comment, review body, rejecting vote) is a `to-build` entry with `author` and `comment` and no `path` or `thread`. On Azure DevOps every comment is a thread, so its `to-build` entry carries `thread` even with no `path`.
-- The required-pipeline paragraph: when `pr-ready` is refused for a missing reply, post it unless a reply of ours since its `since` is already there, record `posted`, resolve, then stay in the turn until `story.prOwed` is empty and send `pr-ready` again. The wait is at most ten minutes; after that, or when a reply cannot be posted, record a `question` naming each thread still owed and why.
+- The required-pipeline paragraph: when `pr-ready` is refused for a missing reply, post it unless a reply of ours since its `since` is already there, record `posted`, resolve (resolving without replying again where our reply is there, the thread is unresolved and no later comment follows, also for a `pr-ready` refused for an unresolved thread), release for Jarvis when another thread is unresolved, otherwise stay in the turn until `story.prOwed` is empty and no thread is counted unresolved, record `release-worker` and send `pr-ready` again. The wait is at most ten minutes; after that, or when a reply cannot be posted, record a `question` naming each thread still owed and why.
 - Lesson PR paragraph: an answer asking for more than a small fix still becomes a follow-up story internally. The reply says it will be handled separately, linking the tracking issue when one exists.
 
 ### skills/greploop/SKILL.md, skills/jarvis/SKILL.md, RUNBOOK.md
@@ -45,7 +45,7 @@ GrepLoop step 5 and the PR review row point to Replies. The Jarvis skill's Pull 
 
 ### mission-console/store.mjs
 
-- `threads`: optional `thread`, only on `to-build`, required there when the entry has a `path`. It must have the host's thread id shape (`PRRT_...` on GitHub, digits on Azure DevOps), so a comment id, key or URL is refused rather than read as a deleted thread.
+- `threads`: optional `thread`, only on `to-build`, required there when the entry has a `path`. It must have the host's thread id shape (`PRRT_...` on GitHub, digits on Azure DevOps), so a comment id, key or URL is refused rather than read as a deleted thread. A bad or missing `thread` has its own refusal; the `threads` shape refusal keeps its words, so a recorded one still refuses.
 - `return-to-build` from `pr-review`: refused without `threads`. Adds each `thread` to `story.prOwed` with author, path, line and `since` (the observed `lastActivityAt`, read before a conflicting observation is dropped). Records nothing for a PR host Hawkeye does not read. Sending a thread back again replaces its entry.
 - `pr-observed`: removes the ids listed in `review.answered`. Such an observation is always recorded, even if identical to the last.
 - `pr-ready`: refused while `prOwed` is not empty, naming every thread by `path:line`, author and id, whether or not it is outdated.
@@ -53,7 +53,7 @@ GrepLoop step 5 and the PR review row point to Replies. The Jarvis skill's Pull 
 
 ### mission-console/watcher.mjs
 
-The reader gets the owed list beside `posted` and reports `review.answered`: an owed thread with, after `since`, a comment in `posted`, or the owner's comment in a thread someone else opened. A thread deleted from the PR, once every page was read, also counts. GitHub's query adds `viewerDidAuthor`. Azure DevOps reads `az account show` only when something is owed; if that fails, no comment counts as the owner's.
+The reader gets the owed list beside `posted` and reports `review.answered`: an owed thread with, after `since`, a comment in `posted`, or the owner's comment in a thread someone else opened. A thread deleted from the PR, once every page was read, also counts. Times, here and for `lastActivityAt`, are compared as parsed instants; with a known `since`, a missing or invalid date does not count. GitHub's query adds `viewerDidAuthor`. Azure DevOps reads `az account show` only when something is owed; if that fails, no comment counts as the owner's.
 
 ### evals/replay.mjs
 

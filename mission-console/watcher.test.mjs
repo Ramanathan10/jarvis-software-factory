@@ -378,3 +378,35 @@ test('REPLY-33: a thread list without page information is read as complete', () 
   delete data.reviewThreads.pageInfo;
   assert.deepEqual(summarize(data, { owed: [owed('PRRT_gone')] }).answered, ['PRRT_gone']);
 });
+
+const stamped = (entry, createdAt) => ({ ...entry, createdAt });
+
+test('REPLY-33: a reply is newer than the send-back by its time, not by how the time is written', () => {
+  for (const [since, replied, expected] of [
+    ['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z', ['PRRT_a']],
+    ['2027-01-01T12:00:00.500Z', '2027-01-01T12:00:00Z', []],
+    ['2027-01-01T12:00:00Z', '2027-01-01T13:00:00+02:00', []],
+  ]) {
+    const threads = [thread('PRRT_a', [other('C1', 10), stamped(viewer('C2', 30), replied)])];
+    assert.deepEqual(answered(threads, [owed('PRRT_a', since)], { posted: ['C2'] }), expected, replied + ' after ' + since);
+  }
+});
+
+test('REPLY-33: with a send-back time a GitHub reply without a readable date does not count', () => {
+  for (const replied of [undefined, null, '', 'soon']) {
+    const threads = [thread('PRRT_a', [other('C1', 10), stamped(viewer('C2', 30), replied)])];
+    assert.deepEqual(answered(threads, [owed('PRRT_a')], { posted: ['C2'] }), [], String(replied));
+    assert.deepEqual(answered(threads, [{ thread: 'PRRT_a' }], { posted: ['C2'] }), ['PRRT_a'], 'no send-back time: ' + replied);
+  }
+});
+
+test('REPLY-33: the last GitHub activity is the latest time, kept as the host wrote it', () => {
+  for (const [times, latest] of [
+    [['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z'], '2027-01-01T12:00:00.123Z'],
+    [['2027-01-01T13:30:00+01:00', '2027-01-01T12:45:00Z'], '2027-01-01T12:45:00Z'],
+    [['2027-01-01T12:00:00Z', 'soon'], '2027-01-01T12:00:00Z'],
+  ]) {
+    const comments = times.map((time, index) => stamped(comment('IC_' + index, user('reviewer'), 1), time));
+    assert.equal(summarize(pullRequest({ comments })).lastActivityAt, latest, times.join(' then '));
+  }
+});

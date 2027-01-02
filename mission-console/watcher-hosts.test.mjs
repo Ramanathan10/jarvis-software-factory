@@ -800,3 +800,37 @@ test('a pull request observed as merged is not read again, while one with any ot
   await poll();
   assert.equal(reads, 2);
 });
+
+const dated = (id, who, publishedDate) => note(id, author(who), 'Reply', { publishedDate, lastUpdatedDate: publishedDate });
+
+test('REPLY-33: on Azure DevOps a reply is newer than the send-back by its time, not by how the time is written', async () => {
+  for (const [since, replied, expected] of [
+    ['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z', ['1']],
+    ['2027-01-01T12:00:00.500Z', '2027-01-01T12:00:00Z', []],
+    ['2027-01-01T12:00:00Z', '2027-01-01T13:00:00+02:00', []],
+  ]) {
+    const threads = [fileThread(1, [replyAt(1, 'dev@example.com', 10), dated(2, 'owner@example.com', replied)])];
+    const { answered } = await owedRead({ threads, owed: [{ ...owedThread('1'), since }], posted: ['1/2'] });
+    assert.deepEqual(answered, expected, replied + ' after ' + since);
+  }
+});
+
+test('REPLY-33: with a send-back time an Azure DevOps reply without a readable date does not count', async () => {
+  for (const replied of [undefined, null, '', 'soon']) {
+    const threads = [fileThread(1, [replyAt(1, 'dev@example.com', 10), dated(2, 'owner@example.com', replied)])];
+    assert.deepEqual((await owedRead({ threads, owed: [owedThread('1')], posted: ['1/2'] })).answered, [], String(replied));
+    const { since, ...untimed } = owedThread('1');
+    assert.deepEqual((await owedRead({ threads, owed: [untimed], posted: ['1/2'] })).answered, ['1'], 'no send-back time: ' + replied);
+  }
+});
+
+test('REPLY-33: the last Azure DevOps activity is the latest time, kept as the host wrote it', () => {
+  for (const [times, latest] of [
+    [['2027-01-01T12:00:00Z', '2027-01-01T12:00:00.123Z'], '2027-01-01T12:00:00.123Z'],
+    [['2027-01-01T13:30:00+01:00', '2027-01-01T12:45:00Z'], '2027-01-01T12:45:00Z'],
+    [['2027-01-01T12:00:00Z', 'soon'], '2027-01-01T12:00:00Z'],
+  ]) {
+    const threads = [fileThread(1, times.map((time, index) => dated(index + 1, 'dev@example.com', time)))];
+    assert.equal(reader('summarizeAzureReview')(shown(), threads, { canonical: ORG_URL }).lastActivityAt, latest, times.join(' then '));
+  }
+});

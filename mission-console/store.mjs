@@ -399,11 +399,12 @@ function threadsOf(story, input, owesReplies) {
   const outcomes = input.type === 'handoff' ? threadOutcomes.filter(outcome => outcome !== 'to-build') : threadOutcomes;
   requireThat(listOf(input.threads, item => only(item, ['author', 'path', 'line', 'comment', 'outcome', 'commit', 'thread']) && text(item.author, 100) &&
     (item.path === undefined ? item.line === undefined : text(item.path, 500) && lineOf(item)) && text(item.comment, 300) && outcomes.includes(item.outcome) &&
-    (item.commit === undefined || (item.outcome === 'fixed' && typeof item.commit === 'string' && /^[a-f0-9]{7,64}$/i.test(item.commit))) &&
-    (item.thread === undefined
-      ? !(owesReplies && item.outcome === 'to-build' && item.path !== undefined)
-      : item.outcome === 'to-build' && text(item.thread, 200) && (watchedHost(story.pr)?.test(item.thread) ?? true))),
-  'Send threads as a list of 1 to 50, each with author, an optional path and line, comment (its first sentence, at most 300 characters) and outcome (fixed, replied, needs-owner or, on return-to-build, to-build); only a fixed thread takes commit, a hexadecimal hash. A to-build thread on a file needs thread, its review thread id (PRRT_... on GitHub, the number on Azure DevOps); no other outcome takes it.');
+    (item.commit === undefined || (item.outcome === 'fixed' && typeof item.commit === 'string' && /^[a-f0-9]{7,64}$/i.test(item.commit)))),
+  'Send threads as a list of 1 to 50, each with author, an optional path and line, comment (its first sentence, at most 300 characters) and outcome (fixed, replied, needs-owner or, on return-to-build, to-build); only a fixed thread takes commit, a hexadecimal hash.');
+  requireThat(input.threads.every(item => item.thread === undefined
+    ? !(owesReplies && item.outcome === 'to-build' && item.path !== undefined)
+    : item.outcome === 'to-build' && text(item.thread, 200) && (watchedHost(story.pr)?.test(item.thread) ?? true)),
+  'A to-build thread on a file needs thread, its review thread id (PRRT_... on GitHub, the number on Azure DevOps); no other outcome takes it.');
   return input.threads.map(({ author, path, line, comment, outcome, commit, thread }) => kept({ author, path, line, comment, outcome, commit, thread }));
 }
 

@@ -8,9 +8,10 @@ Each `to-build` entry of a `return-to-build` from PR review carries the thread's
 
 ## Consequences
 
-- "Newer than the send-back" compares with the newest PR activity Hawkeye had seen then, on the host's clock. With none observed, any reply of ours counts. The local clock is never used.
+- "Newer than the send-back" compares with the newest PR activity Hawkeye had seen then, on the host's clock. Times are compared as instants, and with such a time a comment with no readable date does not count. With none observed, any reply of ours counts. The local clock is never used.
 - The store cannot see when the push happened. The rule that nothing is posted between the owner's answer and the push covers the gap.
 - The id must have the host's shape, so a comment id or URL is refused rather than read as a deleted thread. A mistyped id of the right shape still reads as deleted.
 - A PR host Hawkeye does not read owes nothing, because nothing could clear it.
 - Replay accepts recordings from before thread ids were required.
 - Lesson PRs have no readiness gate, so their replies are not enforced.
+- A reply that posted but whose thread stayed unresolved is not posted again: the worker resolves the thread.

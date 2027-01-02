@@ -196,3 +196,10 @@ test('a recording that claims malformed threads were accepted reports the step a
     assert.notDeepEqual(replay(steps).failures, [], JSON.stringify(threads));
   }
 });
+
+test('a recorded refusal of a malformed thread, in the words recorded before thread ids, still refuses', () => {
+  const threads = [{ author: 'reviewer-a', comment: 'Rename.', outcome: 'done' }];
+  const refused = ['return-to-build', { detail: 'Fix.', threads }, 'pr-review',
+    'Send threads as a list of 1 to 50, each with author, an optional path and line, comment (its first sentence, at most 300 characters) and outcome (fixed, replied, needs-owner or, on return-to-build, to-build); only a fixed thread takes commit, a hexadecimal hash.'];
+  assert.deepEqual(replay(prReviewRecording([refused, ['return-to-build', { detail: 'Fix.' }, 'building']])).failures, []);
+});

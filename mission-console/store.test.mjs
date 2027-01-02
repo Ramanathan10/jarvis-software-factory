@@ -4634,6 +4634,8 @@ const passedReview = extra => observedStatus('passed', { review: review([], extr
 const readyNow = record => record('pr-ready', { head: REVIEW_HEAD, detail: 'Checks passed.' });
 const refusedNaming = (...names) => error => error.status === 409 && names.every(name => error.message.includes(name));
 const badInput = error => error.status === 400;
+const threadRefusal = error => error.status === 400 && !error.message.includes('Send threads as a list of 1 to 50') &&
+  [/\bthread\b/, /PRRT_/, /number[^.]*Azure DevOps|Azure DevOps[^.]*number/].every(part => part.test(error.message));
 
 function toSendBack(store, id) {
   const record = toCi(store, id);
@@ -4672,9 +4674,9 @@ test('REPLY-33: a to-build thread on a file needs its id, and only a to-build th
   const store = fixture(t)();
   const record = toSendBack(store, 'needs-id');
   const { thread, ...unnamed } = sentBack('PRRT_a');
-  assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [unnamed] }), badInput);
-  assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_a', 'src/a.mjs', 1, { outcome: 'replied' })] }), badInput);
-  assert.throws(() => record('handoff', { detail: 'Settled.', threads: [sentBack('PRRT_a', 'src/a.mjs', 1, { outcome: 'replied' })] }), badInput);
+  assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [unnamed] }), threadRefusal);
+  assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_a', 'src/a.mjs', 1, { outcome: 'replied' })] }), threadRefusal);
+  assert.throws(() => record('handoff', { detail: 'Settled.', threads: [sentBack('PRRT_a', 'src/a.mjs', 1, { outcome: 'replied' })] }), threadRefusal);
   assert.equal(store.handover('needs-id').story.phase, 'pr-review');
   record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_kwDOAbc-1_2=')] });
   assert.deepEqual(owedOf(store, 'needs-id'), ['PRRT_kwDOAbc-1_2=']);
@@ -4684,7 +4686,7 @@ test('REPLY-33: a GitHub thread id of the wrong shape is refused, so it is not r
   const store = fixture(t)();
   const record = toSendBack(store, 'shape');
   for (const id of ['PRRC_1', 'xPRRT_1', 'PRRT_1:PRRC_1', '12', REVIEW_PR + '#discussion_r1', 'IC_1', '', 7]) {
-    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), badInput, String(id));
+    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), threadRefusal, String(id));
   }
   assert.equal(store.handover('shape').story.phase, 'pr-review');
   record('return-to-build', { detail: 'Fix.', threads: [sentBack('PRRT_1')] });
@@ -4708,7 +4710,7 @@ test('REPLY-33: an Azure DevOps thread id is its number', t => {
   const url = 'https://dev.azure.com/org/Proj/_git/repo/pullrequest/12';
   const record = toSendBackOn(store, 'azure', url);
   for (const id of ['PRRT_1', '12/3', url + '?discussionId=12', 'abc']) {
-    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), badInput, id);
+    assert.throws(() => record('return-to-build', { detail: 'Fix.', threads: [sentBack(id)] }), threadRefusal, id);
   }
   record('return-to-build', { detail: 'Fix.', threads: [sentBack('12')] });
   assert.deepEqual(owedOf(store, 'azure'), ['12']);

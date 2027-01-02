@@ -189,7 +189,7 @@ test('a PR review return keeps its threads on the event, with the ones going bac
 
 test('a malformed thread refuses the event, naming the shape', t => {
   const { store, record } = toPrReview(t);
-  const shape = refused(/^Send threads as a list of 1 to 50, each with author, an optional path and line, comment \(its first sentence, at most 300 characters\) and outcome \(fixed, replied, needs-owner or, on return-to-build, to-build\).*only a fixed thread takes commit, a hexadecimal hash\b/);
+  const shape = refused(/^Send threads as a list of 1 to 50, each with author, an optional path and line, comment \(its first sentence, at most 300 characters\) and outcome \(fixed, replied, needs-owner or, on return-to-build, to-build\); only a fixed thread takes commit, a hexadecimal hash\.$/);
   const bad = ['x', {}, [], [null], [{ ...thread, author: '' }], [{ ...thread, author: 'a'.repeat(101) }], [{ ...thread, path: '' }], [{ ...thread, path: 7 }],
     [{ ...thread, line: 0 }], [{ ...thread, line: 3, path: undefined }], [{ ...thread, comment: '' }], [{ ...thread, comment: 'c'.repeat(301) }],
     [{ ...thread, outcome: 'done' }], [{ ...thread, outcome: undefined }], [{ ...thread, commit: 'abc1234' }], [{ ...thread, outcome: 'fixed', commit: 'not-a-hash' }],

@@ -123,3 +123,40 @@ test('publishing names a GitHub conversation comment among the findings with no 
   assert.ok(list, 'step 5 does not list the findings that have no `thread`');
   assert.match(list[1], /GitHub conversation comment|conversation comment on GitHub/);
 });
+
+const missingReply = () => {
+  const paragraph = read(PR).split('\n').find(line => line.includes('refused for a missing reply'));
+  const start = paragraph.indexOf('refused for a missing reply');
+  const end = paragraph.indexOf('refused for "CI failed"', start);
+  assert.ok(end > start, 'the missing-reply case is not followed by the "CI failed" case');
+  return paragraph.slice(paragraph.lastIndexOf('. ', start) + 2, end);
+};
+
+test('a CI worker releases once nothing is owed and only then sends pr-ready', () => {
+  const text = missingReply();
+  assert.match(text, /`story\.prOwed` is empty|empty `story\.prOwed`/);
+  assert.match(text, /`release-worker`[\s\S]{0,120}?`pr-ready`|`pr-ready`[^.]{0,80}\bafter\b[^.]{0,80}`release-worker`/);
+});
+
+const WITHOUT_AGAIN = /without (replying|posting( (a|another|a second|a new))? repl|a(nother| second| new) reply)/i;
+for (const [name, source] of [
+  ['Publishing step 5', () => between('### Publishing', 5)],
+  ['PR review step 2', () => between('### PR review', 2)],
+  ['the CI worker paragraph', missingReply],
+]) {
+  test(name + ' resolves an already answered, still unresolved thread without replying again', () => {
+    const text = source();
+    const at = text.search(WITHOUT_AGAIN);
+    assert.ok(at >= 0, name + ' does not say to resolve without replying again');
+    const near = text.slice(Math.max(0, at - 350), at + 300);
+    assert.match(near, /resolv/i);
+    assert.match(near, /\bunresolved\b|not (yet )?(been )?resolved|still (open|active)/i);
+    assert.match(near, /no (later|newer) (comment|reply)|(nobody|no one|nothing)( else)?( has)?( been)? (commented|written|replied|posted|said)[^.]*\b(after|since)\b|no comment[^.]*\b(after|since|later|newer)\b|(newest|latest|last) comment/i);
+  });
+}
+
+test('a pr-ready refused for an unresolved thread takes the same path', () => {
+  const sentences = missingReply().split(/(?<=\.) (?=[A-Z`])/);
+  assert.ok(sentences.some(sentence => /refus/i.test(sentence) && /\bunresolved\b/i.test(sentence)),
+    'the CI worker paragraph does not say what to do when pr-ready is refused for an unresolved thread');
+});
