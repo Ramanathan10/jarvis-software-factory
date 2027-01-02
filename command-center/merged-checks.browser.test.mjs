@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, realpathSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -13,13 +12,6 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const browserPath = findBrowser();
 const skip = browserPath ? false : 'No Chrome or Edge was found (set CHROME_PATH to one), so the merged checks browser test did not run.';
-
-const freePort = () => new Promise((resolve, reject) => {
-  const probe = createServer().once('error', reject).listen(0, '127.0.0.1', () => {
-    const { port } = probe.address();
-    probe.close(() => resolve(port));
-  });
-});
 
 const ID = 'CHECKS-1';
 const HEADING = 'Merged before its checks finished';
@@ -130,7 +122,7 @@ async function change(dbPath, states) {
 const centers = [];
 
 const serve = async dbPath => {
-  const center = await start({ port: await freePort(), dbPath, adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
+  const center = await start({ port: 0, dbPath, adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
   centers.push(center);
   return center;
 };
@@ -148,8 +140,7 @@ async function openWindow(id) {
 const daemon = async (name, options) => {
   const dbPath = join(root, name + '.sqlite');
   await seed(dbPath, options);
-  const center = await start({ port: await freePort(), dbPath, adapters: new Map(), quietMs: 3600000, launch: async () => { throw new Error('no worker may start in a browser test'); } });
-  return { center, dbPath };
+  return { center: await serve(dbPath), dbPath };
 };
 
 before(async () => {
@@ -187,8 +178,6 @@ before(async () => {
 after(async () => {
   try { socket?.close(); } catch {}
   const leftovers = await browser?.close();
-  await alone?.center.close();
-  await beside?.center.close();
   for (const center of centers) await center.close();
   if (root) await removeRoot(root, leftovers);
 });
@@ -283,29 +272,24 @@ test('the story window of a closed story says it merged before its checks finish
 
 test('Seen removes the card, and a later failure raises it and notifies again on the open page', { skip }, async () => {
   const live = await daemon('live', { others: false });
+  await inbox(live.center.url);
+  await evaluate(`[...document.querySelectorAll(${JSON.stringify(card + ' button')})].find(button => /^Seen/.test(button.textContent.trim())).click()`);
+  await until(`!document.querySelector(${JSON.stringify(card)}) && document.getElementById('stat-waiting').textContent === '0'`, 'the card to go');
+  const store = openStore(live.dbPath);
   try {
-    await inbox(live.center.url);
-    await evaluate(`[...document.querySelectorAll(${JSON.stringify(card + ' button')})].find(button => /^Seen/.test(button.textContent.trim())).click()`);
-    await until(`!document.querySelector(${JSON.stringify(card)}) && document.getElementById('stat-waiting').textContent === '0'`, 'the card to go');
-    const store = openStore(live.dbPath);
-    try {
-      assert.equal(store.handover(ID).story.phase, 'closed');
-      await read(store, 'failed', 'failed');
-    } finally {
-      store.close();
-    }
-    await until(`window.__notified.length === 2 && document.getElementById('stat-waiting').textContent === '1'`, 'a second notification and the count');
-    await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
-    await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
-    await until(`document.querySelector(${JSON.stringify(card)})?.textContent.includes(${JSON.stringify(UBUNTU)})`, 'the card for the later failure');
+    assert.equal(store.handover(ID).story.phase, 'closed');
+    await read(store, 'failed', 'failed');
   } finally {
-    await live.center.close();
+    store.close();
   }
+  await until(`window.__notified.length === 2 && document.getElementById('stat-waiting').textContent === '1'`, 'a second notification and the count');
+  await until(`document.querySelector('#decisions h2 button.link')`, 'the Open inbox button');
+  await evaluate(`document.querySelector('#decisions:not(.focus) h2 button.link')?.click()`);
+  await until(`document.querySelector(${JSON.stringify(card)})?.textContent.includes(${JSON.stringify(UBUNTU)})`, 'the card for the later failure');
 });
 
 test('a first visit opens the Inbox on a failed check of a closed story, which is yours in the filter, the crew and the feed', { skip }, async () => {
   const first = await daemon('first', { others: false });
-  centers.push(first.center);
   await load(first.center.url);
   await until(`document.querySelector('#decisions.focus ' + ${JSON.stringify('.decision[data-story="' + ID + '"]')})`, 'the Inbox on the first visit');
   const shown = await evaluate(`(() => {
@@ -435,7 +419,6 @@ const press = (selector, label) => evaluate(`[...document.querySelectorAll(${JSO
 
 test('Seen shows no toast, since nothing is sent to anyone', { skip }, async () => {
   const quiet = await daemon('quiet', { others: false });
-  centers.push(quiet.center);
   await inbox(quiet.center.url);
   await watchToasts();
   await press(card, 'Seen');
@@ -446,7 +429,6 @@ test('Seen shows no toast, since nothing is sent to anyone', { skip }, async () 
 
 test('a Seen that fails still toasts the error, and another decision still toasts that it was sent', { skip }, async () => {
   const loud = await daemon('loud', { others: true });
-  centers.push(loud.center);
   await inbox(loud.center.url);
   await watchToasts();
   await evaluate(`(() => {
