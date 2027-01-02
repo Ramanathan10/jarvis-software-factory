@@ -4885,6 +4885,24 @@ test('a conflict return from a pr-review started before rounds kept their keys l
   assert.deepEqual(store.handover('legacy-round').story.prSeen, ['IC_A', 'IC_B']);
 });
 
+test('items reported in ci before a return to build or a replan are not part of a later review round', t => {
+  const store = fixture(t)();
+  for (const [type, replanned] of [['return-to-build', false], ['replan', true]]) {
+    const id = 'stint-' + type;
+    const record = toCi(store, id);
+    record('pr-observed', mergeObserved('clean', { review: review(['IC_A']) }));
+    record(type, { detail: 'A larger change.' });
+    rebuildAndReopen(record, replanned);
+    record('pr-observed', mergeObserved('clean', { review: review(['IC_A', 'IC_B']) }));
+    record('pr-review-start', { detail: 'One more comment.' });
+    record('pr-observed', mergeObserved('conflicting', { review: review(['IC_A', 'IC_B']) }));
+    record('return-to-build', { detail: RESOLVE });
+    assert.deepEqual(store.handover(id).story.prSeen, ['IC_A'], id);
+    rebuildAndReopen(record);
+    assert.match(reportedAfterRepublish(store, id, record)?.detail, /New feedback · 1 item\b/, id);
+  }
+});
+
 test('a conflict observed outside pr-review opens no review record', t => {
   const store = fixture(t)();
   const record = toCi(store, 'ci-conflict');
