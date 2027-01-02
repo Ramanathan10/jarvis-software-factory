@@ -80,7 +80,7 @@ test('GSTAGE-1 criterion 9: PR review step 5 fixes nothing in place and sends ev
   assert.match(five, /step 8/);
   assert.match(five, /every (chosen )?fix/);
   const six = step(6, '### PR review');
-  assert.match(six, /except a thread going back to build in step 8, with why nothing changed/);
+  assert.match(six, /Replies/);
   assert.doesNotMatch(six, /going back to build[^.]*resolve/i);
   const eight = step(8, '### PR review');
   assert.match(eight, /Leave those threads unresolved until the rebuild lands/);

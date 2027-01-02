@@ -10,8 +10,10 @@ const RELEASED = 'R';
 const PR = 'https://github.com/acme/widgets/pull/1';
 const LESSONS = ['https://github.com/acme/widgets/pull/2', 'https://github.com/acme/widgets/pull/3'];
 const HEADS = ['a'.repeat(40), 'b'.repeat(40)];
+const THREAD = 'PRRT_1';
+const SENT_BACK = [{ author: 'reviewer-a', path: 'src/a.mjs', line: 1, comment: 'Rename.', outcome: 'to-build', thread: THREAD }];
 
-export const guarded = ['mode', 'approved', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'jarvis', 'deleted'];
+export const guarded = ['mode', 'approved', 'phase', 'harness', 'branch', 'questions', 'worker', 'releasedWorker', 'blocked', 'cleanup', 'pr', 'prObservation', 'readyHead', 'requiredPipelines', 'pipelineRuns', 'diagram', 'diagramRequested', 'comparisonRequested', 'comparisonDecision', 'retro', 'prReview', 'prOwed', 'jarvis', 'deleted'];
 export const unguarded = ['id', 'title', 'brief', 'worktree', 'revision', 'createdAt', 'updatedAt', 'activity', 'draftPlan', 'plan', 'planSeq',
   'feedback', 'reviewRounds', 'reviewLimitAnswer', 'files', 'artifacts', 'pipeline', 'repo', 'prPosted', 'prSeen', 'conflictFresh', 'mergedChecks'];
 
@@ -28,6 +30,7 @@ export function abstract(story) {
     questions: story.questions.map(question => ({ id: question.id, ...(question.modeChoice ? { modeChoice: true, options: question.options } : {}),
       ...(question.answer || question.withdrawn ? { answer: 'Settled.' } : {}) })) };
   if (story.comparisonDecision) state.comparisonDecision = story.comparisonDecision;
+  if (story.prOwed?.length) state.prOwed = true;
   if (story.worker) state.worker = story.worker.session === undefined ? { id: WORKER, sessionless: true } : { id: WORKER, ...(story.worker.turn ? { turn: { pid: story.worker.turn.pid } } : {}) };
   if (story.releasedWorker) state.releasedWorker = true;
   if (story.blocked) state.blocked = true;
@@ -56,10 +59,11 @@ export function abstract(story) {
 
 function concrete(state) {
   if (state.deleted) return { id: ID, deleted: true };
-  const { diagramDue, ...kept } = state;
+  const { diagramDue, prOwed, ...kept } = state;
   const story = { id: ID, title: 'Story', brief: 'Brief.', worktree: '/worktrees/story', revision: 1, files: [], ...kept,
     ...(diagramDue ? { diagramRequested: 'Scope.' } : {}),
     questions: state.questions.map(question => ({ prompt: 'Which rows?', options: ['All', 'Selected'], recommended: 0, ...question })) };
+  if (prOwed) story.prOwed = [{ thread: THREAD, author: 'reviewer-a', path: 'src/a.mjs', line: 1 }];
   if (state.comparisonDecision) story.questions[0].options = ['Accept', 'Request changes'];
   if (state.worker) {
     const { sessionless, ...worker } = state.worker;
@@ -112,6 +116,7 @@ export function eventInputs(evidence) {
     ['pr-review-start', detail],
     ...LESSONS.flatMap(url => [['lesson-pr', { ...worker, url }], ['lesson-pr', { by: 'jarvis', url }]]),
     ['return-to-build', detail],
+    ['return-to-build', { ...detail, threads: SENT_BACK }],
     ['return-to-testing', detail],
     ['replan', detail],
     ['assign-worktree', { branch: 'story', worktree: '/worktrees/story' }],
@@ -134,6 +139,9 @@ export function eventInputs(evidence) {
     }])),
     ['pr-observed', {
       url: PR, observation: { head: HEADS[0], status: 'passed', failedCount: 0, failures: [], review: { ...review(false), more: true, moreThreads: true } },
+    }],
+    ['pr-observed', {
+      url: PR, observation: { head: HEADS[0], status: 'passed', failedCount: 0, failures: [], review: { ...review(false), answered: [THREAD] } },
     }],
     ...HEADS.map(head => ['pr-observed', {
       url: PR, observation: { head, status: 'passed', failedCount: 0, failures: [], merge: 'conflicting' },

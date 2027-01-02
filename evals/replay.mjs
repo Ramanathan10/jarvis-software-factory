@@ -30,7 +30,11 @@ export function replay(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error('Supply recorded interactions.');
   const scouted = new Set(steps.filter(({ request, expect }) => request?.type === 'create' && expect?.phase === 'scout')
     .map(({ request }) => request.story));
-  const store = openStore(':memory:', { reviewRoundLimit: () => 3, startsInScout: story => scouted.has(story) });
+  const unthreaded = request => request?.type === 'return-to-build' &&
+    (request.threads === undefined || request.threads.some?.(item => item?.outcome === 'to-build' && item.path !== undefined && item.thread === undefined));
+  const beforeOwedReplies = new Set(steps.filter(({ request, expect }) => !expect?.reject && unthreaded(request)).map(({ request }) => request.key));
+  const store = openStore(':memory:', { reviewRoundLimit: () => 3, startsInScout: story => scouted.has(story),
+    owesReplies: request => !beforeOwedReplies.has(request.key) });
   const failures = [];
   const recorded = new Map();
   const files = new Map();

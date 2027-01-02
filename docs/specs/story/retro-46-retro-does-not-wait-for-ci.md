@@ -62,7 +62,7 @@ When a pull request merges before its CI run finishes, the retro worker can wait
 - `skills/jarvis/BACKGROUND.md` step 3 and the kickoff template in `skills/jarvis/RUNBOOK.md` gain: "A retro kickoff never asks the worker to wait for, watch, poll or report a CI run; the Retro section of `ai-sdlc` says why."
 - `skills/jarvis/RUNBOOK.md`, after "elsewhere only a merge or closure wakes Jarvis": "After the merge it also records the checks that were still running, which wakes nobody."
 - `mission-console/README.md`: rows for `merged-checks` and `checks-seen`, and the `pr-observed` and `merged` rows.
-- `e2e/README.md`: the new scenario. `docs/adr/0071`: why the daemon follows checks and why a failure is a card and not a question.
+- `e2e/README.md`: the new scenario. `docs/adr/0072`: why the daemon follows checks and why a failure is a card and not a question.
 
 ## Acceptance criteria
 
