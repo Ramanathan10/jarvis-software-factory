@@ -2091,3 +2091,19 @@ test('RETRO-46: a Jarvis notice that appears on a closed story notifies once', (
   show([closed]);
   assert.deepEqual(raised([{ ...closed, questions: [{ id: 'action-jarvis-5', prompt: 'Jarvis failed.', options: ['Seen'], recommended: 0 }] }]), [decisionText(id, 'Jarvis failed.')]);
 });
+
+const askedWith = (id, ...questions) => followed(id, [], { questions: questions.map(([questionId, prompt]) => ({ id: questionId, prompt, options: ['Yes', 'No'], recommended: 0 })) });
+
+test('RETRO-46: a different question on a story that stays waiting notifies again', () => {
+  const id = 'FAILN-1';
+  show([]);
+  raised([askedWith(id, ['first', 'Keep the rows?'])]);
+  assert.deepEqual(raised([askedWith(id, ['second', 'Drop the rows?'])]), [decisionText(id, 'Drop the rows?')]);
+});
+
+test('RETRO-46: question ids that differ only in where they split notify again', () => {
+  const id = 'FAILN-2';
+  show([]);
+  raised([askedWith(id, ['a', 'Keep the rows?'], ['bc', 'Keep the columns?'])]);
+  assert.deepEqual(raised([askedWith(id, ['ab', 'Drop the rows?'], ['c', 'Drop the columns?'])]), [decisionText(id, 'Drop the rows?')]);
+});
