@@ -53,7 +53,7 @@ When a pull request merges before its CI run finishes, the retro worker can wait
 ### command-center/ui: app.js, app.css, and the lifecycle model
 
 - Story window, open or closed: "Merged before its checks finished" with each check's name, link and state (running, passed, failed, unknown).
-- Inbox card for unseen failures: story, check names, run links, Seen. It counts in the "waiting on you" number, the tab title and the browser notification, and shows for closed stories. It does not change the story's owner, busy state or stage. The notification key and the redraw key include the unseen failed checks, so a new failure notifies and redraws even when the story already waits on something.
+- Inbox card for unseen failures: story, check names, run links, Seen. It counts in the "waiting on you" number, the tab title and the browser notification, and shows for closed stories. It does not change the story's owner, busy state or stage. Failed checks have their own browser notification and tag, keyed on each unseen check and its run and not on the story phase, so an open question or plan does not hide it and a phase change does not repeat it. The decision notification does not change with check results and fires only for a story waiting on a decision. The redraw key includes the unseen failed checks.
 - `mission-console/lifecycle-model.mjs` classes `story.mergedChecks` so the model's guard test passes.
 
 ### Docs

@@ -377,18 +377,23 @@ function renderStats() {
 }
 
 let announced = null;
+// Decisions and failed checks are separate notifications with separate tags, so neither hides or replaces the other.
 function announce(waiting) {
-  const { seen, fresh } = newlyWaiting(announced, waiting.map(story => {
+  const decisions = waiting.filter(waitingOnYou).map(story => {
     const questions = openQuestions(story);
-    const failures = unseenFailures(story);
-    const needs = questions[0]?.prompt ?? (story.phase === 'approval' ? 'The plan is ready for your approval.'
-      : failures.length ? 'Failed after the merge: ' + failures.map(check => check.name).join(', ') : 'A decision is waiting on you.');
-    return { key: [story.id, story.phase, ...questions.map(question => question.id), ...failures.map(check => check.name + ' ' + check.url)].join('|'), story, needs };
-  }));
+    return { key: [story.id, story.phase, ...questions.map(question => question.id)].join('|'), story, tag: story.id,
+      needs: questions[0]?.prompt ?? (story.phase === 'approval' ? 'The plan is ready for your approval.' : 'A decision is waiting on you.') };
+  });
+  const failures = waiting.flatMap(story => {
+    const unseen = unseenFailures(story);
+    const needs = 'Failed after the merge: ' + unseen.map(check => check.name).join(', ');
+    return unseen.map(check => ({ key: ['failed', story.id, check.name, check.url].join('|'), story, tag: story.id + '/checks', needs }));
+  });
+  const { seen, fresh } = newlyWaiting(announced, [...decisions, ...failures]);
   announced = seen;
   if (globalThis.Notification?.permission !== 'granted') return;
-  for (const { story, needs } of fresh) {
-    const notice = new Notification(story.id + ' is waiting on you', { body: story.title + '\n' + needs, tag: story.id });
+  for (const { story, needs, tag } of new Map(fresh.map(item => [item.tag, item])).values()) {
+    const notice = new Notification(story.id + ' is waiting on you', { body: story.title + '\n' + needs, tag });
     notice.onclick = () => { window.focus(); if (filterRole !== 'approver') setFilter('approver'); };
   }
 }
