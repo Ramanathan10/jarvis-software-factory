@@ -2492,6 +2492,7 @@ for (const phase of ['ci', 'publishing', 'pr-review']) {
     await until('the worker to be stopped', () => first.stops.length);
     assert.equal(first.stops[0].worker, undefined, 'released before the stop');
     assert.equal(releases(rig).length, 1);
+    assert.equal(releases(rig)[0].detail, 'The pull request conflicts with main, so the Command Center stopped this worker turn.');
     await until('Jarvis to be woken', () => rig.jarvis.length);
     assert.ok(rig.jarvis[0].input.prompt.includes(String(seen.seq)), 'the kickoff carries the conflict');
     write('return-to-build', { detail: 'Merge conflict with main: merge origin/main and resolve the conflict.' });
@@ -2614,4 +2615,147 @@ test('a lesson PR conflict does not stop the running lesson worker', async t => 
   await settle();
   assert.equal(crew.turns[0].stops.length, 0);
   assert.equal(releases(rig).length, 0);
+});
+
+function assignedTurn(rig, write) {
+  write('assign-worker', { session: 'watcher-1' });
+  const assignment = rig.story().worker.id;
+  write('turn-started', { assignment, pid: process.pid, log: join(rig.directory, 'watcher.log') });
+  return assignment;
+}
+
+function halting(rig, { service = rig.recorder, ...options } = {}) {
+  const stops = [];
+  const logged = [];
+  const coordinator = createCoordinator({ service, adapters: new Map(), kickoff: () => 'news', quietMs: 60000, alive: () => true,
+    bootedAt: 0, log: line => logged.push(line), launch: async () => ({}),
+    stop: async (story, reason) => { stops.push({ story, reason }); }, ...options });
+  return { coordinator, stops, logged };
+}
+
+test('a release made by a conflict stop does not hold Jarvis back while the stopped process still runs', t => {
+  const { rig, write } = openedStory(t);
+  const assignment = assignedTurn(rig, write);
+  const seen = write('pr-observed', merged('conflicting'));
+  const { coordinator } = halting(rig, { stop: async (story, reason) => { write('release-worker', { assignment, by: 'jarvis', detail: reason }); } });
+  coordinator.check();
+  assert.equal(rig.story().worker, undefined);
+  assert.ok(rig.story().releasedWorker, 'the stopped process has not ended');
+  assert.equal(coordinator.waiting(rig.story())?.since, rig.history().find(event => event.seq === seen.seq).at);
+});
+
+test('a turn that started the moment the machine booted still counts as releasing', t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  releasedWithTurn(rig);
+  const { turn } = rig.history().findLast(event => event.type === 'release-worker').worker;
+  const { coordinator } = checked(rig, { alive: () => true, bootedAt: Date.parse(turn.at) });
+  assert.equal(coordinator.waiting(rig.story()), undefined);
+});
+
+test('a released turn holds Jarvis back until exactly twelve quiet periods after the release', t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  const release = releasedWithTurn(rig);
+  const releasedAt = atOf(rig, release);
+  const { coordinator } = checked(rig, { alive: () => true, bootedAt: 0 });
+  let now = releasedAt + HOLD_CEILING_MS - 1;
+  t.mock.method(Date, 'now', () => now);
+  assert.equal(coordinator.waiting(rig.story()), undefined);
+  now += 1;
+  assert.ok(coordinator.waiting(rig.story()));
+});
+
+test('a release followed only by Jarvis events still counts as releasing', t => {
+  const rig = coordinated(t, { quietMs: HOLD_QUIET_MS });
+  releasedWithTurn(rig);
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'jarvis-woken', handled: 0 });
+  rig.recorder.recordEvent({ story: 'tl-1', type: 'jarvis-turn-ended', outcome: 'ended', code: 0, detail: 'Jarvis ended its turn.' });
+  const { coordinator } = checked(rig, { alive: () => true, bootedAt: 0 });
+  assert.equal(coordinator.waiting(rig.story()), undefined);
+});
+
+test('a planner on a story replanned after a conflict is not stopped', t => {
+  const { rig, write } = openedStory(t);
+  write('pr-observed', merged('conflicting'));
+  write('replan', { detail: 'Plan again.' });
+  assignedTurn(rig, write);
+  assert.equal(rig.story().phase, 'planning');
+  assert.equal(rig.story().conflictHead, HEAD_A);
+  const { coordinator, stops } = halting(rig);
+  coordinator.check();
+  assert.deepEqual(stops, []);
+});
+
+test('a coordinator that cannot stop workers checks a conflicting story with a running turn', t => {
+  const { rig, write } = openedStory(t);
+  assignedTurn(rig, write);
+  write('pr-observed', merged('conflicting'));
+  const { coordinator } = halting(rig, { stop: undefined });
+  coordinator.check();
+  assert.ok(rig.story().worker.turn);
+});
+
+test('a pending conflict on another story with the same head does not stop this worker', t => {
+  const { rig, write } = openedStory(t);
+  const seen = write('pr-observed', merged('conflicting'));
+  rig.ackAll();
+  assignedTurn(rig, write);
+  const other = { ...rig.history().find(event => event.seq === seen.seq), story: 'tl-2', seq: seen.seq + 1000 };
+  const service = { ...rig.recorder, pending: () => [...rig.recorder.pending(), other] };
+  const { coordinator, stops } = halting(rig, { service });
+  coordinator.check();
+  assert.deepEqual(stops, []);
+});
+
+test('a later observation without a conflict on the same head does not stop the new worker', t => {
+  const { rig, write } = openedStory(t);
+  write('pr-observed', merged('conflicting'));
+  rig.ackAll();
+  assignedTurn(rig, write);
+  const later = write('pr-observed', merged(undefined, HEAD_A, { status: 'failed', failedCount: 1, failures: ['Tests'] }));
+  assert.ok(rig.recorder.pending().some(event => event.seq === later.seq));
+  assert.equal(rig.story().conflictHead, HEAD_A);
+  const { coordinator, stops } = halting(rig);
+  coordinator.check();
+  assert.deepEqual(stops, []);
+});
+
+test('a worker that could not be stopped is logged with the reason', async t => {
+  const { rig, write } = openedStory(t);
+  assignedTurn(rig, write);
+  write('pr-observed', merged('conflicting'));
+  const { coordinator, logged } = halting(rig, { stop: async () => { throw new Error('access denied'); } });
+  coordinator.check();
+  await until('the failed stop to be logged', () => logged.length);
+  assert.deepEqual(logged, ['The worker on tl-1 could not be stopped (access denied).']);
+});
+
+test('a stop that leaves the worker assigned does not owe Jarvis a conflict it already handled', t => {
+  const { rig, write } = openedStory(t);
+  const seen = write('pr-observed', merged('conflicting'));
+  write('jarvis-woken', { handled: seen.seq });
+  write('jarvis-turn-ended', { outcome: 'ended', code: 0, detail: 'Jarvis ended its turn.' });
+  const assignment = assignedTurn(rig, write);
+  const { coordinator, stops } = halting(rig);
+  coordinator.check();
+  assert.equal(stops.length, 1);
+  write('turn-ended', { assignment, outcome: 'ended', code: 0, wake: false, detail: 'Worker ended its turn.' });
+  assert.equal(coordinator.waiting(rig.story()), undefined);
+});
+
+test('closing the coordinator waits for a stop that is still in flight', async t => {
+  const { rig, write } = openedStory(t);
+  assignedTurn(rig, write);
+  write('pr-observed', merged('conflicting'));
+  let finishStop;
+  const inFlight = new Promise(resolve => { finishStop = resolve; });
+  rig.closing.push(() => finishStop());
+  const { coordinator } = halting(rig, { stop: () => inFlight });
+  const close = coordinator.start(60000);
+  let closed = false;
+  const closing = close().then(() => { closed = true; });
+  await pause(POLL_MS);
+  assert.equal(closed, false);
+  finishStop();
+  await until('the coordinator to close', () => closed);
+  await closing;
 });

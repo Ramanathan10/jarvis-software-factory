@@ -247,11 +247,11 @@ export function createCoordinator({ service, launch, adapters, kickoff, busy = (
 
   function halt(story, pending) {
     if (!stop || !watched.has(story.phase) || story.blocked || story.cleanup || !story.worker?.turn) return;
-    const conflict = pending.findLast(event => event.story === story.id && event.type === 'pr-observed' && event.conflict === true && event.url === undefined);
-    if (!conflict || conflict.observation?.head !== story.conflictHead) return;
+    const conflict = pending.findLast(event => event.story === story.id && event.conflict === true);
+    if (!conflict || conflict.observation.head !== story.conflictHead) return;
     if (service.store.history(story.id).some(event => event.type === 'return-to-build' && event.seq > conflict.seq)) return;
     const stopping = stop(story.id, conflictStop).catch(error => log('The worker on ' + story.id + ' could not be stopped (' + error.message + ').'));
-    if (find(story.id)?.worker?.id !== story.worker.id) owed.add(conflict.seq);
+    if (find(story.id).worker?.id !== story.worker.id) owed.add(conflict.seq);
     wakes.add(stopping);
     stopping.finally(() => wakes.delete(stopping));
   }
