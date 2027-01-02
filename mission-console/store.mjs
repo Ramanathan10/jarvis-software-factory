@@ -283,7 +283,7 @@ function observePublishing(story, observation) {
 }
 
 function dropRound(story) {
-  if (story.phase !== 'pr-review' || !story.prReview?.conflicted) return;
+  if (story.phase !== 'pr-review' || !story.prReview.conflicted) return;
   story.prSeen = (story.prSeen ?? []).filter(key => !story.prReview.keys?.includes(key));
 }
 
@@ -330,7 +330,7 @@ function observePr(story, input, now) {
   }
   const feedback = fresh.length > 0 || newlyBlocked;
   const said = fresh.length ? ' · New feedback · ' + fresh.length + (fresh.length === 1 ? ' item' : ' items') : newlyBlocked ? ' · Review blocks readiness' : '';
-  const conflict = (lesson || ['ci', 'merge', 'pr-review'].includes(story.phase)) && merge === 'conflicting' && (previous?.merge !== 'conflicting' || newHead);
+  const conflict = merge === 'conflicting' && (previous?.merge !== 'conflicting' || newHead);
   const shown = merge === 'conflicting' ? ' · Merge conflict with main' : merge === 'behind' ? ' · Behind main' : '';
   const stuck = rebase === 'conflicting' && merge !== 'conflicting'
     ? ' · Rebase and merge would conflict: use ' + (safe === 'squash' ? 'Squash and merge' : 'a merge commit') : '';
@@ -344,9 +344,9 @@ function observePr(story, input, now) {
   }
   if (!lesson && ['ci', 'merge'].includes(story.phase)) {
     if (merge === 'conflicting') story.conflictFresh = [...new Set([...(story.conflictFresh ?? []), ...fresh])];
-    if (fresh.length) story.feedbackKeys = [...new Set([...(story.feedbackKeys ?? []), ...fresh])].slice(-1000);
+    story.feedbackKeys = [...new Set([...(story.feedbackKeys ?? []), ...fresh])].slice(-1000);
   }
-  if (!lesson && watching) trackConflict(story, head, observation.merge);
+  if (!lesson) trackConflict(story, head, observation.merge);
   if (reviewing && merge === 'conflicting') story.prReview = { ...story.prReview, conflicted: true };
   const passing = value => value === 'passed' || (value === 'no-checks' && story.requiredPipelines?.length > 0);
   const checks = !checksSame && (lesson ? ['failed', 'merged', 'closed'].includes(status) : newHead || reconcileReady || ['failed', 'merged', 'closed'].includes(status) || passing(status) ||

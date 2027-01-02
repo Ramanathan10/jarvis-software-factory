@@ -1349,9 +1349,36 @@ for (const [name, exit] of [['an exit code', [1, null]], ['a signal', [null, 'SI
 
 test('startWorker returns normally when a Codex turn is stopped while it waits for the session id', async t => {
   const program = stoppingProgram([1, null]);
-  let stop;
+  let spawned;
   const started = startWorker({ harness: 'Codex', worktree: '.', prompt: 'kickoff' }, { spawnProcess: program.spawnProcess,
-    stopProcess: program.stopProcess, settings: restricted, env: home(t), settleMs: 0, waitMs: 1000, onSpawn: child => { stop = child.stop; } });
-  setTimeout(() => stop(), 100);
-  await assert.doesNotReject(started);
+    stopProcess: program.stopProcess, settings: restricted, env: home(t), settleMs: 0, waitMs: 1000, onSpawn: child => { spawned = child; } });
+  setTimeout(() => spawned.stop(), 100);
+  assert.deepEqual(await started, { log: spawned.log });
 });
+
+test('messageWorker reports no turn for a program that never started', async t => {
+  const spawnProcess = () => {
+    const child = new EventEmitter();
+    child.stdin = { on: () => child.stdin, end: () => {} };
+    setImmediate(() => child.emit('error', new Error('spawn codex ENOENT')));
+    return child;
+  };
+  const turns = [];
+  await assert.rejects(messageWorker({ harness: 'Codex', session: 'never-started', worktree: '.', prompt: 'next' },
+    { spawnProcess, settings: restricted, env: home(t), settleMs: 0, onTurn: running => turns.push(running) }), /ENOENT/);
+  assert.deepEqual(turns, []);
+});
+
+for (const [name, stopProcess, stopped] of [
+  ['reports it stopped', async () => true, true],
+  ['reports it did not stop', async () => false, false],
+  ['fails', async () => { throw new Error('no taskkill'); }, false],
+]) {
+  test('a Codex start with no session id whose stopper ' + name + ' says whether the process may still be running', async t => {
+    const silent = fakeProgram();
+    const failure = await startWorker({ harness: 'Codex', worktree: '.', prompt: 'kickoff' },
+      { spawnProcess: silent.spawnProcess, stopProcess, settings: restricted, env: home(t), settleMs: 0, waitMs: 250 }).then(() => undefined, error => error);
+    assert.equal(failure?.stopped, stopped);
+    assert.ok(failure.message.includes('so its process ' + silent.calls[0].child.pid + (stopped ? ' was stopped. See ' : ' may still be running after being asked to stop. See ')), failure.message);
+  });
+}

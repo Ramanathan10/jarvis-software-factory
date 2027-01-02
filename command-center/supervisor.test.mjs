@@ -1036,3 +1036,54 @@ test('stop does nothing for a turn with no handle, an adopted turn, or no turn',
   assert.equal(story().worker?.id, assigned, 'no handle');
   await running.end(0);
 });
+
+test('the end of a stopped turn says the Command Center stopped it and where its log is', async t => {
+  const { service, supervisor, story } = fixture(t);
+  const running = stoppable(service, story);
+  supervisor.track(running);
+  await supervisor.stop('tl-1', REASON);
+  await running.end(1);
+  const ended = service.store.history('tl-1').find(event => event.type === 'turn-ended');
+  assert.equal(ended.detail, 'Worker turn was stopped by the Command Center.\nSee /logs/worker-1.log.');
+});
+
+test('a stopped turn whose end cannot be recorded is logged, and nothing else is recorded for it', async t => {
+  const { service, supervisor, story, logged } = fixture(t);
+  const running = stoppable(service, story);
+  supervisor.track(running);
+  await supervisor.stop('tl-1', REASON);
+  const recordEvent = service.recordEvent;
+  let refused = 0;
+  service.recordEvent = event => {
+    if (event.type === 'turn-ended' && !refused++) throw new Error('disk full');
+    return recordEvent(event);
+  };
+  await running.end(1);
+  assert.deepEqual(logged, ['The end of a stopped worker turn on tl-1 could not be recorded (disk full).']);
+  assert.equal(refused, 1);
+  assert.ok(!service.store.history('tl-1').some(event => event.type === 'turn-ended'));
+});
+
+test('a second stop, after the first released the worker, does nothing', async t => {
+  const { service, supervisor, story } = fixture(t);
+  const running = stoppable(service, story);
+  supervisor.track(running);
+  await supervisor.stop('tl-1', REASON);
+  const revision = story().revision;
+  await assert.doesNotReject(supervisor.stop('tl-1', REASON));
+  assert.equal(story().revision, revision);
+  assert.equal(running.stops.length, 1);
+  await running.end(1);
+});
+
+test('the stop handle of an ended turn does not stop a later adopted turn with the same process id', async t => {
+  const { service, supervisor, story } = fixture(t, { alive: () => true, bootedAt: 0 });
+  const assigned = story().worker.id;
+  const running = stoppable(service, story);
+  supervisor.track(running);
+  await running.end(0);
+  service.recordEvent({ story: 'tl-1', type: 'turn-started', assignment: assigned, pid: 8100, log: '/logs/old.log' });
+  await supervisor.stop('tl-1', REASON);
+  assert.deepEqual(running.stops, []);
+  assert.equal(story().worker?.id, assigned);
+});

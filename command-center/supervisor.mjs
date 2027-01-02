@@ -98,7 +98,7 @@ export function createSupervisor({ service, verdict = turnVerdict, alive = isAli
     if (released?.turn.pid === pid && turn?.pid !== pid) {
       if (stoppedHere) {
         try {
-          record({ story: id, type: 'turn-ended', assignment: released.id, outcome: 'ended', wake: false, detail: 'Worker turn was stopped by the Command Center.\nSee ' + released.turn.log + '.' });
+          record({ story: id, type: 'turn-ended', assignment: released.id, outcome: 'ended', detail: 'Worker turn was stopped by the Command Center.\nSee ' + released.turn.log + '.' });
         } catch (error) {
           log('The end of a stopped worker turn on ' + id + ' could not be recorded (' + error.message + ').');
         }
@@ -171,7 +171,7 @@ export function createSupervisor({ service, verdict = turnVerdict, alive = isAli
     record,
     waitingOn,
     async stop(story, reason) {
-      const worker = find(story)?.worker;
+      const worker = find(story).worker;
       const key = story + ':' + worker?.turn?.pid;
       const halt = handles.get(key);
       if (!halt) return;
@@ -190,7 +190,7 @@ export function createSupervisor({ service, verdict = turnVerdict, alive = isAli
       }
       const key = story + ':' + pid;
       owned.add(key);
-      if (stop) handles.set(key, stop);
+      handles.set(key, stop);
       const retire = () => {
         handles.delete(key);
         owned.delete(key);
