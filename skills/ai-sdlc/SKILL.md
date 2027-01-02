@@ -73,7 +73,7 @@ In order:
 
 1. Scout, as Scout below says.
 2. Draft the plan and list what is missing or needs a decision.
-3. Ask the owner. The first round holds the mode question, unless the owner already named a mode or the story was approved before; then the plan shows that mode. Ask more rounds as answers raise decisions.
+3. Ask the owner. The first round holds the mode question, unless the owner already named a mode or the story was approved before; then the plan shows that mode. Ask more rounds as answers raise decisions. Put only decisions with real tradeoffs to the owner and settle low-stakes details in the plan with a stated reason, as the plan interview skill says; never send a question about a run decision that Settle the run decisions fixes.
 4. Write the full plan and recheck the mode against it. When it no longer fits, before the first approval ask again with the new recommendation and its reason; after approval, upgrade to Strict as `Story workflow` says.
 5. When `Checks by mode` calls for it, give the plan to one critic, as Plan critique says.
 6. Check each finding against the code and fix what is real.
