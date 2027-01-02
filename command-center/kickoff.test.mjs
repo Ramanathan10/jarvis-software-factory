@@ -101,21 +101,21 @@ test('each phase gets its own row of sections', t => {
   assert.ok(rig.build().includes(row('gates')));
 });
 
-test('the gates and publishing kickoffs quote the testing handoff that last entered red', t => {
+test('the gates and publishing kickoffs quote every testing handoff that entered red', t => {
   const rig = fixture(t);
-  rig.handoff('STALE-TESTING: first round.');
+  const first = rig.handoff('First round.\nCould not run: e2e/scenarios/import.mjs.');
   rig.handoff('Red.');
   rig.write('return-to-testing', { detail: 'A test is invalid.' });
   const tested = rig.handoff('Tests fixed.\nCould not run: e2e/scenarios/export.mjs.');
   assert.equal(rig.story().phase, 'red');
   rig.write('activity', { detail: 'Verifying the tests are red.' });
   rig.handoff('RED-AGAIN.');
-  const quote = 'The testing handoff (event seq ' + tested.seq + '). Cover each test it says it could not run:\nTests fixed.\nCould not run: e2e/scenarios/export.mjs.';
+  const quoted = (event, detail) => 'The testing handoff (event seq ' + event.seq + '). Cover each test it says it could not run:\n' + detail;
+  const quote = quoted(first, 'First round.\nCould not run: e2e/scenarios/import.mjs.') + '\n\n' + quoted(tested, 'Tests fixed.\nCould not run: e2e/scenarios/export.mjs.');
   assert.ok(!rig.build().includes(quote), 'building');
   rig.handoff('Built.');
   assert.equal(rig.story().phase, 'gates');
   assert.ok(rig.build().includes(quote), 'gates');
-  assert.doesNotMatch(rig.build(), /STALE-TESTING/);
   for (const detail of ['Gates passed.', 'Mutants killed.', 'Reviewed.']) rig.handoff(detail);
   assert.equal(rig.story().phase, 'publishing');
   assert.ok(rig.build().includes(quote), 'publishing');

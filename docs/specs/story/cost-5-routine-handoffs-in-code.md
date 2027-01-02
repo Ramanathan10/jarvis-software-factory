@@ -52,7 +52,7 @@ Builds the worker kickoff from stored facts:
 
 - Identity: the role's name, story ID, work item link and brief verbatim.
 - The entry event's detail in full, with the instruction to verify rather than redo work it says is done.
-- For `gates` and `publishing`, the testing handoff that entered `red`, so a test it could not run is covered (owner's answer to `cost5-review-limit-5`: "Send back once and fix all four"). `kickoff.test.mjs` checks it.
+- For `gates` and `publishing`, every testing handoff that entered `red`, each with its event seq, so a test any of them could not run is covered (owner's answer to `cost5-review-limit-5`: "Send back once and fix all four"). `kickoff.test.mjs` checks it.
 - Every answered owner question, verbatim.
 - Every `activity` recorded with `by: "jarvis"`, except the daemon's own failure notices. This carries a full-mutation request.
 - The repository, worktree, branch, console CLI and database.
@@ -72,7 +72,7 @@ The approved plan is not pasted in. The worker reads it from the spec or the han
 
 - `skills/jarvis/RUNBOOK.md`: "Background Jarvis" lists what code does without Jarvis. The kickoff template gains "Rules quoted in the kickoff", holding the worker-addressed rules moved from its bullets. The release rule reads "release, then each handoff your work covers".
 - `skills/jarvis/BACKGROUND.md`: the opening says the Command Center starts routine roles, and Jarvis is woken for the rest. Step 2 keeps recording a follow-on handoff only when a worker left it out.
-- `skills/jarvis/SKILL.md`: the phase table rows for phases 2 and 4, and step 4, say the same.
+- `skills/jarvis/SKILL.md`: the phase table rows for phases 2, 4, 7 and 8, and steps 4 and 5, say the same. The runbook's event chain and kickoff rules say who is woken when a worker's turn ends.
 - `skills/pull-request/SKILL.md`: the Publishing lines that say Jarvis starts publishing or staffs Rocket.
 - `mission-console/README.md` and `e2e/README.md`: update each statement that Jarvis staffs a routine handoff. The two maintainer skills under `.agents/skills/` that also did were removed on main (#51), so ADR 0070 holds what they said.
 - A new ADR, `docs/adr/0070-the-command-center-handles-routine-handoffs.md`, with its index row.
